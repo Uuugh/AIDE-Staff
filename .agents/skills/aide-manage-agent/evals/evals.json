@@ -1,0 +1,8 @@
+{
+  "skill_name": "aide-manage-agent",
+  "evals": [
+    {"id": 1, "prompt": "Create a new AIDE agent called aide-changelog that writes a changelog entry from a git diff.", "expected_output": "Agent created with scaffold.sh agent, thin agent file pointing to skills, four stubs made by stubs.sh, lint-agents.sh run with no FAIL.", "files": []},
+    {"id": 2, "prompt": "The agent aide-researcher has grown long and repeats itself. Clean it without losing rules.", "expected_output": "lint-agents.sh run before and after, duplicate text removed, every rule and reason kept.", "files": []},
+    {"id": 3, "prompt": "The Codex stub of aide-assistant is missing. Fix it.", "expected_output": "stubs.sh used and no stub written by hand, lint-agents.sh run with no FAIL.", "files": []}
+  ]
+}

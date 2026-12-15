@@ -1,0 +1,132 @@
+#!/bin/sh
+# scaffold.sh - create an aide- skill or agent skeleton (AIDE manage-common).
+# Shell: POSIX sh. Needs: awk, sed, tr, mkdir, mv, cat, dirname. Uses stubs.sh for agents.
+set -eu
+
+SELF_DIR=$(cd -- "$(dirname -- "$0")" && pwd)
+
+usage() {
+  cat <<'EOF'
+Usage:
+  scaffold.sh [--root DIR] skill NAME DESCRIPTION
+  scaffold.sh [--root DIR] [--mode MODE] agent NAME DESCRIPTION
+NAME is "aide-" followed by lowercase letters, digits and single hyphens.
+DESCRIPTION is one line. For a skill it is the trigger text.
+skill  creates DIR/.agents/skills/NAME/SKILL.md
+agent  creates DIR/.agents/agents/NAME.md, then runs stubs.sh to create the four tool stubs.
+       --mode is passed to stubs.sh (primary, subagent or all).
+The files contain TODO-AIDE markers. Replace them. lint-all.sh warns while any remain.
+Nothing is overwritten. If the target file exists, nothing is written and the exit code is 1.
+Default DIR: /workspace.
+Exit: 0 ok, 1 runtime failure, 2 usage error.
+EOF
+}
+
+usage_error() { printf 'scaffold.sh: %s\n' "$*" >&2; usage >&2; exit 2; }
+die() { printf 'scaffold.sh: %s\n' "$*" >&2; exit 1; }
+
+valid_name() {
+  case $1 in aide-*) ;; *) return 1 ;; esac
+  rest=${1#aide-}
+  [ -n "$rest" ] || return 1
+  case $rest in
+    *[!a-z0-9-]*|-*|*-|*--*) return 1 ;;
+  esac
+  return 0
+}
+
+esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+sedrep() { printf '%s' "$1" | sed 's/[\\&#]/\\&/g'; }
+
+render() { # template file; fills {{NAME}} {{TITLE}} {{DESCRIPTION}} {{ROOT}}; uses name, title, d, root
+  [ -f "$1" ] || die "template not found: $1"
+  sed -e "s#{{NAME}}#$(sedrep "$name")#g" -e "s#{{TITLE}}#$(sedrep "$title")#g" \
+      -e "s#{{DESCRIPTION}}#$(sedrep "$d")#g" -e "s#{{ROOT}}#$(sedrep "$root")#g" "$1"
+}
+
+title_of() {
+  printf '%s' "${1#aide-}" | tr '-' ' ' | awk '{ print toupper(substr($0, 1, 1)) substr($0, 2) }'
+}
+
+take() {
+  if [ -z "$kind" ]; then
+    kind=$1
+  elif [ -z "$name" ]; then
+    name=$1
+  else
+    desc="${desc:+$desc }$1"
+  fi
+}
+
+put() { # path; content on stdin
+  mkdir -p -- "$(dirname -- "$1")" || die "cannot create the folder for $1"
+  if ! { cat > "$1.new.$$" && mv -- "$1.new.$$" "$1"; }; then
+    die "cannot write $1"
+  fi
+  printf 'created: %s\n' "$1"
+}
+
+main() {
+  root=/workspace
+  mode=''
+  kind=''
+  name=''
+  desc=''
+  while [ $# -gt 0 ]; do
+    case $1 in
+      -h|--help) usage; return 0 ;;
+      --root)
+        [ $# -ge 2 ] || usage_error "missing value for --root"
+        root=$2; shift 2 ;;
+      --root=*) root=${1#*=}; shift ;;
+      --mode)
+        [ $# -ge 2 ] || usage_error "missing value for --mode"
+        mode=$2; shift 2 ;;
+      --mode=*) mode=${1#*=}; shift ;;
+      --) shift; break ;;
+      -*) usage_error "unknown option: $1" ;;
+      *) take "$1"; shift ;;
+    esac
+  done
+  while [ $# -gt 0 ]; do take "$1"; shift; done
+
+  case $kind in
+    skill|agent) ;;
+    '') usage_error "a command is required (skill|agent)" ;;
+    *) usage_error "unknown command: $kind" ;;
+  esac
+  [ -n "$name" ] || usage_error "NAME is required"
+  valid_name "$name" || usage_error "NAME must be aide- followed by lowercase letters, digits and single hyphens"
+  [ -n "$desc" ] || usage_error "DESCRIPTION is required"
+  oneline=$(printf '%s' "$desc" | tr -d '\r\n')
+  [ "$oneline" = "$desc" ] || usage_error "DESCRIPTION must be one line"
+  [ -d "$root" ] || die "folder not found: $root"
+
+  d=$(esc "$desc")
+  title=$(title_of "$name")
+
+  if [ "$kind" = skill ]; then
+    target="$root/.agents/skills/$name/SKILL.md"
+    [ ! -e "$target" ] || die "already exists: $target (nothing was written)"
+    tpl=$SELF_DIR/../../aide-manage-skill/templates/SKILL.md
+    [ -f "$tpl" ] || die "template not found: $tpl"
+    render "$tpl" | put "$target"
+  else
+    target="$root/.agents/agents/$name.md"
+    [ ! -e "$target" ] || die "already exists: $target (nothing was written)"
+    mkdir -p -- "$root/.agents" || die "cannot create $root/.agents"
+    tpl=$SELF_DIR/../../aide-manage-agent/templates/agent.md
+    [ -f "$tpl" ] || die "template not found: $tpl"
+    render "$tpl" | put "$target"
+    stubs=$SELF_DIR/../../aide-manage-agent/scripts/stubs.sh
+    [ -f "$stubs" ] || die "stubs.sh not found: $stubs"
+    if [ -n "$mode" ]; then
+      sh "$stubs" --root "$root" --mode "$mode" "$name"
+    else
+      sh "$stubs" --root "$root" "$name"
+    fi
+  fi
+  printf 'next: replace each TODO-AIDE marker, then run lint-all.sh\n'
+}
+
+main "$@"

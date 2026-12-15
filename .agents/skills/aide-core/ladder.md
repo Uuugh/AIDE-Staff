@@ -1,0 +1,21 @@
+# Model ladder
+
+Edit this file freely. Order = preference (free first, then paid, cheapest first).
+Status notes record what was actually observed. Re-test before trusting old notes.
+
+| # | Model (use `#low` by default) | Cost | Status (last observed) | Retry after |
+|---|---|---|---|---|
+| 1 | `github-copilot/auto#efficiency` | free allowance | UNUSABLE until 2027-01-01. 2026-12-14: "You have exceeded your monthly quota". | 2027-01-01 |
+| 2 | OpenAI models (`openai/*`) | free (ChatGPT login) | NONE ACCEPTED so far. 2026-12-14 `model_not_found: not supported when using Codex with a ChatGPT account` for `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6.1-terra`. Untested: `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-6-astra`. | never until re-tested |
+| 3 | `claude-agent/haiku#low` | paid, cheapest Claude | Exists in the models list. Not yet run for research (2026-12-14). Default for simple subagent work. | none |
+| 4 | `claude-agent/sonnet#low` | paid | WORKS. Used for research subagents on 2026-12-14. Use for code and harder research. | none |
+
+Cooldown: before you use an entry, skip it when its Retry after date has not passed.
+After a failure, set Retry after: quota-exhausted = the reset date; model-unsupported =
+never until re-tested; transient (5xx, timeout) = try again after 15 minutes, at most
+3 tries, then mark the entry unusable for the session.
+
+Never use: Fable models (user rule: most expensive).
+Not usable: `opencode-go/*` (quota plugin reports `not_subscribed`).
+Llama: user reports it works, but the local GPU is too weak for local models.
+Anthropic quota seen 2026-12-14: 95% left on the 5-hour window, 84% weekly.

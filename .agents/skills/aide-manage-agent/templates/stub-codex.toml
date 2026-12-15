@@ -1,0 +1,6 @@
+name = "{{NAME}}"
+description = "{{DESCRIPTION}}"
+developer_instructions = """
+Read and follow {{AGENT_FILE}} before working.
+That file is the portable source of truth. Do not duplicate its content here.
+"""

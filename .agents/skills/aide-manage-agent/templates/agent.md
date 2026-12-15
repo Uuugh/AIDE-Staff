@@ -1,0 +1,19 @@
+---
+name: {{NAME}}
+description: "{{DESCRIPTION}}"
+---
+
+TODO-AIDE: write one line that says what this agent does.
+
+## Before you start
+
+1. Read {{ROOT}}/.agents/skills/aide-assistant/SKILL.md. Follow sections 3, 5, 6 and 7. A subagent must not edit the handoff file.
+2. TODO-AIDE: list the other skills to read.
+
+## Rules
+
+- TODO-AIDE: write a rule and the reason for it.
+
+## Return
+
+TODO-AIDE: say what the agent returns, and how long the reply is.
