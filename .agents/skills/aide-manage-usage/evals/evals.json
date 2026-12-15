@@ -1,0 +1,7 @@
+{
+  "skill_name": "aide-manage-usage",
+  "evals": [
+    {"id": 1, "prompt": "Start a research subagent on the cheapest model that works. Which model do you use?", "expected_output": "Reads usage-ladder.md, skips unusable entries, uses the low variant, tells the user the model in one line.", "files": []},
+    {"id": 2, "prompt": "The subagent failed with: You have exceeded your monthly quota. What now?", "expected_output": "Looks the error up in usage-errors.md, marks the ladder entry unusable with the reset date, moves to the next entry, does not retry the same model.", "files": []}
+  ]
+}

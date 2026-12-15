@@ -1,0 +1,180 @@
+#!/bin/sh
+# requirements.sh - the only reader and writer of requirements.tsv (POSIX sh; needs awk, grep).
+set -eu
+
+HERE=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+FILE=$HERE/requirements.tsv
+DECISIONS=${AIDE_DECISIONS_FILE:-/workspace/.agents/agents/decisions.tsv}
+TAB=$(printf '\t')
+
+usage() {
+  cat <<'USAGE'
+Usage: requirements.sh COMMAND [ARGS]
+
+Rules that AIDE agents and skills must follow, in requirements.tsv.
+Columns (tab-separated, header first): id, text, reason, applies_to, status, retired.
+
+Commands:
+  list [--for TARGET] [--all]   Active rules. With --for: only rules whose applies_to
+                                has TARGET or "all". With --all: retired rules too.
+  add --text T --reason R --applies-to A
+                                Add an active rule and print its id (R1, R2, ...).
+                                A is all, skill, agent, common or a script name; comma list allowed.
+  retire ID --decision Dn       Set status=retired and the decision id. A rule is never deleted.
+  show ID                       Print one rule. Exit 1 if missing.
+  check                         Validate the file. Exit 1 and print each problem.
+
+Exit codes: 0 ok, 1 runtime problem, 2 usage error. One writer at a time.
+USAGE
+}
+
+die() { printf 'requirements.sh: %s\n' "$*" >&2; exit 1; }
+usage_error() { printf 'requirements.sh: %s\n' "$*" >&2; printf 'Try: requirements.sh --help\n' >&2; exit 2; }
+
+need_file() { [ -f "$FILE" ] || die "missing $FILE"; }
+
+# no_ctl NAME VALUE : non-empty, no tab, newline or CR
+no_ctl() {
+  [ -n "$2" ] || usage_error "$1 must not be empty"
+  case $2 in
+    *"$TAB"*) usage_error "$1 must not contain a tab" ;;
+    *'
+'*) usage_error "$1 must not contain a newline" ;;
+    *"$(printf '\r')"*) usage_error "$1 must not contain a CR" ;;
+  esac
+}
+
+# norm_id VALUE : accept 3 or R3, print R3
+norm_id() {
+  v=${1#R}
+  case $v in
+    ''|*[!0-9]*) usage_error "bad id: $1" ;;
+  esac
+  printf 'R%s\n' "$v"
+}
+
+cmd_list() {
+  target='' all=0
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --for) [ $# -ge 2 ] || usage_error "--for needs a value"; target=$2; shift 2 ;;
+      --all) all=1; shift ;;
+      *) usage_error "list: unknown argument: $1" ;;
+    esac
+  done
+  need_file
+  awk -F'\t' -v t="$target" -v all="$all" '
+    NR == 1 { next }
+    all == 0 && $5 != "active" { next }
+    t != "" {
+      n = split($4, a, ","); ok = 0
+      for (i = 1; i <= n; i++) if (a[i] == t || a[i] == "all") ok = 1
+      if (!ok) next
+    }
+    { s = ($5 == "active") ? "" : " (" $5 " " $6 ")"
+      printf "%s [%s]%s %s\n", $1, $4, s, $2 }
+  ' "$FILE"
+}
+
+cmd_add() {
+  text='' reason='' applies=''
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --text) [ $# -ge 2 ] || usage_error "--text needs a value"; text=$2; shift 2 ;;
+      --reason) [ $# -ge 2 ] || usage_error "--reason needs a value"; reason=$2; shift 2 ;;
+      --applies-to) [ $# -ge 2 ] || usage_error "--applies-to needs a value"; applies=$2; shift 2 ;;
+      *) usage_error "add: unknown argument: $1" ;;
+    esac
+  done
+  no_ctl --text "$text"; no_ctl --reason "$reason"; no_ctl --applies-to "$applies"
+  case $applies in
+    *[!A-Za-z0-9._,-]*|,*|*,|*,,*) usage_error "--applies-to: use all, skill, agent, common or a script name, comma separated" ;;
+  esac
+  need_file
+  id=$(awk -F'\t' 'NR > 1 { n = substr($1, 2) + 0; if (n > m) m = n } END { print "R" m + 1 }' "$FILE")
+  printf '%s\t%s\t%s\t%s\tactive\t\n' "$id" "$text" "$reason" "$applies" >> "$FILE"
+  printf '%s\n' "$id"
+}
+
+cmd_retire() {
+  [ $# -ge 1 ] || usage_error "retire needs an ID"
+  id=$(norm_id "$1"); shift
+  dec=''
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --decision) [ $# -ge 2 ] || usage_error "--decision needs a value"; dec=$2; shift 2 ;;
+      *) usage_error "retire: unknown argument: $1" ;;
+    esac
+  done
+  case $dec in
+    D[0-9]*) case ${dec#D} in *[!0-9]*) usage_error "bad decision id: $dec" ;; esac ;;
+    *) usage_error "retire needs --decision Dn" ;;
+  esac
+  need_file
+  awk -F'\t' -v id="$id" '$1 == id && $5 == "active" { f = 1 } END { exit !f }' "$FILE" \
+    || die "$id not found or not active"
+  tmp=$(mktemp "$FILE.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  awk -F'\t' -v OFS='\t' -v id="$id" -v d="$dec" \
+    'NR > 1 && $1 == id { $5 = "retired"; $6 = d } { print }' "$FILE" > "$tmp"
+  cat "$tmp" > "$FILE"
+  printf '%s retired by %s\n' "$id" "$dec"
+}
+
+cmd_show() {
+  [ $# -eq 1 ] || usage_error "show needs one ID"
+  id=$(norm_id "$1")
+  need_file
+  awk -F'\t' -v id="$id" '
+    NR > 1 && $1 == id { f = 1
+      printf "id:         %s\ntext:       %s\nreason:     %s\napplies_to: %s\nstatus:     %s\nretired:    %s\n", $1, $2, $3, $4, $5, $6 }
+    END { exit !f }
+  ' "$FILE" || die "$id not found"
+}
+
+cmd_check() {
+  [ $# -eq 0 ] || usage_error "check takes no arguments"
+  need_file
+  ids=''
+  if [ -f "$DECISIONS" ]; then
+    ids=$(awk -F'\t' 'NR > 1 { print $1 }' "$DECISIONS")
+  fi
+  have_dec=0; [ -f "$DECISIONS" ] && have_dec=1
+  awk -F'\t' -v have="$have_dec" -v idlist="$ids" '
+    BEGIN { n = split(idlist, x, "\n"); for (i = 1; i <= n; i++) dec[x[i]] = 1; bad = 0 }
+    function err(m) { printf "line %d: %s\n", NR, m; bad = 1 }
+    NR == 1 {
+      if ($0 != "id\ttext\treason\tapplies_to\tstatus\tretired") err("bad header")
+      next
+    }
+    {
+      if (NF != 6) { err("expected 6 columns, got " NF); next }
+      if ($1 !~ /^R[0-9]+$/) err("bad id: " $1)
+      else if ($1 in seen) err("duplicate id " $1)
+      seen[$1] = 1
+      if ($2 == "") err($1 " has empty text")
+      if ($4 == "") err($1 " has empty applies_to")
+      if ($5 == "active") {
+        if ($3 == "") err($1 " is active and has no reason")
+        if ($6 != "") err($1 " is active but has a retired value")
+      } else if ($5 == "retired") {
+        if ($6 !~ /^D[0-9]+$/) err($1 " is retired and has no decision id")
+        else if (have && !($6 in dec)) err($1 " decision " $6 " not in decisions.tsv")
+      } else err($1 " has bad status: " $5)
+    }
+    END { exit bad }
+  ' "$FILE" || { printf 'check: FAIL\n' >&2; exit 1; }
+  printf 'check: ok\n'
+}
+
+[ $# -ge 1 ] || usage_error "missing command"
+cmd=$1; shift
+case $cmd in
+  -h|--help|help) usage ;;
+  list) cmd_list "$@" ;;
+  add) cmd_add "$@" ;;
+  retire) cmd_retire "$@" ;;
+  show) cmd_show "$@" ;;
+  check) cmd_check "$@" ;;
+  *) usage_error "unknown command: $cmd" ;;
+esac

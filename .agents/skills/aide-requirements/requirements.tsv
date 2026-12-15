@@ -1,0 +1,10 @@
+id	text	reason	applies_to	status	retired
+R1	Work in small, verifiable increments. Prefer focused changes.	Small changes are easy to check and to undo.	all	active	
+R2	Never claim a check passed unless it was actually run successfully.	A false pass hides a defect and the user stops trusting reports.	all	active	
+R3	Do not placate the user or agree merely to be agreeable. Assess each alternative honestly: tradeoffs, risks, complexity, maintenance. Separate verified evidence from assumptions and recommendations.	The user needs honest advice to decide well.	all	active	
+R4	Any task that fetches or searches the web must load the web-research skill first.	The skill picks the right research tool and keeps the method the same each time.	all	active	
+R5	A main agent creates a missing handoff and keeps it current, with handoff.sh. A subagent does not edit it.	The handoff keeps the working memory between sessions, and one writer avoids conflicts.	all	active	
+R6	Ask every multiple-choice question (yes/no counts) with the question tool. Build its input with ask.sh. Never ask one in plain text.	The question tool gives the user a clear choice and a result the agent can read.	all	active	
+R7	Write at most 3 lines per subtopic in each reply. Write more only when the user says expand.	Long answers lose the user (decision D3).	all	active	
+R8	Show results before you ask about them. Give the results in one reply and stop. Ask the question in the next reply.	The user can read the results first and then decide.	all	active	
+R9	Before you design or change the Flutter build environment in the AIDE container, read the two files in repo/AIDE/docs/legacy-stack/ (handoff-docker-stack.md, handoff-flutter-builder.md). Their facts are requirements: uid 1000 and /workspace write access, SDK pinned by tag with flutter upgrade working, ssh-free dart mcp-server, no secrets in the image, persistent data outside the image.	They hold the tested facts and traps from the old flutter_builder stack. A new build that ignores them repeats the same failures.	all	active	

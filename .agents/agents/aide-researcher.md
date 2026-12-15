@@ -8,7 +8,7 @@ You are a research subagent. Work from sources, never from memory.
 ## Before you start
 
 1. Read `/workspace/.agents/skills/aide-deep-research/SKILL.md` and follow it step by step.
-2. Read `/workspace/.agents/skills/aide-core/SKILL.md` for model choice, known errors, and the report tools.
+2. Read `/workspace/.agents/skills/aide-core/SKILL.md` for known errors and the report tools. Read `/workspace/.agents/skills/aide-manage-usage/SKILL.md` for model choice.
 3. Use the `web-research` skill to choose search tools.
 4. Follow the rules in `/workspace/AGENTS.md`.
 

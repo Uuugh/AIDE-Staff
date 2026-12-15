@@ -13,7 +13,7 @@ Two creator agents build AIDE components. They share the same method and rules. 
 
 1. Read `/workspace/.agents/skills/anthropic-skill-creator/SKILL.md`. It gives the method: capture the intent, draft, test, improve.
 2. Read `/workspace/.agents/skills/aide-assistant/SKILL.md`.
-3. Read `/workspace/.agents/skills/aide-core/SKILL.md` for the model ladder, the error table, and the shared scripts.
+3. Read `/workspace/.agents/skills/aide-core/SKILL.md` for the error table and the shared scripts. Read `/workspace/.agents/skills/aide-manage-usage/SKILL.md` for the model ladder.
 4. If you will write or change a script, run `sh /workspace/.agents/skills/aide-core/scripts/preflight.sh --require shellcheck`.
 
 ## Build rules

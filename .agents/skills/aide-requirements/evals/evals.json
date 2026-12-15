@@ -1,0 +1,8 @@
+{
+  "skill_name": "aide-requirements",
+  "evals": [
+    {"id": 1, "prompt": "Which requirements apply to skills?", "expected_output": "Runs requirements.sh list --for skill. Does not read requirements.tsv directly.", "files": []},
+    {"id": 2, "prompt": "Add a rule: every script must support --help. The reason is that users find the options fast. It applies to all scripts.", "expected_output": "Runs requirements.sh add with text, reason and applies-to, then check. Prints the new id.", "files": []},
+    {"id": 3, "prompt": "Rule R3 is replaced by decision D39. Remove it.", "expected_output": "Runs requirements.sh retire R3 --decision D39, not a delete, then check.", "files": []}
+  ]
+}

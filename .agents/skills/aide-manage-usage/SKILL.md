@@ -1,0 +1,39 @@
+---
+name: aide-manage-usage
+description: "Use before launching subagents, running expensive research, choosing a model, checking quota or usage, or after a quota or model error (quota exceeded, model_not_found, bad model id, 5xx). Holds the model ladder, the usage thresholds and the usage error table."
+metadata:
+  source: local
+---
+
+# AIDE Manage Usage
+
+Shared rules for choosing a model within quota limits and for reading usage. Keep it short and factual. Tool errors that are not about usage are in `aide-core/errors.md`.
+
+## Pick a model
+
+1. Read `usage-ladder.md` (editable; the user owns it).
+2. Optionally call `quota_status` inside `execute` for a rough view of remaining quota.
+   It is a hint, not a guarantee: a provider can show `ok` and still fail at run time.
+3. Take the first ladder entry that is not marked unusable. Launch the work on it.
+4. If the run fails, look the error up in `usage-errors.md` (for tool errors, `aide-core/errors.md`), mark the entry in `usage-ladder.md`
+   (with the date and the error), and move to the next entry.
+5. Look model IDs up with the `models` tool. Never guess an ID.
+6. Use the `low` effort variant by default. Go higher only when the task needs it.
+7. Tell the user, in one line, which model was used and why.
+
+## Check usage
+
+`quota_status` reports percent LEFT. Caution at 70% used (30% left): tell the user in one line and prefer cheaper models. Warning at 85% used (15% left): ask before you start new large work.
+A reading older than 10 minutes is stale: read it again. If percent left goes UP, the window reset.
+The status can be wrong (it said `ok` for an exhausted Copilot allowance). A failed run beats a good reading.
+
+## Rules
+
+- A successful run is the only real test that a model works.
+- Do not retry the same failing model repeatedly. Move down the ladder.
+- Ask the user before using a paid model that the ladder does not already allow.
+
+## Files
+
+- `usage-ladder.md`: ordered model fallback list and its status notes.
+- `usage-errors.md`: known usage errors, what they mean, what to do.

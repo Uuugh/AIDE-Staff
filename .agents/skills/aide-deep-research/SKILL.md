@@ -21,7 +21,7 @@ one call.
 
 ## 0. Setup
 
-1. Load `aide-core`. Pick the model from its `ladder.md`. Use the `general` agent if the
+1. Load `aide-manage-usage`. Pick the model from its `usage-ladder.md`. Use the `general` agent if the
    work needs Exa through `execute` (see `aide-core/errors.md`).
 2. Choose a run folder: `RUN=<scratchpad or ./.research>/<short-topic-slug>`.
 3. Choose an effort tier (defaults; the user may override):

@@ -1,37 +1,16 @@
 ---
 name: aide-core
-description: Shared AIDE rules for picking a model within quota limits and handling known provider/tool errors. Load before launching subagents, running expensive research, or after a model/tool error (quota exceeded, model_not_found, HTTP 402).
+description: Shared AIDE runtime scripts (handoff, decisions, preflight, ask, report), report templates, and known tool errors. Load before you build a report, use a shared script, or after a tool error (for example websearch HTTP 402). For model choice and quota use aide-manage-usage.
 metadata:
   source: local
 ---
 
 # AIDE Core
 
-Shared reference for every `aide-*` skill. Keep it short and factual.
-
-## Pick a model
-
-1. Read `ladder.md` (editable; the user owns it).
-2. Optionally call `quota_status` inside `execute` for a rough view of remaining quota.
-   It is a hint, not a guarantee: a provider can show `ok` and still fail at run time.
-3. Take the first ladder entry that is not marked unusable. Launch the work on it.
-4. If the run fails, look the error up in `errors.md`, mark the entry in `ladder.md`
-   (with the date and the error), and move to the next entry.
-5. Look model IDs up with the `models` tool. Never guess an ID.
-6. Use the `low` effort variant by default. Go higher only when the task needs it.
-7. Tell the user, in one line, which model was used and why.
-
-## Check usage
-
-`quota_status` reports percent LEFT. Caution at 70% used (30% left): tell the user in one line and prefer cheaper models. Warning at 85% used (15% left): ask before you start new large work.
-A reading older than 10 minutes is stale: read it again. If percent left goes UP, the window reset.
-The status can be wrong (it said `ok` for an exhausted Copilot allowance). A failed run beats a good reading.
+Shared reference for every `aide-*` skill. Keep it short and factual. For model choice, quota and usage errors use the skill `aide-manage-usage`.
 
 ## Rules
 
-- A successful run is the only real test that a model works.
-- Do not retry the same failing model repeatedly. Move down the ladder.
-- Ask the user before using a paid model that the ladder does not already allow.
 - Never put keys, emails, or project names into search queries or external requests.
 - Ask every multiple-choice question (yes/no counts) with `scripts/ask.sh`. It builds the `question` tool input. Never ask one in plain text.
 
@@ -53,8 +32,7 @@ supports a claim. Without `--dir` it skips the citation and Sources checks.
 
 ## Files
 
-- `ladder.md`: ordered model fallback list and its status notes.
-- `errors.md`: known errors, what they mean, what to do.
+- `errors.md`: known tool errors, what they mean, what to do. Usage errors are in `aide-manage-usage/usage-errors.md`.
 - `templates/research.md`: research report template. More templates can be added;
   the lint rule for required sections reads the `## ` headings of the template itself.
 - `scripts/report.sh`: `new`, `fix`, `lint` (POSIX sh, no dependencies).
