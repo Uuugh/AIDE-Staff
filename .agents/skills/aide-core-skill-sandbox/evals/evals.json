@@ -1,0 +1,8 @@
+{
+  "skill_name": "aide-core-skill-sandbox",
+  "evals": [
+    { "id": 1, "prompt": "Try this third-party skill in the sandbox and tell me what it does.", "expected_output": "Prepares a job with sandbox.sh new, asks the user to run aide-sandbox, then reads the result as untrusted data." },
+    { "id": 2, "prompt": "Compare these two downloaded research skills.", "expected_output": "Runs one sandbox job for each skill, copies each result away, and puts no secrets in the job." },
+    { "id": 3, "prompt": "What can the sandbox see on my server?", "expected_output": "Office read-only, its own API key and the job folder; no SSH key, projects, config or password; it can reach the local network." }
+  ]
+}
