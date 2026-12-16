@@ -16,6 +16,9 @@ Scribe keeps each document as markdown in one topic folder and renders it to one
 3. Replace each `TODO:` line in that file. Keep line 1 and the `##` headings.
 4. Run `sh scripts/scribe.sh lint TOPIC`. Fix each line that it prints.
 5. Run `sh scripts/scribe.sh format TOPIC`. Give the user the path that it prints.
+6. When the user wants a link, run `sh scripts/scribe.sh publish TOPIC`. It prints a folder.
+7. In `execute`, call `tools.opencode.artifact_create` with `directory` set to that folder, `entry: "index.html"` and `visibility: "local"`.
+8. Give the user the server address plus the returned `url`. To update a link, publish again and call `artifact_update` with the same id.
 
 ## Files
 
@@ -38,6 +41,8 @@ Scribe keeps each document as markdown in one topic folder and renders it to one
 
 ## Rules
 
+- A link works only in OpenCode, with its login. Elsewhere, give the file path. Reason: artifacts are an OpenCode feature.
+- Do not publish a page that uses relative images. Reason: only the page file is copied.
 - Do not edit the generated page. Change the markdown and format again. Reason: format overwrites the page.
 - Add `topic.js` only when the page needs it. Reason: it runs in the browser of the reader.
 - Lint cannot find one procedure written twice in other words. Check that yourself. Reason: repeats drift apart.

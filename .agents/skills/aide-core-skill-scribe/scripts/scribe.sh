@@ -19,6 +19,7 @@ usage() {
 Usage: scribe.sh COMMAND [ARGS]
   new TOPIC --as KIND [--title T]  write ROOT/TOPIC.d/TOPIC.md from the skeleton
   format TOPIC                     render ROOT/TOPIC.html (never edits the md)
+  publish TOPIC                    copy the page to ROOT/TOPIC.d/publish/index.html
   lint TOPIC                       check the md against its kind; exit 1 on any error
   list                             topics, kinds and pages
   kinds                            available kinds
@@ -232,6 +233,17 @@ cmd_lint() {
 	[ "$n" -eq 0 ]
 }
 
+cmd_publish() {
+	[ $# -eq 1 ] || bad "publish needs exactly one TOPIC"
+	check_topic "$1"
+	page="$ROOT/$1.html"
+	[ -f "$page" ] || die "no page $page; run format first"
+	out="$ROOT/$1.d/publish"
+	mkdir -p -- "$out" || die "cannot create $out"
+	cp -- "$page" "$out/index.html" || die "cannot write $out/index.html"
+	printf '%s\n' "$out"
+}
+
 cmd_list() {
 	[ $# -eq 0 ] || bad "list takes no arguments"
 	[ -d "$ROOT" ] || { printf '(no root yet: %s)\n' "$ROOT"; return 0; }
@@ -254,6 +266,7 @@ main() {
 		-h | --help | help) usage ;;
 		new) cmd_new "$@" ;;
 		format) cmd_format "$@" ;;
+		publish) cmd_publish "$@" ;;
 		lint) cmd_lint "$@" ;;
 		list) cmd_list "$@" ;;
 		kinds) [ $# -eq 0 ] || bad "kinds takes no arguments"; kinds_list ;;

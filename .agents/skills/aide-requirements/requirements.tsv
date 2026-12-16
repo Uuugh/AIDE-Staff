@@ -157,3 +157,4 @@ R155	Make scribe.sh exit 1 with a clear message when pandoc is missing, and neve
 R156	When you change a build file in repo/AIDE, update deliverables/aide-report.html: run python3 deliverables/aide-report-update.py, then edit the prose that changed. Sources in the report are HTML links.	User 2026-12-16: the report stays current and lives in deliverables (D66).	all	active	
 R157	After a commit, give the user the commit message.	The user wants to see what was committed without reading git.	all,commit.sh	retired	D67
 R158	Show the user the commit message and wait for a yes before you run commit.sh with --approved.	The user approves what is committed.	all,commit.sh	active	
+R159	When the user wants a link to a page, run scribe.sh publish and create an OpenCode artifact from that folder.	An artifact opens the page in a normal browser tab; the sidebar preview blocks scripts.	all,scribe.sh	active	
