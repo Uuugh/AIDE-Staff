@@ -164,3 +164,7 @@ R162	Write and move board messages only with board.sh, one folder per role and o
 R163	Move a read message to ROLE/read/ and never delete it.	The history shows what was said.	board.sh	active	
 R164	Refuse a board message that holds an obvious key, token or password.	The board is a shared folder.	board.sh	active	
 R165	Print the alert call after send and do not create the automation in board.sh.	A script cannot wake an agent, so the sender makes the call.	board.sh	active	
+R166	board.sh log writes all messages, unread and read, sorted by time, as a scribe chat document, and moves or marks none.	The user follows the conversation without changing what the assistants still have to read.	board.sh	active	
+R167	In the chat document, keep message text literal: a fence longer than any backtick run, and escaped header fields.	Message text is untrusted and must not add headings, HTML or links to the page.	board.sh	active	
+R168	After send, rebuild and publish the board-chat page, keep one artifact by its stored id, and say the page is not live.	The user keeps one link to the conversation and knows to reload it.	aide-core-skill-board	active	
+R169	The scribe kind chat shows one bubble per message, sided by sender role, with time and subject, readable on a phone.	The board owns the data and scribe owns the look.	aide-core-skill-scribe	active	

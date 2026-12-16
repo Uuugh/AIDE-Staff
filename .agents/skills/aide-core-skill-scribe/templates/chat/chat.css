@@ -1,0 +1,12 @@
+.kind-chat nav{display:none}
+.kind-chat .wrap{max-width:48rem}
+.kind-chat main>h2{display:none}
+.msg{width:fit-content;max-width:85%;box-sizing:border-box;margin:.8rem 0;padding:.45rem .8rem;border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere}
+.msg.left{margin-right:auto;background:var(--soft);border-bottom-left-radius:3px}
+.msg.right{margin-left:auto;background:#e7f6e7;border-bottom-right-radius:3px}
+.msg .meta{font-size:12px;color:#52606d}.msg .meta p{margin:0}
+.msg .subject{font-weight:600}.msg .subject p{margin:.15rem 0}
+.msg pre{background:none;color:inherit;margin:.2rem 0 0;padding:0;border:0;font-size:15px}
+.msg pre code{font-family:system-ui,sans-serif;font-size:inherit}
+@media (max-width:48rem){.kind-chat main{padding:.5rem .6rem}.msg{max-width:92%}}
+@media print{.msg{break-inside:avoid;background:#fff}.msg pre{border:0}}

@@ -33,7 +33,8 @@ function listed(n, spec,    part, k, i, lo, hi) {
 function end_block(    body, i, l, sh, here, tag) {
 	body = ""
 	for (i = 1; i <= bn; i++) body = body block[i] "\n"
-	if (trim(body) != "") {
+	# Two chat messages can hold the same text.
+	if (trim(body) != "" && kind != "chat") {
 		if (body in seenblock) err(bstart, "DUPLICATE_BLOCK", "same code block as line " seenblock[body])
 		else seenblock[body] = bstart
 	}
@@ -125,7 +126,7 @@ END {
 			}
 		} else intable = 0
 
-		if (!insrc && s !~ /^[ \t]*(\||#|>?[ \t]*$)/) {
+		if (kind != "chat" && !insrc && s !~ /^[ \t]*(\||#|>?[ \t]*$)/) {
 			t = trim(s)
 			sub(/^([-*+]|[0-9]+\.)[ \t]+(\[[ xX!]\][ \t]+)?/, "", t)
 			sub(/^[0-9]+[a-z]?[.:]?[ \t]+/, "", t)

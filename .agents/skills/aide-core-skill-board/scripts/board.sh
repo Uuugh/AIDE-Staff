@@ -1,6 +1,7 @@
 #!/bin/sh
 # board.sh - message board for AIDE assistants.
-# Shell: POSIX sh. Needs: awk, cat, chmod, date, grep, mkdir, mktemp, mv, rm, sed.
+# Shell: POSIX sh. Needs: awk, cat, chmod, date, grep, head, iconv, mkdir, mktemp, mv,
+# rm, sed, sort, tr.
 set -eu
 
 BOARD=${AIDE_BOARD_DIR:-/workspace/deliverables/board.d}
@@ -20,9 +21,13 @@ Commands:
   list ROLE             List unread messages: id, sender, subject.
   peek ROLE [ID]        Print unread messages. They stay unread.
   read ROLE [ID]        Print unread messages and move them to ROLE/read/.
+  log                   Write all messages, unread and read, sorted by time, to
+                        DELIVERABLES/board-chat.d/board-chat.md (scribe kind chat).
+                        It moves and marks no message.
   --help                Show this text.
 
 Board folder: ${AIDE_BOARD_DIR:-/workspace/deliverables/board.d}
+DELIVERABLES: ${AIDE_DELIVERABLES_DIR:-/workspace/deliverables}
 A message with an obvious key, token or password is refused.
 Exit: 0 ok, 1 runtime failure or refused, 2 usage error.
 EOT
@@ -228,11 +233,104 @@ cmd_show() {
   [ "$shown" -gt 0 ] || printf 'no unread messages for %s\n' "$role"
 }
 
+# Message files are untrusted. Drop invalid UTF-8 and control characters except tab and
+# newline. pandoc removes CR, which could otherwise join backticks into a longer run.
+clean() {
+  { iconv -c -f UTF-8 -t UTF-8 || :; } | LC_ALL=C tr -d '\000-\010\013-\037\177'
+}
+
+# A backslash before each punctuation mark makes markdown show the text as it is.
+literal() {
+  printf '%s' "$1" | clean | LC_ALL=C sed 's/[[:punct:]]/\\&/g'
+}
+
+# One message as a chat bubble. The body goes into a code block whose fence is longer
+# than any backtick run in it, so no line of the body can end the block.
+bubble() { # FILE TO SIDE FROM
+  body=$work.body
+  sed '1,/^$/d' "$1" | clean >"$body"
+  fence=$(awk '
+    BEGIN { m = 2 }
+    { s = $0; while (match(s, /`+/)) { if (RLENGTH > m) m = RLENGTH; s = substr(s, RSTART + RLENGTH) } }
+    END { for (i = 0; i <= m; i++) printf "`" }' "$body")
+  when=$(header "$1" Date | head -n 1)
+  case $when in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z)
+      when="${when%T*} $(printf '%s' "${when#*T}" | sed 's/:..Z$//') UTC" ;;
+  esac
+  subject=$(header "$1" Subject | head -n 1)
+  printf '\n::::: {.msg .%s}\n' "$3"
+  printf '::: meta\n**%s** to %s, %s\n:::\n' "$(literal "$4")" "$(literal "$2")" "$(literal "$when")"
+  if [ -n "$subject" ]; then
+    printf '\n::: subject\n%s\n:::\n' "$(literal "$subject")"
+  fi
+  printf '\n%s\n' "$fence"
+  # awk ends the last line, so the closing fence always starts its own line.
+  awk '{ print }' "$body"
+  printf '%s\n:::::\n' "$fence"
+}
+
+cmd_log() {
+  [ $# -eq 0 ] || usage_error "log takes no argument"
+  dir=${AIDE_DELIVERABLES_DIR:-/workspace/deliverables}/board-chat.d
+  mkdir -p "$dir"
+  work=$(mktemp "${TMPDIR:-/tmp}/board-log.XXXXXX")
+
+  # One line per message: time key, id, recipient. Unread is listed first, so a message
+  # that another reader moves meanwhile is still found.
+  for f in "$BOARD"/*/*.msg "$BOARD"/*/read/*.msg; do
+    [ -f "$f" ] || continue
+    to=${f#"$BOARD"/}
+    to=${to%%/*}
+    id=${f##*/}
+    id=${id%.msg}
+    case $to in *[!a-z0-9-]*) continue ;; esac
+    case $id in *[!A-Za-z0-9-]*) continue ;; esac
+    key=$(header "$f" Date 2>/dev/null | head -n 1 | tr -cd '0-9TZ')
+    printf '%s\t%s\t%s\n' "${key:-$id}" "$id" "$to"
+  done | LC_ALL=C sort -u >"$work"
+
+  tmp=$(mktemp "$dir/.tmp.XXXXXX")
+  count=0
+  # Sides follow the sender role. Roles get left and right in turn, by first message,
+  # so a role keeps its side when newer messages arrive.
+  left=' ' right=' ' next=left
+  {
+    printf '<!-- kind: chat -->\n# AIDE message board\n\n## Messages\n\n'
+    printf 'Snapshot of %s. This page is not live. Reload it after an update to see new messages.\n' \
+      "$(date -u '+%Y-%m-%d %H:%M UTC')"
+    tab=$(printf '\t')
+    while IFS=$tab read -r _ id to; do
+      f=$BOARD/$to/$id.msg
+      [ -f "$f" ] || f=$BOARD/$to/read/$id.msg
+      [ -f "$f" ] || continue
+      from=$(header "$f" From | head -n 1)
+      case $from in ''|*[!a-z0-9-]*) from=unknown ;; esac
+      case "$left$right" in
+        *" $from "*) ;;
+        *)
+          if [ "$next" = left ]; then left="$left$from " next=right
+          else right="$right$from " next=left; fi ;;
+      esac
+      case $left in *" $from "*) side=left ;; *) side=right ;; esac
+      bubble "$f" "$to" "$side" "$from"
+      count=$((count + 1))
+    done <"$work"
+    [ "$count" -gt 0 ] || printf '\nNo messages yet.\n'
+  } >"$tmp"
+  chmod 664 "$tmp"
+  mv "$tmp" "$dir/board-chat.md"
+  tmp=
+  printf '%s\n' "$dir/board-chat.md"
+}
+
 tmp=''
 draft=''
+work=''
 cleanup() {
   [ -z "$tmp" ] || rm -f -- "$tmp"
   [ -z "$draft" ] || rm -f -- "$draft"
+  [ -z "$work" ] || rm -f -- "$work" "$work.body"
 }
 
 main() {
@@ -247,6 +345,7 @@ main() {
     register) cmd_register "$@" ;;
     who) cmd_who "$@" ;;
     send) cmd_send "$@" ;;
+    log) cmd_log "$@" ;;
     list) cmd_list "$@" ;;
     peek|read) cmd_show "$cmd" "$@" ;;
     *) usage_error "unknown command: $cmd" ;;
