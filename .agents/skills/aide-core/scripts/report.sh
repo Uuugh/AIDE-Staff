@@ -1,7 +1,7 @@
 #!/bin/sh
 # report.sh - build, fix and lint Markdown reports from templates (AIDE core).
 # Shell: POSIX sh. Needs: awk, mktemp, cmp, wc, tr, date, mv.
-# Templates: ../templates/NAME.md. Ledger/budget files come from aide-deep-research.
+# Templates: ../templates/NAME.md. Ledger/budget files come from aide-researcher-skill.
 set -eu
 
 SELF_DIR=$(cd -- "$(dirname -- "$0")" && pwd)

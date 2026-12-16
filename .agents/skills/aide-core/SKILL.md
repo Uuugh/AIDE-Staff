@@ -36,4 +36,14 @@ supports a claim. Without `--dir` it skips the citation and Sources checks.
 - `templates/research.md`: research report template. More templates can be added;
   the lint rule for required sections reads the `## ` headings of the template itself.
 - `scripts/report.sh`: `new`, `fix`, `lint` (POSIX sh, no dependencies).
-- Other scripts: `stamp.sh`, `handoff.sh`, `preflight.sh`, `decisions.sh`, `components.sh`. Run each with `--help`. The linters, `stubs.sh` and `scaffold.sh` are in `aide-manage-skill/scripts/`, `aide-manage-agent/scripts/` and `aide-manage-common/scripts/`.
+- Other scripts: `stamp.sh`, `handoff.sh`, `preflight.sh`, `decisions.sh`, `components.sh`, `commit.sh`. Run each with `--help`. The linters, `stubs.sh` and `scaffold.sh` are in `aide-manage-skill/scripts/`, `aide-manage-agent/scripts/` and `aide-manage-common/scripts/`.
+
+## Commit
+
+- When the user says "commit", run `sh scripts/commit.sh status`. Read the changed files.
+- Write the message from the changes. Run `commit.sh commit -m "MESSAGE"`. It commits and pushes.
+- When you work on one task, run `commit.sh task start NAME` first. It makes branch `task/NAME`.
+- Run `commit.sh task merge` only when the user says so.
+- Never commit if a gate fails. Report the gate message to the user.
+- All sessions share /workspace. A branch switch changes the files for every session.
+- The usage is in `commit.sh --help`. The process is in decision D43.

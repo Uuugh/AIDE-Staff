@@ -1,0 +1,407 @@
+#!/bin/sh
+# commit.sh - commit and push the changes of AIDE repos, and run task branches.
+# Shell: POSIX sh (Alpine busybox ok). Needs: git, timeout, grep, sed, cut, chown, mktemp.
+# Process source: decision D43. Run with --help.
+set -eu
+
+DEFAULT_REPOS='/workspace/repo/AIDE-Staff
+/workspace/repo/AIDE'
+LINT_DEFAULT='sh /workspace/.agents/skills/aide-manage-common/scripts/lint-all.sh'
+NL='
+'
+REPOS=''
+MSG=''
+HAVE_M=0
+DRY=0
+POS=''
+NPOS=0
+REPO=''
+WT=''
+TMP=''
+
+usage() {
+  cat <<'EOF'
+Usage:
+  commit.sh status [--repo PATH]...
+  commit.sh commit -m MESSAGE [--repo PATH]... [--dry-run]
+  commit.sh task start NAME [--repo PATH]
+  commit.sh task merge [--repo PATH] [--dry-run]
+
+Commit and push the changes since the last commit. You write the message.
+Default repos: /workspace/repo/AIDE-Staff and /workspace/repo/AIDE.
+
+status   Per repo: branch, ahead/behind, and the changed files. "clean" if none.
+commit   Per repo with changes, in order:
+         1 lint gate (lint-all.sh once; any FAIL stops; WARN is fine)
+         2 git add -A (the allowlist in .git/info/exclude limits AIDE-Staff)
+         3 secret gate on the added lines (key blocks, tokens, assignments of
+           a password or token; the secret is never printed)
+         4 commit with the global git identity
+         5 push the current branch (60 s timeout, no prompt)
+         6 chown -R 1000:100 (only when run as root)
+         7 verify: remote hash equals local HEAD
+         --dry-run prints the steps and the files and changes nothing.
+task start NAME   Create and switch to branch task/NAME (NAME: a-z, 0-9, hyphen).
+                  Refuses with uncommitted changes or if the branch exists.
+                  WARNING: all sessions share /workspace. A branch switch changes
+                  the files for every session.
+task merge        On branch task/NAME only. Refuses with uncommitted changes.
+                  Switch to main, merge --ff-only, push main, delete the local and
+                  remote task branch, chown, verify.
+
+Options: -m, --message TEXT   commit message (not empty)
+         --repo PATH          repo to use; repeat for more (task: one)
+         --dry-run            show the steps, change nothing
+         -h, --help           this text
+Environment: AIDE_LINT_CMD replaces the lint gate command (for tests).
+Exit: 0 ok, 1 runtime problem or refused, 2 usage error.
+EOF
+}
+
+usage_error() { printf 'commit.sh: %s\n' "$*" >&2; printf 'Try: commit.sh --help\n' >&2; exit 2; }
+die() { printf 'commit.sh: %s\n' "$*" >&2; exit 1; }
+step() { printf '[%s] %s\n' "$1" "$2"; }
+would() { printf '[dry-run] would: %s\n' "$*"; }
+
+cleanup() {
+  if [ -n "$TMP" ] && [ -d "$TMP" ]; then rm -rf -- "$TMP"; fi
+}
+
+g() { git -c safe.directory='*' -C "$REPO" "$@"; }
+gnet() { GIT_TERMINAL_PROMPT=0 timeout 60 git -c safe.directory='*' -C "$REPO" "$@"; }
+
+add_repo() { REPOS="${REPOS:+$REPOS$NL}$1"; }
+add_pos() { POS="${POS:+$POS$NL}$1"; NPOS=$((NPOS + 1)); }
+
+parse_opts() {
+  while [ $# -gt 0 ]; do
+    case $1 in
+      -h|--help) usage; exit 0 ;;
+      -m|--message)
+        [ $# -ge 2 ] || usage_error "missing value for $1"
+        MSG=$2; HAVE_M=1; shift 2 ;;
+      --message=*) MSG=${1#*=}; HAVE_M=1; shift ;;
+      --repo)
+        [ $# -ge 2 ] || usage_error "missing value for --repo"
+        add_repo "$2"; shift 2 ;;
+      --repo=*) add_repo "${1#*=}"; shift ;;
+      --dry-run) DRY=1; shift ;;
+      --) shift
+          while [ $# -gt 0 ]; do add_pos "$1"; shift; done ;;
+      -*) usage_error "unknown option: $1" ;;
+      *) add_pos "$1"; shift ;;
+    esac
+  done
+}
+
+need_cmds() {
+  for c in "$@"; do
+    command -v "$c" >/dev/null 2>&1 || die "$c is required"
+  done
+}
+
+use_repo() {
+  REPO=$1
+  [ -d "$REPO" ] || die "not a directory: $REPO"
+  g rev-parse --git-dir >/dev/null 2>&1 || die "not a git repository: $REPO"
+  WT=$(g rev-parse --show-toplevel)
+}
+
+cur_branch() {
+  g symbolic-ref --short -q HEAD || die "detached HEAD in $REPO"
+}
+
+porcelain() { g -c core.quotepath=off status --porcelain -uall; }
+
+has_upstream() { g rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; }
+
+# ---- status ----
+cmd_status() {
+  parse_opts "$@"
+  [ "$NPOS" -eq 0 ] || usage_error "unexpected argument for status"
+  [ "$HAVE_M" -eq 0 ] && [ "$DRY" -eq 0 ] || usage_error "status takes only --repo"
+  [ -n "$REPOS" ] || REPOS=$DEFAULT_REPOS
+  need_cmds git
+  set -f; IFS=$NL
+  # shellcheck disable=SC2086
+  set -- $REPOS
+  IFS=' 	'$NL; set +f
+  rc=0
+  for r in "$@"; do
+    printf '== %s\n' "$r"
+    if ! { [ -d "$r" ] && git -c safe.directory='*' -C "$r" rev-parse --git-dir >/dev/null 2>&1; }; then
+      printf 'commit.sh: not a git repository: %s\n' "$r" >&2; rc=1; continue
+    fi
+    use_repo "$r"
+    br=$(g symbolic-ref --short -q HEAD || printf 'DETACHED')
+    if has_upstream; then
+      counts=$(g rev-list --left-right --count '@{u}...HEAD')
+      behind=${counts%%[!0-9]*}
+      ahead=${counts##*[!0-9]}
+      printf 'branch: %s  ahead: %s  behind: %s\n' "$br" "$ahead" "$behind"
+    else
+      printf 'branch: %s  (no upstream)\n' "$br"
+    fi
+    ch=$(porcelain)
+    if [ -z "$ch" ]; then printf 'clean\n'; else printf '%s\n' "$ch"; fi
+  done
+  return "$rc"
+}
+
+# ---- gates ----
+gate_lint() {
+  cmd=${AIDE_LINT_CMD:-$LINT_DEFAULT}
+  step gate "lint: $cmd"
+  out=$TMP/lint.out
+  lrc=0
+  (cd /workspace 2>/dev/null || true; sh -c "$cmd") </dev/null >"$out" 2>&1 || lrc=$?
+  if grep -E '^FAIL' "$out" >&2; then die "lint gate failed (FAIL lines above)"; fi
+  if grep -Eq 'fail=[1-9]' "$out"; then die "lint gate failed: $(tail -n 1 "$out")"; fi
+  [ "$lrc" -eq 0 ] || die "lint gate failed: command exit $lrc"
+  printf '    %s\n' "$(tail -n 1 "$out")"
+}
+
+# Print the added lines of one changed file to stdout. $1 status code, $2 path.
+added_lines() {
+  code=$1; f=$2
+  if [ "$DRY" -eq 1 ]; then
+    case $code in
+      '??') [ -f "$WT/$f" ] && cat -- "$WT/$f"; return 0 ;;
+    esac
+    if g rev-parse -q --verify HEAD >/dev/null 2>&1; then
+      g diff HEAD -U0 -- "$f" | sed -n '/^+++/!s/^+//p'
+    else
+      g diff --cached -U0 -- "$f" | sed -n '/^+++/!s/^+//p'
+    fi
+  else
+    g diff --cached -U0 -- "$f" | sed -n '/^+++/!s/^+//p'
+  fi
+}
+
+# scan_one LABEL REGEX PATH: look in $TMP/added; set found=1 on a hit.
+scan_one() {
+  if grep -aEiq -e "$2" "$TMP/added"; then
+    printf 'commit.sh: secret gate: %s in file %s (value not shown)\n' "$1" "$3" >&2
+    found=1
+  fi
+}
+
+# Patterns are split in the source so that this file does not match itself.
+gate_secrets() {
+  step gate "secret scan of the added lines"
+  p1='BEGIN [A-Z ]*PRIV''ATE KEY'
+  p2='gh[pousr]_[A-Za-z0-9]{16,}'
+  p3='github_''pat_[A-Za-z0-9_]{16,}'
+  p4='(^|[^A-Za-z0-9])s''k-[A-Za-z0-9_-]{16,}'
+  q="'\""
+  # shellcheck disable=SC2016
+  p5='(^|[^A-Za-z0-9_])(pass''word|tok''en)[[:space:]]*=[[:space:]]*['$q']?[^[:space:]'$q'$({]{4,}'
+  found=0
+  lines=$(porcelain)
+  set -f; IFS=$NL
+  # shellcheck disable=SC2086
+  set -- $lines
+  IFS=' 	'$NL; set +f
+  for line in "$@"; do
+    rest=${line#???}
+    code=${line%" $rest"}
+    path=${rest##* -> }
+    added_lines "$code" "$path" >"$TMP/added" 2>/dev/null || true
+    scan_one 'private key block' "$p1" "$path"
+    scan_one 'GitHub token (gh*_)' "$p2" "$path"
+    scan_one 'GitHub token (github_pat_)' "$p3" "$path"
+    scan_one 'API key (sk-)' "$p4" "$path"
+    scan_one 'password or token assignment' "$p5" "$path"
+  done
+  [ "$found" -eq 0 ] || die "secret gate failed in $REPO; fix the file, then run again"
+  printf '    no secrets found\n'
+}
+
+do_chown() {
+  if [ "$(id -u)" -eq 0 ]; then
+    step chown "chown -R 1000:100 $REPO"
+    chown -R 1000:100 "$REPO" || die "chown failed in $REPO"
+  else
+    step chown "skipped (not root)"
+  fi
+}
+
+verify_branch() {
+  b=$1
+  localh=$(g rev-parse HEAD)
+  if ! rout=$(gnet ls-remote origin "refs/heads/$b"); then die "ls-remote failed for $b"; fi
+  remoteh=$(printf '%s\n' "$rout" | head -n 1 | cut -f1)
+  step verify "local  $localh"
+  step verify "remote ${remoteh:-none}"
+  [ "$localh" = "$remoteh" ] || die "remote hash differs from local HEAD for $b"
+  printf '    hashes match\n'
+}
+
+push_branch() {
+  b=$1
+  step push "git push origin $b (60 s timeout)"
+  if has_upstream; then
+    gnet push origin "$b" || die "push failed for $b"
+  else
+    gnet push -u origin "$b" || die "push failed for $b"
+  fi
+}
+
+# ---- commit ----
+cmd_commit() {
+  parse_opts "$@"
+  [ "$NPOS" -eq 0 ] || usage_error "unexpected argument for commit"
+  [ "$HAVE_M" -eq 1 ] || usage_error "commit needs -m MESSAGE"
+  case $MSG in *[![:space:]]*) ;; *) usage_error "the commit message is empty" ;; esac
+  [ -n "$REPOS" ] || REPOS=$DEFAULT_REPOS
+  need_cmds git grep sed cut head
+  [ "$DRY" -eq 1 ] || need_cmds timeout
+  TMP=$(mktemp -d)
+
+  work=''
+  set -f; IFS=$NL
+  # shellcheck disable=SC2086
+  set -- $REPOS
+  IFS=' 	'$NL; set +f
+  for r in "$@"; do
+    printf '== %s\n' "$r"
+    use_repo "$r"
+    ch=$(porcelain)
+    if [ -z "$ch" ]; then printf 'clean, nothing to commit\n'; continue; fi
+    printf '%s\n' "$ch"
+    work="${work:+$work$NL}$r"
+  done
+  [ -n "$work" ] || { printf 'nothing to commit\n'; return 0; }
+
+  gate_lint
+
+  set -f; IFS=$NL
+  # shellcheck disable=SC2086
+  set -- $work
+  IFS=' 	'$NL; set +f
+  for r in "$@"; do
+    use_repo "$r"
+    printf '== %s (gates)\n' "$r"
+    if [ "$DRY" -eq 1 ]; then
+      would "git add -A"
+    else
+      step add "git add -A"
+      g add -A
+    fi
+    gate_secrets
+  done
+
+  for r in "$@"; do
+    use_repo "$r"
+    br=$(cur_branch)
+    printf '== %s (branch %s)\n' "$r" "$br"
+    if [ "$DRY" -eq 1 ]; then
+      would "git commit -m \"$MSG\""
+      would "git push origin $br (60 s timeout)"
+      would "chown -R 1000:100 $REPO (root only)"
+      would "verify: ls-remote hash equals local HEAD"
+      continue
+    fi
+    [ -n "$(g config user.name || true)" ] && [ -n "$(g config user.email || true)" ] \
+      || die "no global git identity (user.name, user.email)"
+    step commit "git commit -m ..."
+    g commit -q -m "$MSG" || die "commit failed in $REPO"
+    printf '    %s\n' "$(g log -1 --format='%h %s')"
+    push_branch "$br"
+    do_chown
+    verify_branch "$br"
+  done
+}
+
+# ---- task ----
+cmd_task() {
+  [ $# -gt 0 ] || usage_error "task needs start or merge"
+  sub=$1; shift
+  case $sub in
+    start|merge) ;;
+    -h|--help) usage; return 0 ;;
+    *) usage_error "unknown task command: $sub" ;;
+  esac
+  parse_opts "$@"
+  [ "$HAVE_M" -eq 0 ] || usage_error "task takes no -m"
+  case $REPOS in *"$NL"*) usage_error "task takes one --repo" ;; esac
+  [ -n "$REPOS" ] || REPOS=${DEFAULT_REPOS%%"$NL"*}
+  REPO=$REPOS
+  need_cmds git
+  TMP=$(mktemp -d)
+  if [ "$sub" = start ]; then task_start; else task_merge; fi
+}
+
+task_start() {
+  [ "$NPOS" -eq 1 ] || usage_error "task start needs exactly one NAME"
+  [ "$DRY" -eq 0 ] || usage_error "task start has no --dry-run"
+  name=$POS
+  case $name in
+    ''|-*|*[!a-z0-9-]*) usage_error "NAME must be lowercase letters, digits and hyphens" ;;
+  esac
+  printf 'WARNING: all sessions share /workspace. A branch switch changes the files for every session.\n' >&2
+  use_repo "$REPO"
+  [ -z "$(porcelain)" ] || die "uncommitted changes in $REPO; commit them first"
+  if g rev-parse -q --verify "refs/heads/task/$name" >/dev/null 2>&1; then
+    die "branch task/$name exists"
+  fi
+  from=$(cur_branch)
+  step branch "git checkout -b task/$name (from $from)"
+  g checkout -q -b "task/$name" || die "cannot create task/$name"
+  printf '    now on %s\n' "$(cur_branch)"
+}
+
+task_merge() {
+  [ "$NPOS" -eq 0 ] || usage_error "task merge takes no NAME"
+  use_repo "$REPO"
+  br=$(cur_branch)
+  case $br in
+    task/?*) ;;
+    *) die "not on a task branch (on $br); task merge works only on task/NAME" ;;
+  esac
+  [ -z "$(porcelain)" ] || die "uncommitted changes in $REPO; commit them first"
+  g rev-parse -q --verify refs/heads/main >/dev/null 2>&1 || die "no local branch main in $REPO"
+  if [ "$DRY" -eq 1 ]; then
+    would "git checkout main"
+    would "git merge --ff-only $br"
+    would "git push origin main (60 s timeout)"
+    would "git branch -d $br; delete remote $br if it exists"
+    would "chown -R 1000:100 $REPO (root only); verify hashes"
+    return 0
+  fi
+  step switch "git checkout main"
+  g checkout -q main || die "cannot switch to main"
+  step merge "git merge --ff-only $br"
+  if ! g merge --ff-only "$br"; then
+    g merge --abort >/dev/null 2>&1 || true
+    g checkout -q "$br" >/dev/null 2>&1 || true
+    die "cannot fast-forward main to $br; rebase $br on main, then retry. Back on $br"
+  fi
+  push_branch main
+  step delete "git branch -d $br"
+  g branch -d "$br" || die "cannot delete local $br"
+  if ! rb=$(gnet ls-remote --heads origin "refs/heads/$br"); then die "ls-remote failed for $br"; fi
+  if [ -n "$rb" ]; then
+    step delete "git push origin --delete $br"
+    gnet push origin --delete "$br" || die "cannot delete remote $br"
+  else
+    step delete "no remote branch $br"
+  fi
+  do_chown
+  verify_branch main
+}
+
+main() {
+  trap cleanup EXIT
+  [ $# -gt 0 ] || usage_error "missing command"
+  cmd=$1; shift
+  case $cmd in
+    -h|--help|help) usage ;;
+    status) cmd_status "$@" ;;
+    commit) cmd_commit "$@" ;;
+    task) cmd_task "$@" ;;
+    *) usage_error "unknown command: $cmd" ;;
+  esac
+}
+
+main "$@"

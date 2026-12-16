@@ -68,8 +68,10 @@ is_valid_name() { # name: Agent Skills spec, 1-64 chars, [a-z0-9-], no edge or d
 }
 
 check_script() { # path label
-  if ! sh -n "$1" 2>/dev/null; then
-    bad "$2: syntax error (sh -n)"
+  syn='sh'
+  case $(head -n 1 "$1") in *bash*) syn='bash' ;; esac
+  if ! "$syn" -n "$1" 2>/dev/null; then
+    bad "$2: syntax error ($syn -n)"
     return 0
   fi
   if [ "$have_sc" -eq 1 ]; then

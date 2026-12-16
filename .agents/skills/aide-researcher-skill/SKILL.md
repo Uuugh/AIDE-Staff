@@ -1,5 +1,5 @@
 ---
-name: aide-deep-research
+name: aide-researcher-skill
 description: Multi-source research on code, product, and technical questions (libraries, frameworks, tools, vendors, versions, comparisons) with a source ledger, a call budget, and a citation check. Not for academic literature review. Use for "research X", "compare X and Y", "what changed in X".
 metadata:
   source: local
@@ -12,7 +12,7 @@ Call the scripts literally. Do not reimplement them. Every command below uses th
 two variables. Set them once in your shell:
 
 ```
-DR=/workspace/.agents/skills/aide-deep-research/scripts
+DR=/workspace/.agents/skills/aide-researcher-skill/scripts
 AC=/workspace/.agents/skills/aide-core/scripts
 ```
 
@@ -53,7 +53,8 @@ sub-question, the run folder, and these rules.
 
 ## 2. Search wide, then narrow
 
-- Choose tools with the `web-research` skill. Never use the built-in `websearch` tool.
+- Search the required sources first: see "Sources by topic" in the `aide-core-websearch` skill. Record each source you used in the ledger.
+- Choose tools with the `aide-core-websearch` skill. Never use the built-in `websearch` tool.
 - Exa search needs both `query` and `objective`. The call fails without them:
   `await tools.exa.web_search_exa({ query: "official docs page for X release notes", objective: "Find the X changelog; rank official pages first" })`
   For a known URL: `await tools.exa.web_fetch_exa({ urls: ["https://..."] })`.

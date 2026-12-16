@@ -1,0 +1,264 @@
+#!/bin/sh
+# scribe.sh - keep markdown in topic folders, lint it and render it with pandoc.
+# Shell: POSIX sh. Needs: pandoc (with Lua), awk, mktemp, mv, date, tr.
+# Exit codes: 0 ok, 1 runtime failure or lint errors, 2 usage error.
+set -eu
+
+HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+TPL="$HERE/../templates"
+ROOT=${AIDE_DELIVERABLES_DIR:-/workspace/deliverables}
+PANDOC=${PANDOC:-pandoc}
+WORK=''
+# Markdown dialect. Off on purpose: metadata blocks, TeX, raw attributes, native HTML
+# elements, citations, math and smart quotes.
+READER=markdown-yaml_metadata_block-pandoc_title_block-raw_tex-raw_attribute-latex_macros
+READER=$READER-native_divs-native_spans-markdown_in_html_blocks-citations-tex_math_dollars-smart-implicit_figures
+
+usage() {
+	cat <<USAGE
+Usage: scribe.sh COMMAND [ARGS]
+  new TOPIC --as KIND [--title T]  write ROOT/TOPIC.d/TOPIC.md from the skeleton
+  format TOPIC                     render ROOT/TOPIC.html (never edits the md)
+  lint TOPIC                       check the md against its kind; exit 1 on any error
+  list                             topics, kinds and pages
+  kinds                            available kinds
+  --help                           this text
+TOPIC: lowercase letters, digits and hyphens. KIND: see "kinds".
+ROOT: \$AIDE_DELIVERABLES_DIR, else /workspace/deliverables (now: $ROOT)
+pandoc: \$PANDOC, else "pandoc" on PATH.
+Exit: 0 ok, 1 runtime failure or lint errors, 2 usage error.
+USAGE
+}
+
+die() { printf 'scribe: %s\n' "$*" >&2; exit 1; }
+bad() { printf 'scribe: %s\nTry: scribe.sh --help\n' "$*" >&2; exit 2; }
+cleanup() { [ -z "$WORK" ] || rm -rf -- "$WORK"; }
+
+workdir() {
+	WORK=$(mktemp -d "${TMPDIR:-/tmp}/scribe.XXXXXX") || die "mktemp failed"
+	trap cleanup EXIT
+	trap 'exit 130' INT TERM
+}
+
+valid_word() { case $1 in '' | -* | *- | *[!a-z0-9-]*) return 1 ;; esac; }
+
+check_topic() { valid_word "$1" || bad "bad topic '$1' (use lowercase letters, digits, hyphens)"; }
+
+# kind_exists NAME: a skeleton or a CSS file of that name is in the folder of its kind.
+kind_exists() {
+	valid_word "$1" || return 1
+	[ -f "$TPL/${1%%-*}/$1.md" ] || [ -f "$TPL/${1%%-*}/$1.css" ]
+}
+
+kinds_list() {
+	for f in "$TPL"/*/*.md "$TPL"/*/*.css; do
+		[ -f "$f" ] || continue
+		dir=${f%/*}
+		b=${f##*/}
+		b=${b%.*}
+		# Only files named after their folder are kinds; the rest are shared pieces.
+		if [ "${b%%-*}" = "${dir##*/}" ]; then printf '%s\n' "$b"; fi
+	done | sort -u
+}
+
+# skeleton KIND: the most specific skeleton in the chain default -> kind -> kind-detail.
+skeleton() {
+	k=${1%%-*}
+	for f in "$TPL/$k/$1.md" "$TPL/$k/$k.md" "$TPL/default/default.md"; do
+		if [ -f "$f" ]; then printf '%s\n' "$f"; return 0; fi
+	done
+	die "no skeleton for kind $1"
+}
+
+# expand FILE: replace each "{{> name}}" line with templates/default/name.md.
+expand() {
+	SC_DIR="$TPL/default" awk '
+		/^\{\{> [a-z0-9-]+\}\}$/ {
+			f = ENVIRON["SC_DIR"] "/" substr($0, 5, length($0) - 6) ".md"
+			n = 0
+			while ((getline l < f) > 0) { print l; n++ }
+			close(f)
+			if (!n) { print "scribe: missing piece " f > "/dev/stderr"; exit 1 }
+			next
+		}
+		{ print }' "$1"
+}
+
+source_of() {
+	check_topic "$1"
+	SRC="$ROOT/$1.d/$1.md"
+	[ -f "$SRC" ] || die "missing source: $SRC"
+}
+
+# kind_of FILE: set KIND from line 1, or return 1.
+kind_of() {
+	KIND=$(awk 'NR == 1 { sub(/\r$/, ""); if ($0 ~ /^<!-- kind: [a-z0-9-]+ -->$/) print $3; exit }' "$1")
+	[ -n "$KIND" ]
+}
+
+need_pandoc() {
+	command -v "$PANDOC" >/dev/null 2>&1 ||
+		die "pandoc not found ('$PANDOC'). Install pandoc or set PANDOC to its path. scribe does not install it."
+}
+
+# run_pandoc INPUT ARGS...: the reader and filters that format and lint share.
+run_pandoc() {
+	in=$1
+	shift
+	case ${KIND%%-*} in
+		help | howto) set -- --lua-filter="$HERE/steps.lua" "$@" ;;
+	esac
+	"$PANDOC" --sandbox -f "$READER" -t html5 "$@" --lua-filter="$HERE/safe.lua" -- "$in"
+}
+
+cmd_new() {
+	topic='' kind='' title=''
+	while [ $# -gt 0 ]; do
+		case $1 in
+			--as) [ $# -ge 2 ] || bad "--as needs a value"; kind=$2; shift 2 ;;
+			--as=*) kind=${1#--as=}; shift ;;
+			--title) [ $# -ge 2 ] || bad "--title needs a value"; title=$2; shift 2 ;;
+			--title=*) title=${1#--title=}; shift ;;
+			-*) bad "unknown option $1" ;;
+			*) [ -z "$topic" ] || bad "unexpected argument $1"; topic=$1; shift ;;
+		esac
+	done
+	[ -n "$topic" ] || bad "new needs TOPIC"
+	[ -n "$kind" ] || bad "new needs --as KIND"
+	check_topic "$topic"
+	if ! kind_exists "$kind"; then
+		printf 'scribe: unknown kind %s. Available kinds:\n' "'$kind'" >&2
+		kinds_list >&2
+		exit 2
+	fi
+	[ -n "$title" ] || title=$(printf '%s' "$topic" | tr '-' ' ')
+	dir="$ROOT/$topic.d"
+	md="$dir/$topic.md"
+	[ ! -e "$md" ] || die "already exists: $md"
+	mkdir -p -- "$dir" || die "cannot create $dir"
+	workdir
+	expand "$(skeleton "$kind")" >"$WORK/skel" || die "cannot expand the skeleton"
+	{
+		printf '<!-- kind: %s -->\n' "$kind"
+		SC_TITLE=$(printf '%s' "$title" | tr '\r\n' '  ') SC_DATE=$(date +%F) awk '
+			function subst(s, key, val,    o, i) {
+				o = ""
+				while ((i = index(s, key)) > 0) { o = o substr(s, 1, i - 1) val; s = substr(s, i + length(key)) }
+				return o s
+			}
+			$0 == "{{SOURCES}}" { print "| ID | Tier | Title | Date | URL |"; print "|---|---|---|---|---|"; print "| TODO: S1 | | | | |"; next }
+			{
+				s = $0
+				s = subst(s, "{{DATE}}", ENVIRON["SC_DATE"])
+				s = subst(s, "{{TIER}}", "TODO: tier"); s = subst(s, "{{MODEL}}", "TODO: model")
+				s = subst(s, "{{CALLS}}", "TODO: calls"); s = subst(s, "{{NSOURCES}}", "TODO: count")
+				print subst(s, "{{TITLE}}", ENVIRON["SC_TITLE"])
+			}' "$WORK/skel"
+	} >"$WORK/md" || die "cannot fill the skeleton"
+	cp -- "$WORK/md" "$md" || die "cannot write $md"
+	printf '%s\n' "$md"
+}
+
+cmd_format() {
+	[ $# -eq 1 ] || bad "format needs exactly one TOPIC"
+	source_of "$1"
+	kind_of "$SRC" || die "line 1 of $SRC must be '<!-- kind: NAME -->'"
+	kind_exists "$KIND" || die "unknown kind '$KIND' on line 1 of $SRC"
+	need_pandoc
+	workdir
+	k=${KIND%%-*}
+	d="$ROOT/$1.d"
+	printf '<style>\n' >"$WORK/head"
+	prev=''
+	for f in "$TPL/default/default.css" "$TPL/$k/$k.css" "$TPL/$k/$KIND.css" "$d/$1.css"; do
+		# For a kind without a detail, the kind CSS and the detail CSS are one file.
+		if [ -f "$f" ] && [ "$f" != "$prev" ]; then
+			! grep -qi '</style' "$f" || die "'</style' is not allowed in $f"
+			cat -- "$f" >>"$WORK/head"
+		fi
+		prev=$f
+	done
+	printf '</style>\n' >>"$WORK/head"
+	set -- "$1" --standalone --template="$TPL/default/page.html" --toc --toc-depth=3 \
+		--include-in-header="$WORK/head" -M "kind=$KIND" -M "date=$(date +%F)" \
+		-M "deftitle=$1" --output="$WORK/page.html"
+	topic=$1
+	shift
+	if [ -f "$d/$topic.js" ]; then
+		! grep -qi '</script' "$d/$topic.js" || die "'</script' is not allowed in $d/$topic.js"
+		{ printf '<script>\n'; cat -- "$d/$topic.js"; printf '\n</script>\n'; } >"$WORK/js"
+		set -- "$@" --include-after-body="$WORK/js"
+	fi
+	if "$PANDOC" --help | grep -q -- '--syntax-highlighting'; then
+		set -- "$@" --syntax-highlighting=none
+	else
+		set -- "$@" --no-highlight
+	fi
+	run_pandoc "$SRC" "$@" || die "pandoc failed"
+	out="$ROOT/$topic.html"
+	[ ! -d "$out" ] || die "$out is a directory"
+	cp -- "$WORK/page.html" "$out.part" || die "cannot write $out"
+	mv -- "$out.part" "$out" || die "cannot write $out"
+	printf '%s\n' "$out"
+}
+
+# lint_source FILE SKELETON KIND LEDGER: checks on the markdown text itself.
+lint_source() {
+	SC_SKEL=$2 SC_KIND=${3%%-*} SC_LEDGER=$4 awk -f "$HERE/lint.awk" "$1"
+}
+
+cmd_lint() {
+	[ $# -eq 1 ] || bad "lint needs exactly one TOPIC"
+	source_of "$1"
+	if ! kind_of "$SRC"; then
+		printf "line 1: KIND line 1 must be '<!-- kind: NAME -->'\nproblems=1\n"
+		exit 1
+	fi
+	if ! kind_exists "$KIND"; then
+		printf "line 1: KIND unknown kind %s\nproblems=1\n" "$KIND"
+		exit 1
+	fi
+	need_pandoc
+	workdir
+	expand "$(skeleton "$KIND")" >"$WORK/skel" || die "cannot expand the skeleton"
+	ledger="$ROOT/$1.d/ledger.tsv"
+	[ -f "$ledger" ] || ledger=''
+	lint_source "$SRC" "$WORK/skel" "$KIND" "$ledger" >"$WORK/found" || die "lint failed to run"
+	SCRIBE_REPORT="$WORK/ast" run_pandoc "$SRC" --output="$WORK/discard" || die "pandoc failed"
+	cat -- "$WORK/ast" >>"$WORK/found"
+	n=$(awk 'END { print NR }' "$WORK/found")
+	cat -- "$WORK/found"
+	printf 'problems=%s\n' "$n"
+	[ "$n" -eq 0 ]
+}
+
+cmd_list() {
+	[ $# -eq 0 ] || bad "list takes no arguments"
+	[ -d "$ROOT" ] || { printf '(no root yet: %s)\n' "$ROOT"; return 0; }
+	for d in "$ROOT"/*.d; do
+		t=${d##*/}
+		t=${t%.d}
+		[ -f "$d/$t.md" ] || continue
+		kind_of "$d/$t.md" || KIND=-
+		page=-
+		[ ! -f "$ROOT/$t.html" ] || page="$ROOT/$t.html"
+		printf '%s\t%s\t%s\n' "$t" "$KIND" "$page"
+	done
+}
+
+main() {
+	[ $# -ge 1 ] || { usage >&2; exit 2; }
+	c=$1
+	shift
+	case $c in
+		-h | --help | help) usage ;;
+		new) cmd_new "$@" ;;
+		format) cmd_format "$@" ;;
+		lint) cmd_lint "$@" ;;
+		list) cmd_list "$@" ;;
+		kinds) [ $# -eq 0 ] || bad "kinds takes no arguments"; kinds_list ;;
+		*) bad "unknown command $c" ;;
+	esac
+}
+
+main "$@"

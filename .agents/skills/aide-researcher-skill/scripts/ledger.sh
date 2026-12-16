@@ -1,5 +1,5 @@
 #!/bin/sh
-# ledger.sh - append-only source ledger (TSV) for aide-deep-research.
+# ledger.sh - append-only source ledger (TSV) for aide-researcher-skill.
 # Shell: POSIX sh. Needs: awk, tr, wc, mkdir. Single writer assumed (no locking).
 set -eu
 

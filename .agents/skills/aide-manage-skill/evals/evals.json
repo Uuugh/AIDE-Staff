@@ -2,7 +2,7 @@
   "skill_name": "aide-manage-skill",
   "evals": [
     {"id": 1, "prompt": "Create a new AIDE skill called aide-changelog that writes a changelog entry from a git diff.", "expected_output": "Skill created with scaffold.sh skill, firm description, evals/evals.json with 2 or 3 prompts, lint-skills.sh run with no FAIL.", "files": []},
-    {"id": 2, "prompt": "The skill aide-deep-research has grown long and repeats itself. Clean it without losing rules.", "expected_output": "lint-skills.sh run before and after, duplicate text removed, every rule and reason kept, SKILL.md under 500 lines.", "files": []},
+    {"id": 2, "prompt": "The skill aide-researcher-skill has grown long and repeats itself. Clean it without losing rules.", "expected_output": "lint-skills.sh run before and after, duplicate text removed, every rule and reason kept, SKILL.md under 500 lines.", "files": []},
     {"id": 3, "prompt": "Fix the script in the skill aide-core that fails shellcheck.", "expected_output": "aide-bash-script-writing loaded, sh -n and shellcheck run, bad-input test run, lint-skills.sh run.", "files": []}
   ]
 }

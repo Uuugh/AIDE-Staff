@@ -1,0 +1,28 @@
+:root{--fg:#1f2933;--bg:#eef1f5;--page:#fff;--line:#c9d1da;--accent:#1d4e89;--soft:#eef4fb}
+body{font:16px/1.55 system-ui,sans-serif;color:var(--fg);background:var(--bg);margin:0}
+.wrap{display:flex;gap:1.5rem;max-width:70rem;margin:0 auto;padding:1.5rem 1rem}
+nav{flex:0 0 14rem;font-size:14px;position:sticky;top:1rem;align-self:flex-start;max-height:90vh;overflow:auto}
+nav h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;margin:0 0 .5rem}
+nav ul{list-style:none;margin:0;padding:0}nav ul ul{padding-left:1rem}nav li{margin:.3rem 0}
+main{flex:1;min-width:0;background:var(--page);border:1px solid var(--line);border-radius:6px;padding:1rem 2rem 2rem}
+header{border-bottom:3px solid var(--accent);margin-bottom:1.5rem}
+header .kind{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var(--accent)}
+header h1{margin:.2rem 0;font-size:1.7rem}header .date{margin:0 0 .8rem;font-size:13px}
+h2{margin-top:1.8rem;border-bottom:1px solid var(--line);padding-bottom:.2rem;font-size:1.25rem}
+a{color:var(--accent)}img{max-width:100%}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:1rem 0}
+th,td{border:1px solid var(--line);padding:.35rem .6rem;text-align:left;vertical-align:top}th{background:var(--soft)}
+pre{background:#102a43;color:#f0f4f8;padding:.8rem;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}
+:not(pre)>code{background:var(--soft);padding:0 .25em;border-radius:3px}
+blockquote,.note,.warning{margin:1rem 0;padding:.2rem 1rem;border-left:5px solid var(--accent);background:var(--soft)}
+blockquote,.warning{border-left-color:#e6a700;background:#fff8e1}
+.step{margin:.8rem 0;padding:.3rem .8rem;border:1px solid var(--line);border-radius:6px}
+.step.done{color:#5b6773;border-left:6px solid #1a7f37}
+.step.failed{border-left:6px solid #b42318}
+.step.current{border:3px solid var(--accent);font-weight:600}
+.r-pass{color:#1a7f37}.r-fail{color:#b42318}.r-mixed{color:#9a6700}.r-skip{color:#5b6773}
+ul.task-list{list-style:none;padding-left:.5rem}
+@media (max-width:48rem){.wrap{display:block;padding:.5rem}nav{position:static;max-height:none}main{padding:.5rem 1rem}}
+@media print{body{background:#fff}nav{display:none}.wrap{display:block;padding:0}main{border:0;padding:0}
+a{color:#000}pre{background:#fff;color:#000;border:1px solid #000}pre,table,.step{break-inside:avoid}}

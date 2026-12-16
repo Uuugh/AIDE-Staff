@@ -1,0 +1,43 @@
+---
+name: aide-core-skill-scribe
+description: "Use when the user wants a document, report, how-to, help page or research report made from markdown, or asks for an HTML page from markdown. Load it before you write any markdown that must become HTML. It gives the kinds, the skeletons and scripts/scribe.sh to create, lint and render them."
+metadata:
+  source: local
+---
+
+# Scribe
+
+Scribe keeps each document as markdown in one topic folder and renders it to one web page. Each kind has a skeleton and a style, so reports look the same. You write only the markdown.
+
+## Steps
+
+1. Run `sh scripts/scribe.sh kinds`. Pick the kind that the user asked for.
+2. Run `sh scripts/scribe.sh new TOPIC --as KIND`. It prints the path of the markdown file.
+3. Replace each `TODO:` line in that file. Keep line 1 and the `##` headings.
+4. Run `sh scripts/scribe.sh lint TOPIC`. Fix each line that it prints.
+5. Run `sh scripts/scribe.sh format TOPIC`. Give the user the path that it prints.
+
+## Files
+
+- Root: `$AIDE_DELIVERABLES_DIR`, else `/workspace/deliverables`.
+- Source: `ROOT/TOPIC.d/TOPIC.md`. Page: `ROOT/TOPIC.html`.
+- Optional in `ROOT/TOPIC.d/`: `TOPIC.css`, `TOPIC.js`, and `ledger.tsv` for research.
+- pandoc is required. Set `PANDOC` to use a binary that is not on `PATH`.
+
+## Markdown
+
+- Pandoc markdown: headings, lists, pipe tables, fences, links and `::: warning` blocks. Math and metadata blocks are off.
+- Steps are task items with a number: `- [ ] 1 Text`, `- [x]` done, `- [!]` failed. Tick them in the markdown, then format again.
+- A relative link or image starts from the folder of the page, for example `TOPIC.d/shot.png`.
+
+## Templates
+
+- `templates/default/` holds the one frame, the common style and the shared pieces.
+- `templates/KIND/` holds the skeleton and the style of a kind. Add `KIND-DETAIL.md` or `KIND-DETAIL.css` for a variant.
+- A skeleton takes a shared piece with a line such as `{{> sources}}`.
+
+## Rules
+
+- Do not edit the generated page. Change the markdown and format again. Reason: format overwrites the page.
+- Add `topic.js` only when the page needs it. Reason: it runs in the browser of the reader.
+- Lint cannot find one procedure written twice in other words. Check that yourself. Reason: repeats drift apart.

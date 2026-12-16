@@ -1,5 +1,5 @@
 #!/bin/sh
-# budget.sh - tool-call budget and stop rule for aide-deep-research.
+# budget.sh - tool-call budget and stop rule for aide-researcher-skill.
 # Shell: POSIX sh. Needs: awk, mkdir.
 set -eu
 

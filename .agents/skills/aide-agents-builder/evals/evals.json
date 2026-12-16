@@ -1,0 +1,7 @@
+{
+  "skill_name": "aide-agents-builder",
+  "evals": [
+    {"id": 1, "prompt": "Create a new subagent that reviews shell scripts.", "expected_output": "Reads requirements with --for agent, asks name, purpose, caller, mode, tools and limits, builds with scaffold.sh agent, four stubs exist, lint-agents.sh and lint-all.sh show no FAIL.", "files": []},
+    {"id": 2, "prompt": "The agent aide-foo has no Codex stub. Add it.", "expected_output": "Runs stubs.sh aide-foo, writes no stub by hand, runs lint-agents.sh aide-foo.", "files": []}
+  ]
+}

@@ -36,8 +36,8 @@ In this file, `$S` means that folder. All `aide-` paths below start at `/workspa
 
 - Get each fact from the repository or from a source that you read. If you have no source, write "not verified".
 - Use a subagent for each web search and each long read. This saves your context.
-- Load the `web-research` skill before the first web tool call.
-- Choose search tools with the `web-research` skill. Check `aide-core/errors.md` before you use the built-in `websearch` tool. Never guess a URL.
+- Load the `aide-core-websearch` skill before the first web tool call.
+- Choose search tools with the `aide-core-websearch` skill. Check `aide-core/errors.md` before you use the built-in `websearch` tool. Never guess a URL.
 - Find model IDs with the `models` tool. Never guess an ID.
 - Do not say that a check passed unless you ran it. Show the result.
 
@@ -47,8 +47,9 @@ In this file, `$S` means that folder. All `aide-` paths below start at `/workspa
 - Use Haiku for simple work and Sonnet for code and hard research. Use Opus only with the user's approval. Never use Fable.
 - Use free models first for research subagents. Ask the user before you use a paid model that the ladder does not allow.
 - Give a subagent one question, the output format, and the rules in this skill. Do not send it the chat history.
-- Use the `aide-researcher` agent and the `aide-deep-research` skill for research.
+- Use the `aide-researcher` agent and the `aide-researcher-skill` skill for research.
 - Use the `aide-manage-skill` agent to build or change a skill. Use the `aide-manage-agent` agent to build or change an agent.
+- When the user asks to create or change a skill or an agent, use the `aide-manager` agent (skills: `aide-skills-builder`, agents: `aide-agents-builder`, templates: `aide-templates-builder`). It asks the user what to build and takes the rules from `requirements.sh`.
 
 ## 5. Work safely
 
@@ -103,6 +104,6 @@ Update the file after each decision and each finished step. Tell the user when t
 | `stubs.sh` | In `aide-manage-agent/scripts/`. Creates the tool stubs for an agent. It never overwrites a stub. |
 | `ask.sh` | Builds the `question` tool input. Adds "(Recommended)" and the "Talk about it first" option. |
 
-| `ledger.sh` | In `aide-deep-research/scripts/`. Records the sources of a research run. |
-| `budget.sh` | In `aide-deep-research/scripts/`. Counts the calls of a research run. |
-| `citecheck.sh` | In `aide-deep-research/scripts/`. Older citation check. `report.sh lint` replaces it. |
+| `ledger.sh` | In `aide-researcher-skill/scripts/`. Records the sources of a research run. |
+| `budget.sh` | In `aide-researcher-skill/scripts/`. Counts the calls of a research run. |
+| `citecheck.sh` | In `aide-researcher-skill/scripts/`. Older citation check. `report.sh lint` replaces it. |

@@ -1,0 +1,113 @@
+---
+name: aide-core-websearch
+description: Select and coordinate Exa, Context7, OpenSERP, and Playwright for web research, programming documentation, webpage extraction, browser automation, and website testing.
+metadata:
+  source: local
+---
+
+# Web Research
+
+Use the MCP server best suited to the task.
+Avoid redundant searches and unnecessary browser operations.
+
+## 1. Exa — General Web Research
+
+Use Exa for:
+- General web searches.
+- Current information and technical research.
+- Finding articles, discussions, and solutions.
+- Discovering authoritative sources.
+- Reading and extracting webpage content.
+- Comparing technologies and approaches.
+
+Prefer Exa for general web discovery.
+
+## 2. Context7 — Programming Documentation
+
+Use Context7 for:
+- Programming languages and frameworks.
+- Libraries, packages, and APIs.
+- Configuration examples.
+- Version-specific documentation.
+- Implementation guidance.
+
+Workflow:
+1. Resolve the relevant library.
+2. Retrieve the appropriate documentation.
+3. Check version compatibility.
+4. Base implementation examples on retrieved documentation.
+
+Prefer Context7 over general web search for library documentation.
+
+## 3. Playwright — Browser Automation
+
+Use Playwright when:
+- A website requires JavaScript rendering.
+- Search results do not provide sufficient content.
+- You need to navigate a website.
+- You need to click elements or fill forms.
+- You need screenshots or visual inspection.
+- You need to test web applications.
+- You need to inspect actual browser behavior.
+
+Do not use Playwright simply to perform a general web search.
+
+## 4. OpenSERP — Self-Hosted Search
+
+Use OpenSERP when:
+- You want search without a commercial API key.
+- You can run a local or remote OpenSERP server.
+- You need multi-engine search or page extraction through MCP.
+- Exa is unavailable or a self-hosted fallback is preferred.
+
+OpenSERP is not a browser-automation replacement. It can inherit upstream
+engine rate limits, blocking, or CAPTCHA challenges.
+
+## Sources by topic
+
+Search the required sources for your question type first. Reason: the open web alone misses the places where the answer lives.
+
+| The question is about | Search these first |
+|---|---|
+| Code, a library or a tool | GitHub: the source repo, its issues and releases |
+| An agent skill or a skill pattern | GitHub, skills.sh, https://www.everydev.ai/, https://github.com/letta-ai/skills |
+
+The table is the minimum. Search more sources when it helps. Add a row when the user names a source.
+
+## 5. Tool Selection Workflow
+
+| Task | Preferred tool |
+|---|---|
+| General research | Exa |
+| No-key or self-hosted web search | OpenSERP |
+| Read a known URL | webfetch (never guess URLs; find via Exa) |
+| Programming documentation | Context7 |
+| API usage and examples | Context7 |
+| Read a normal webpage | Exa |
+| Multi-engine search | OpenSERP |
+| JavaScript-rendered webpage | Playwright |
+| Website interaction | Playwright |
+| Browser-based testing | Playwright |
+| Verify conflicting information | Exa + primary sources |
+
+## 6. Research Quality
+
+- Prefer primary and authoritative sources.
+- Prefer current documentation over remembered examples.
+- Verify important technical claims.
+- Cross-check conflicting information.
+- Avoid unnecessary duplicate searches.
+- Do not invent sources or documentation.
+- Distinguish verified facts from assumptions.
+- Cite sources in research responses.
+
+## 7. Efficiency
+
+- Start with one appropriate tool.
+- Use additional tools only when they provide
+  meaningful additional information.
+- Avoid loading entire websites when relevant
+  excerpts are sufficient.
+- Keep retrieved content relevant to the task.
+- Do not use browser automation when a direct
+  documentation lookup is sufficient.

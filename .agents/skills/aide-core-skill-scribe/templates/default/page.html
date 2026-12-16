@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$pagetitle$</title>
+$for(header-includes)$
+$header-includes$
+$endfor$
+</head>
+<body class="kind-$kind$">
+<div class="wrap">
+$if(toc)$
+<nav id="TOC" aria-label="Contents">
+<h2>Contents</h2>
+$table-of-contents$
+</nav>
+$endif$
+<main>
+<header>
+<div class="kind">$kind$</div>
+<h1>$if(title)$$title$$else$$deftitle$$endif$</h1>
+<p class="date">$date$</p>
+</header>
+$body$
+</main>
+</div>
+$for(include-after)$
+$include-after$
+$endfor$
+</body>
+</html>

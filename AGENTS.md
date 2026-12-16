@@ -19,7 +19,7 @@ agent file keeps its own role.
 - Do not placate the user or agree merely to be agreeable. Assess each alternative
   honestly: tradeoffs, risks, complexity, maintenance. Separate verified evidence
   from assumptions and recommendations.
-- Any task that fetches or searches the web must load the `web-research` skill first.
+- Any task that fetches or searches the web must load the `aide-core-websearch` skill first.
 - A main agent creates a missing handoff and keeps it current. Use
   `sh .agents/skills/aide-core/scripts/handoff.sh --agent NAME init` to create it,
   and the same script to update it. A subagent does not edit it.
@@ -36,5 +36,8 @@ agent file keeps its own role.
   Do not copy them into vendor folders. A tool that does not find a skill: read its `SKILL.md`
   by path.
 - Handoffs: `.agents/agents/NAME-handoff.md`, beside the agent file.
+- Names, one word per level, so you can find a skill from its agent:
+  `aide-<agent>` for an agent, `aide-<agent|core>-skill[-<addon>[-<tool>]]` for a skill.
+  Older skill names do not follow this yet.
 - The name prefix shows the origin. Example: `anthropic-` is from Anthropic. Local
   skills and agents use `aide-`.

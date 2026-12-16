@@ -6,9 +6,9 @@ and which handoff to read.
 
 For task-specific guidance, read the relevant skill before making changes:
 
-- `.agents/skills/dart-quality/SKILL.md`
-- `.agents/skills/flutter-feature/SKILL.md`
-- `.agents/skills/scrum-workflow/SKILL.md`
+- `.agents/skills/old-dart-quality/SKILL.md`
+- `.agents/skills/old-flutter-feature/SKILL.md`
+- `.agents/skills/old-scrum-workflow/SKILL.md`
 - `.agents/skills/aide-assistant/SKILL.md`
 
 Follow the Dart/Flutter quality checks, Scrum workflow and reporting steps in those

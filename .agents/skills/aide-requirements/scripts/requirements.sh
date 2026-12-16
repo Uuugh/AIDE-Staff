@@ -19,8 +19,11 @@ Commands:
                                 has TARGET or "all". With --all: retired rules too.
   add --text T --reason R --applies-to A
                                 Add an active rule and print its id (R1, R2, ...).
-                                A is all, skill, agent, common or a script name; comma list allowed.
+                                A is all, skill, agent, a script or a file name; comma list allowed.
   retire ID --decision Dn       Set status=retired and the decision id. A rule is never deleted.
+  retarget OLD NEW --decision Dn
+                                Replace the target OLD with NEW (comma list) in
+                                applies_to of the active rules. Text is not changed.
   show ID                       Print one rule. Exit 1 if missing.
   check                         Validate the file. Exit 1 and print each problem.
 
@@ -88,7 +91,7 @@ cmd_add() {
   done
   no_ctl --text "$text"; no_ctl --reason "$reason"; no_ctl --applies-to "$applies"
   case $applies in
-    *[!A-Za-z0-9._,-]*|,*|*,|*,,*) usage_error "--applies-to: use all, skill, agent, common or a script name, comma separated" ;;
+    *[!A-Za-z0-9._,-]*|,*|*,|*,,*) usage_error "--applies-to: use all, skill, agent, a script or a file name, comma separated" ;;
   esac
   need_file
   id=$(awk -F'\t' 'NR > 1 { n = substr($1, 2) + 0; if (n > m) m = n } END { print "R" m + 1 }' "$FILE")
@@ -119,6 +122,40 @@ cmd_retire() {
     'NR > 1 && $1 == id { $5 = "retired"; $6 = d } { print }' "$FILE" > "$tmp"
   cat "$tmp" > "$FILE"
   printf '%s retired by %s\n' "$id" "$dec"
+}
+
+cmd_retarget() {
+  [ $# -eq 4 ] && [ "$3" = --decision ] || usage_error "use: retarget OLD NEW --decision Dn"
+  old=$1; new=$2; dec=$4
+  case $old in ''|*[!A-Za-z0-9._-]*) usage_error "bad target: $old" ;; esac
+  case $new in ''|*[!A-Za-z0-9._,-]*|,*|*,|*,,*) usage_error "bad target: $new" ;; esac
+  case $dec in
+    D[0-9]*) case ${dec#D} in *[!0-9]*) usage_error "bad decision id: $dec" ;; esac ;;
+    *) usage_error "retarget needs --decision Dn" ;;
+  esac
+  need_file
+  [ -f "$DECISIONS" ] || die "missing $DECISIONS"
+  awk -F'\t' -v d="$dec" '$1 == d { f = 1 } END { exit !f }' "$DECISIONS" \
+    || die "$dec is not in decisions.tsv"
+  tmp=$(mktemp "$FILE.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  awk -F'\t' -v OFS='\t' -v old="$old" -v new="$new" '
+    NR > 1 && $5 == "active" {
+      n = split($4, a, ","); hit = 0
+      for (i = 1; i <= n; i++) if (a[i] == old) hit = 1
+      if (hit) {
+        out = ""; split("", seen)
+        for (i = 1; i <= n; i++) {
+          m = split(a[i] == old ? new : a[i], b, ",")
+          for (j = 1; j <= m; j++) if (!(b[j] in seen)) { seen[b[j]] = 1; out = out (out == "" ? "" : ",") b[j] }
+        }
+        $4 = out; c++
+      }
+    }
+    { print }
+    END { printf "%d rules changed\n", c + 0 > "/dev/stderr" }
+  ' "$FILE" > "$tmp"
+  cat "$tmp" > "$FILE"
 }
 
 cmd_show() {
@@ -174,6 +211,7 @@ case $cmd in
   list) cmd_list "$@" ;;
   add) cmd_add "$@" ;;
   retire) cmd_retire "$@" ;;
+  retarget) cmd_retarget "$@" ;;
   show) cmd_show "$@" ;;
   check) cmd_check "$@" ;;
   *) usage_error "unknown command: $cmd" ;;

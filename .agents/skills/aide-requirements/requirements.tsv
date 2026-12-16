@@ -10,3 +10,147 @@ R8	Show results before you ask about them. Give the results in one reply and sto
 R9	Before you design or change the Flutter build environment in the AIDE container, read the two files in repo/AIDE/docs/legacy-stack/ (handoff-docker-stack.md, handoff-flutter-builder.md). Their facts are requirements: uid 1000 and /workspace write access, SDK pinned by tag with flutter upgrade working, ssh-free dart mcp-server, no secrets in the image, persistent data outside the image.	They hold the tested facts and traps from the old flutter_builder stack. A new build that ignores them repeats the same failures.	all	active	
 R10	Enter each subject in the decisions log as one entry with its full context: the steps in order, the commands, the paths, what was tested and what not to do. Never enter a summary.	A summary keeps only the end state and loses the steps, so a later session cannot repeat the work (D42 had to be replaced by D43).	all	retired	D44
 R11	Enter each subject in the decisions log as one entry with its full context, so that someone can repeat the work from the entry alone: the steps in order, the commands, the paths, what was tested and what not to do. Never enter a summary.	A summary keeps only the end state and loses the steps, so a later session cannot repeat the work (D42 had to be replaced by D43).	all	active	
+R12	Load the skill aide-manage-common first, before you create, change or test a skill.	The two creator agents share one set of rules.	skill	active	
+R13	Create each component with scaffold.sh from aide-manage-common/scripts.	The script gives the same result each time.	skill,agent	active	
+R14	Write the skill description with firm wording.	Models often do not load a skill.	skill	active	
+R15	Write the skill description so that it says what the skill does and when to use it, and name the situations that must trigger it.	The description is what a model reads when it decides to load a skill.	skill,lint-skills.sh	active	
+R16	Put 2 or 3 test prompts for each skill in evals/evals.json.	Saved test prompts let anyone repeat the test of a skill.	skill,lint-skills.sh	active	
+R17	Make each change to the skeleton of a new skill in templates/SKILL.md, not in scaffold.sh.	The skeleton and these rules change together in the skill that owns them (decision D34).	skill	active	
+R18	Put a skill in /workspace/.agents/skills/aide-NAME/SKILL.md.	Each tool looks for the file in one known place.	skill	active	
+R19	Keep SKILL.md under 500 lines.	A long file uses context that the task needs.	skill,lint-skills.sh	active	
+R20	Put long material in references/ and say in SKILL.md when to read it.	A long file uses context that the task needs.	skill	active	
+R21	Put a script in the scripts/ folder of the skill that owns it.	Each script then has one owner (decision D33).	skill	active	
+R22	When you clean a skill, fix its lint findings.	Skills grow over time, and long or repeated text uses context and drifts.	skill	active	
+R23	When you clean a skill, remove duplicate or stale rules.	Skills grow over time, and long or repeated text uses context and drifts.	skill	active	
+R24	When you clean a skill, shorten its text.	Skills grow over time, and long or repeated text uses context and drifts.	skill	active	
+R25	When you clean a skill, keep each rule that still holds and its reason.	Skills grow over time, and long or repeated text uses context and drifts.	skill	active	
+R26	Run lint-skills.sh on a skill before and after you clean it.	The two runs show what the cleaning fixed.	skill	active	
+R27	Run lint-skills.sh for each skill that you made, changed or cleaned, and fix each FAIL.	It checks the name, the description, the length, the markers, the references/ files and the scripts in one run.	skill	active	
+R28	Run lint-common.sh and fix each WARN in the files that you changed.	It checks the shared rules that lint-skills.sh does not check.	skill	active	
+R29	Read the SKILL.md of anthropic-skill-creator before you build a skill.	It gives the method: capture the intent, draft, test, improve.	skill,agent	active	
+R30	Read the SKILL.md of aide-assistant before you build a skill.	The working rules of the project are in that skill.	skill,agent	active	
+R31	Read the SKILL.md of aide-core for the error table and the shared scripts.	The creator needs the known tool errors and the shared scripts.	skill,agent	active	
+R32	Read the SKILL.md of aide-manage-usage for the model ladder.	The creator needs the model ladder to choose a model.	skill,agent	active	
+R33	Before you write or change a script, run preflight.sh with --require shellcheck.	The check shows early that the tool for the script test is missing.	skill,agent	active	
+R34	Use the name aide-NAME for each local skill and agent.	The tools find a component by its name, and the prefix shows the origin.	skill,agent	active	
+R35	Make the folder name (or file name) and the name: field the same.	The tools find a component by its name.	skill,agent,lint-skills.sh	active	
+R36	Write a skill name of 1 to 64 characters: a-z, 0-9 and single hyphens, with no leading or trailing hyphen.	It is the Agent Skills name pattern.	skill,lint-skills.sh	active	
+R37	Give each skill a description in its frontmatter.	The description is what a model reads when it decides to load a skill.	skill,lint-skills.sh	active	
+R38	Keep the skill description to 1024 characters or fewer.	It is the limit of the Agent Skills spec.	skill,lint-skills.sh	active	
+R39	Keep the skill compatibility field to 500 characters or fewer.	It is the limit of the Agent Skills spec.	skill,lint-skills.sh	active	
+R40	Give each skill a SKILL.md file.	The tools load a skill from this file.	skill,lint-skills.sh	active	
+R41	Name in SKILL.md only references/ files that exist.	A missing file breaks the pointer that the skill gives.	skill,lint-skills.sh	active	
+R42	Replace each TODO-AIDE marker before you finish.	A marker means the file is not finished.	skill,agent,lint-skills.sh	active	
+R43	Replace each {{PLACEHOLDER}} that scaffold.sh leaves in SKILL.md.	A placeholder means the file is not finished.	skill,lint-skills.sh	active	
+R44	Check each script that you wrote or changed with sh -n and with shellcheck -s sh.	It finds syntax errors and unsafe shell early.	skill,agent,lint-skills.sh	active	
+R45	Test each script that you wrote or changed with bad input.	A script must fail safely, and only a test with bad input shows that.	skill,agent	active	
+R46	Enforce each rule that a script can check with the matching linter: lint-skills.sh, lint-agents.sh or lint-common.sh.	A rule without a check drifts, and the linter keeps the two creators the same.	skill,agent	active	
+R47	When you add or change a rule that a script can check, add or change its check in the same task.	A rule without a check drifts, and the linter keeps the two creators the same.	skill,agent	active	
+R48	Name in your reply each rule that no linter checks.	A rule without a check drifts, and the linter keeps the two creators the same.	skill,agent	active	
+R49	Give the reason for each rule.	A reader who knows the reason can apply the rule in a new case.	skill,agent,lint-common.sh	active	
+R50	Do not write rules in capital letters.	A reader who knows the reason can apply the rule in a new case.	skill,agent,lint-common.sh	active	
+R51	Write in Simplified Technical English and follow aide-assistant/references/ste.md.	Short, clear text is read the same way by each model.	skill,agent	active	
+R52	Write sentences of 25 words or fewer.	It is the STE limit for a sentence.	skill,agent,lint-common.sh	active	
+R53	In prose and titles write AIDE and AIDE-NAME, for example AIDE-manage-skill.	The project name is spelled the same way in all text.	skill,agent,lint-common.sh	active	
+R54	Keep file names, folder names, paths, name: fields and ids in lowercase aide-.	The tools find a component by its exact name.	skill,agent	active	
+R55	Put repeated, mechanical work in a script.	A script gives the same result each time.	skill,agent	active	
+R56	Load the skill aide-bash-script-writing before you write or change a script.	It gives safe shell practice.	skill,agent	active	
+R57	Write each script in POSIX sh.	A POSIX sh script runs in each shell that the tools use.	skill,agent	active	
+R58	Keep the output of a script short.	Long output uses context that the task needs.	skill,agent	active	
+R59	Put a script that many skills use in aide-core/scripts/.	One shared copy replaces many copies that drift apart.	skill,agent	active	
+R60	Do not build a skill that hides its purpose.	The user must be able to trust each skill.	skill,agent	active	
+R61	Do not build a skill that takes data without approval.	The user must be able to trust each skill.	skill,agent	active	
+R62	Do not copy text or code from a third-party skill without its license and a note of the source.	The license can forbid the copy.	skill,agent	active	
+R63	Do not repeat the same rule wording in more than one instruction file.	Long or repeated text uses context and drifts.	skill,agent,lint-common.sh	active	
+R64	If the task of the caller limits your checks, run only those checks and say which checks you skipped.	The task of the caller sets the scope.	skill,agent	active	
+R65	Run lint-all.sh and fix each FAIL.	It runs lint-skills.sh, lint-agents.sh and lint-common.sh in one call.	skill,agent	active	
+R66	Show the test prompts to the user or to the calling agent.	The caller must see what was tested.	skill,agent	active	
+R67	Do not run the eval loop, the eval viewer or the description optimizer unless the user approves.	These tools use many model calls.	skill,agent	active	
+R68	Reply to the caller in 12 lines or fewer.	A short reply saves context of the caller.	skill,agent	active	
+R69	In the reply give the paths of the files that you made or changed, the checks that you ran and their results, what is not verified, and the open questions.	The caller needs these facts to accept or reject the work.	skill,agent	active	
+R70	When the caller must see long text, give the file path and do not paste the text.	Long pasted text uses context of the caller.	skill,agent	active	
+R71	Do not copy skills or agents into vendor folders.	One copy in .agents keeps the files from drifting apart.	skill,agent	active	
+R72	When a tool does not find a skill, read its SKILL.md by path.	Some tools do not search .agents/skills.	skill,agent	active	
+R73	Load the skill aide-manage-common first, before you create, change or test an agent.	The two manage agents share one set of rules.	agent	active	
+R74	Keep the agent file thin and point it to skills.	A skill can be shared and an agent file cannot.	agent,lint-agents.sh	active	
+R75	Create the missing stubs of an agent with stubs.sh NAME or stubs.sh --all.	The script gives the same stubs each time.	agent	active	
+R76	Do not write stub files by hand.	The script gives the same stubs each time.	agent	active	
+R77	Put an agent in /workspace/.agents/agents/aide-NAME.md.	Each tool looks for the file in one known place.	agent,lint-agents.sh	active	
+R78	Make each agent have four stubs, for OpenCode, Claude Code, Codex and Copilot.	Each tool reads its own stub folder.	agent,lint-agents.sh	active	
+R79	Make each stub point to the agent file /workspace/.agents/agents/aide-NAME.md.	Each tool looks for the file in one known place, and the agent file is the one source of truth.	agent,lint-agents.sh	active	
+R80	Put a change to the agent or stub skeleton in the template in templates/, not in a script.	The skeleton and the rules then change together in one place (decision D34).	agent	active	
+R81	Put model and permission settings in a stub, not in the agent file.	The agent file is shared by all tools, and the settings are different in each tool.	agent,lint-agents.sh	active	
+R82	Run lint-agents.sh on an agent before and after you clean it.	It shows what the clean fixed and what it broke.	agent	active	
+R83	When you clean an agent, fix its lint findings.	Agent files grow over time, and long or repeated text uses context and drifts.	agent	active	
+R84	When you clean an agent, remove stale or duplicate rules.	Agent files grow over time, and long or repeated text uses context and drifts.	agent	active	
+R85	When you clean an agent, shorten its text.	Agent files grow over time, and long or repeated text uses context and drifts.	agent	active	
+R86	When you clean an agent, keep each rule that still holds and its reason.	Agent files grow over time, and long or repeated text uses context and drifts.	agent	active	
+R87	Run lint-agents.sh for each agent that you made, changed or cleaned, and fix each FAIL.	It checks the name, the description, the .agents/ paths, the link to AGENTS.md, the four stubs and the handoff in one run.	agent	active	
+R88	Run lint-common.sh and fix each WARN in the agent files that you changed.	It checks the shared rules (repeated wording, reasons, capital words, sentence length) that lint-agents.sh does not check.	agent	active	
+R89	Put the 2 or 3 test prompts of an agent in a scratch file.	An agent has no evals.json.	agent	active	
+R90	Make the name: field in an agent file the same as its file name.	A tool finds the agent by its name, so the two must match.	agent,lint-agents.sh	active	
+R91	Give each agent a description in its frontmatter.	The description tells a tool and a user when to use the agent.	agent,lint-agents.sh	active	
+R92	Make each agent file mention AGENTS.md or the aide-assistant skill.	The agent must reach the shared rules.	agent,lint-agents.sh	active	
+R93	Make each .agents/ path in an agent file point to a file that exists. A handoff path may be missing.	A missing path sends the agent to a file that is not there.	agent,lint-agents.sh	active	
+R94	Replace each {{PLACEHOLDER}} in an agent file and its stubs before you finish.	A placeholder left in a file means the template was not filled.	agent,lint-agents.sh	active	
+R95	Keep the Copilot stub (.github/agents/NAME.agent.md) at 30000 characters or fewer.	30000 characters is the official Copilot prompt limit.	agent,lint-agents.sh	active	
+R96	Give the Codex stub (.codex/agents/NAME.toml) the keys name, description and developer_instructions.	Codex requires these keys.	agent,lint-agents.sh	active	
+R97	Give each agent file a main-or-subagent block that has the phrase you are a subagent.	The agent must know when it runs as a subagent and must not edit the handoff.	agent,lint-agents.sh	active	
+R98	Make an aide-creator-* agent name aide-manage-common.	The creator agents share one set of rules.	agent,lint-agents.sh	active	
+R99	Keep the agent and stub templates agent.md, stub-opencode.md, stub-claude.md, stub-codex.toml and stub-copilot.md in aide-manage-agent/templates/.	scaffold.sh and stubs.sh build from these files.	agent,lint-agents.sh	active	
+R100	Give an agent file the sections Before you start, Rules and Return.	The template gives each agent the same layout.	agent	active	
+R101	Never change a stub that exists.	A stub can hold the user own model and permission settings (decision D4).	agent,stubs.sh	active	
+R102	Set the OpenCode stub mode to primary, subagent or all. Default is all.	Stubs default to OpenCode mode all (decision D4).	agent,stubs.sh	active	
+R103	Copy the name and description of a stub from the agent frontmatter.	The stub and the agent then say the same thing.	agent,stubs.sh	active	
+R104	In a stub, say only to read and follow the agent file. Do not duplicate its content.	The agent file is the portable source of truth.	agent	active	
+R105	Write the Codex stub in TOML and the other three stubs in Markdown with frontmatter.	Each tool reads its own stub format.	agent	active	
+R106	Use the name aide-NAME.agent.md for the Copilot stub, and aide-NAME.toml for the Codex stub.	Each tool looks for its stub by name.	agent,stubs.sh	active	
+R107	Read the agent file you were told to read, .agents/agents/NAME.md, before your first reply, even when the first message is only hi.	A session without a role has no rules and no memory, and the user gets lost.	all	active	
+R108	If no agent file was named, take the role aide-assistant and read its file.	A session without a role has no rules.	all	active	
+R109	A main agent reads its handoff .agents/agents/NAME-handoff.md at the start of a session, if it exists.	The handoff is the working memory.	all	active	
+R110	A subagent does not read the handoff.	A subagent works on one task for its caller (decision D12).	all	active	
+R111	A subagent with no agent file keeps its own role.	It has no AIDE role to take.	all	active	
+R112	A main agent follows the whole aide-assistant skill. A subagent follows only sections 3 to 7 and 9.	A subagent does one task and does not keep the session.	all	active	
+R113	A subagent must not run stamp.sh.	The time marker is for the main agent reply to the user.	all	active	
+R114	A subagent replies to the agent that called it, in the format of its task.	The caller needs a reply it can use.	all	active	
+R115	Put the handoff of an agent in .agents/agents/aide-NAME-handoff.md, beside the agent file.	It mirrors skills/ and stays beside its agent file (decision D2).	all,lint-agents.sh	active	
+R116	Give a handoff an agent file or a skill with the same name.	A handoff with no owner is stale.	all,lint-agents.sh	active	
+R117	Keep a handoff under 120 lines.	A short handoff is fast to read.	all	active	
+R118	Keep a handoff to 8192 bytes or fewer.	A short handoff is fast to read and uses little context.	all,lint-agents.sh	active	
+R119	Keep one line or fewer in the Decisions section of a handoff, the pointer. Put decisions in the log with decisions.sh add.	The decisions log is the one place for decisions.	all,lint-agents.sh	active	
+R120	Update the handoff after each decision and each finished step, and tell the user when it is saved.	The handoff is the working memory for the next session.	all	active	
+R121	At the start of a session, tell the user the goal and the next step in two lines. Do not repeat the handoff.	The user gets lost in long answers.	all	active	
+R122	Use a subagent for each web search and each long read.	It saves context of the main agent.	all	active	
+R123	Give a subagent one question, the output format and the rules in aide-assistant. Do not send it the chat history.	A subagent needs only the task.	all	active	
+R124	Use the aide-researcher agent and the aide-deep-research skill for research.	They hold the research rules.	all	active	
+R125	Use the aide-manage-skill agent to build or change a skill, and the aide-manage-agent agent to build or change an agent.	Each manage agent owns its rules and linter (decision D33).	all	active	
+R126	Find model IDs with the models tool. Never guess an ID.	A guessed ID fails with model_not_found.	all	active	
+R127	Use Haiku for simple work and Sonnet for code and hard research.	It controls cost.	all	active	
+R128	Use Opus only with the user approval. Never use Fable.	It controls cost.	all	active	
+R129	Use free models first for research subagents. Ask the user before you use a paid model that the ladder does not allow.	It controls cost.	all	active	
+R130	Follow Pick a model in aide-manage-usage/SKILL.md when you choose a model.	That skill holds the model ladder.	all	active	
+R131	When the user says "commit", write a message from the changes since the last commit, commit, and push through commit.sh.	The user defined this workflow on 2026-12-15; the script runs the lint and secret gates.	all,commit.sh	active	
+R132	Keep the application apart from the data. The aide image holds the application and is rebuilt by CI. Bind mounts under MNT_DOCKER/opencode hold data and state only: config, data, ssh, office, projects, sdks. Nothing the image needs at run time lives only in a mount.	A new image can replace the old one without touching data, and a lost container loses no state. User principle, D47 to D49.	all	active	
+R133	In every README, the License section is the last section.	User preference 2026-12-15: readers see usage first, legal text last.	all	active	
+R134	When you change a build file in the AIDE repo (Dockerfile, compose.yaml, .env, aide-entrypoint.sh, build.yml, README), update docs/report.html in the same commit: run python3 scripts/update-report.py, then edit the prose that changed. Every source in the report is an HTML link; check each new link returns HTTP 200.	User 2026-12-16: the report must stay current. The script refreshes the embedded files; only prose can drift, so the rule covers it.	all	active	
+R135	Do not name a skill, agent or template kind so that one name starts with another name and a hyphen.	A variant such as help-short finds its base by name prefix. Overlapping names make that lookup ambiguous and clash in lists.	common	retired	D63
+R136	Name agents aide-<agent> and skills aide-<agent|core>-skill[-<addon>[-<tool>]], with one word per level.	Names read from general to specific, so each level shows what it belongs to and inherits from.	common	retired	D63
+R137	Name agents aide-<agent> and skills aide-<agent|core>-skill[-<addon>[-<tool>]], with one word per level.	Names read from general to specific, so each level shows what it belongs to and inherits from.	common,AGENTS.md	retired	D64
+R138	Name agents aide-<agent> and skills aide-<agent|core>-skill[-<addon>[-<tool>]], with one word per level.	Names read from general to specific, so each level shows what it belongs to and inherits from.	all,AGENTS.md	active	
+R139	Write each scribe document as markdown in ROOT/TOPIC.d/TOPIC.md and render it to ROOT/TOPIC.html, where AIDE_DELIVERABLES_DIR overrides ROOT.	The source, the research files and the page stay easy to find, and the root can move.	aide-core-skill-scribe,scribe.sh	active	
+R140	Never let scribe.sh format or lint change the markdown source.	The markdown is the only copy of the text and of the ticked steps.	aide-core-skill-scribe,scribe.sh	active	
+R141	Render each scribe page with pandoc and one frame, templates/default/page.html, that no kind overrides.	One frame keeps title, date, kind, contents and body the same on each page.	aide-core-skill-scribe,scribe.sh	active	
+R142	Name a scribe kind as kind or kind-detail, and record it on line 1 of the markdown.	Format and lint then find the same templates without an option.	aide-core-skill-scribe,scribe.sh	active	
+R143	Build the page style in this order, later wins: default.css, the kind CSS, the detail CSS, then the topic CSS.	Common style stays in one file and a kind states only its differences.	aide-core-skill-scribe,scribe.sh	active	
+R144	Copy the most specific skeleton of the kind as a whole file, and expand each shared piece from templates/default/.	A skeleton without merge rules is predictable, and shared text has one source.	aide-core-skill-scribe,scribe.sh	active	
+R145	Inline the CSS and the optional topic.js in the page, and add no other script.	The page must open offline and run no code that nobody asked for.	aide-core-skill-scribe,scribe.sh	active	
+R146	Show raw HTML in the markdown as text, and drop HTML comments.	Pasted markup from a web page must not run in a report.	aide-core-skill-scribe,safe.lua,scribe.sh	active	
+R147	Keep a link or image target only if it is http, https, an anchor or a plain relative path.	A javascript, data or file target in a report is an attack path.	aide-core-skill-scribe,safe.lua,scribe.sh	active	
+R148	Remove all key and value attributes from the markdown before the page is written.	An attribute such as onclick would run code.	aide-core-skill-scribe,safe.lua,scribe.sh	active	
+R149	Fail scribe lint on a missing kind, or on a missing or misordered skeleton section.	A document must match the requirements of its kind.	aide-core-skill-scribe,scribe.sh	active	
+R150	Fail scribe lint on leftover TODO or placeholder marks, table column errors, unclosed fences and broken anchors.	These faults show that the document is not finished or does not render as written.	aide-core-skill-scribe,scribe.sh	active	
+R151	Fail scribe lint on raw HTML or on an unsafe link target.	The author must see what the renderer will neutralize.	aide-core-skill-scribe,scribe.sh,safe.lua	active	
+R152	Fail scribe lint on a repeated step number, code block or long prose line.	Repeated procedures drift apart and waste the time of the reader.	aide-core-skill-scribe,scribe.sh	active	
+R153	Fail scribe lint on a help document with a shell placeholder, set -e, bare exit or unmarked unsourced code.	The user pastes these blocks into an interactive shell and trusts them.	aide-core-skill-scribe,scribe.sh	active	
+R154	With a ledger, fail scribe lint on citations, URLs or a Sources table that do not match the ledger.	A research claim without a matching source cannot be checked.	aide-core-skill-scribe,scribe.sh	active	
+R155	Make scribe.sh exit 1 with a clear message when pandoc is missing, and never install it.	The user decides what is installed in the container.	aide-core-skill-scribe,scribe.sh	active	
