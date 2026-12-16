@@ -13,6 +13,7 @@ REPOS=''
 MSG=''
 HAVE_M=0
 DRY=0
+APPROVED=0
 POS=''
 NPOS=0
 REPO=''
@@ -23,7 +24,7 @@ usage() {
   cat <<'EOF'
 Usage:
   commit.sh status [--repo PATH]...
-  commit.sh commit -m MESSAGE [--repo PATH]... [--dry-run]
+  commit.sh commit -m MESSAGE [--repo PATH]... [--dry-run | --approved]
   commit.sh task start NAME [--repo PATH]
   commit.sh task merge [--repo PATH] [--dry-run]
 
@@ -41,6 +42,8 @@ commit   Per repo with changes, in order:
          6 chown -R 1000:100 (only when run as root)
          7 verify: remote hash equals local HEAD
          --dry-run prints the steps and the files and changes nothing.
+         Without --approved it only shows the message and runs as --dry-run.
+         Pass --approved only after the user said yes to that message.
 task start NAME   Create and switch to branch task/NAME (NAME: a-z, 0-9, hyphen).
                   Refuses with uncommitted changes or if the branch exists.
                   WARNING: all sessions share /workspace. A branch switch changes
@@ -86,6 +89,7 @@ parse_opts() {
         add_repo "$2"; shift 2 ;;
       --repo=*) add_repo "${1#*=}"; shift ;;
       --dry-run) DRY=1; shift ;;
+      --approved) APPROVED=1; shift ;;
       --) shift
           while [ $# -gt 0 ]; do add_pos "$1"; shift; done ;;
       -*) usage_error "unknown option: $1" ;;
@@ -254,6 +258,9 @@ cmd_commit() {
   [ "$HAVE_M" -eq 1 ] || usage_error "commit needs -m MESSAGE"
   case $MSG in *[![:space:]]*) ;; *) usage_error "the commit message is empty" ;; esac
   [ -n "$REPOS" ] || REPOS=$DEFAULT_REPOS
+  [ "$APPROVED" -eq 1 ] || DRY=1
+  printf 'PROPOSED COMMIT MESSAGE:\n%s\n\n' "$MSG"
+  [ "$APPROVED" -eq 1 ] || printf 'Not approved: nothing is changed. Ask the user, then run again with --approved.\n'
   need_cmds git grep sed cut head
   [ "$DRY" -eq 1 ] || need_cmds timeout
   TMP=$(mktemp -d)
@@ -310,6 +317,7 @@ cmd_commit() {
     push_branch "$br"
     do_chown
     verify_branch "$br"
+    printf "COMMIT MESSAGE (give this to the user): %s\n%s\n" "$(g log -1 --format=%h)" "$(g log -1 --format=%B)"
   done
 }
 

@@ -41,7 +41,8 @@ supports a claim. Without `--dir` it skips the citation and Sources checks.
 ## Commit
 
 - When the user says "commit", run `sh scripts/commit.sh status`. Read the changed files.
-- Write the message from the changes. Run `commit.sh commit -m "MESSAGE"`. It commits and pushes.
+- Write the message from the changes. Show it to the user and wait for a yes.
+- Then run `commit.sh commit -m "MESSAGE" --approved`. It commits and pushes.
 - When you work on one task, run `commit.sh task start NAME` first. It makes branch `task/NAME`.
 - Run `commit.sh task merge` only when the user says so.
 - Never commit if a gate fails. Report the gate message to the user.
