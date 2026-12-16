@@ -1,6 +1,6 @@
 :root{--fg:#1f2933;--bg:#eef1f5;--page:#fff;--line:#c9d1da;--accent:#1d4e89;--soft:#eef4fb}
 body{font:16px/1.55 system-ui,sans-serif;color:var(--fg);background:var(--bg);margin:0}
-.wrap{display:flex;gap:1.5rem;max-width:70rem;margin:0 auto;padding:1.5rem 1rem}
+.wrap{display:flex;gap:1.5rem;max-width:none;margin:0;padding:1rem .8rem}
 nav{flex:0 0 14rem;font-size:14px;position:sticky;top:1rem;align-self:flex-start;max-height:90vh;overflow:auto}
 nav h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;margin:0 0 .5rem}
 nav ul{list-style:none;margin:0;padding:0}nav ul ul{padding-left:1rem}nav li{margin:.3rem 0}

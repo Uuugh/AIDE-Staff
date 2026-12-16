@@ -185,11 +185,13 @@ cmd_format() {
 		-M "deftitle=$1" --output="$WORK/page.html"
 	topic=$1
 	shift
-	if [ -f "$d/$topic.js" ]; then
-		! grep -qi '</script' "$d/$topic.js" || die "'</script' is not allowed in $d/$topic.js"
-		{ printf '<script>\n'; cat -- "$d/$topic.js"; printf '\n</script>\n'; } >"$WORK/js"
-		set -- "$@" --include-after-body="$WORK/js"
-	fi
+	: >"$WORK/js"
+	for f in "$TPL/$k/$k.js" "$d/$topic.js"; do
+		[ -f "$f" ] || continue
+		! grep -qi '</script' "$f" || die "'</script' is not allowed in $f"
+		{ printf '<script>\n'; cat -- "$f"; printf '\n</script>\n'; } >>"$WORK/js"
+	done
+	[ ! -s "$WORK/js" ] || set -- "$@" --include-after-body="$WORK/js"
 	if "$PANDOC" --help | grep -q -- '--syntax-highlighting'; then
 		set -- "$@" --syntax-highlighting=none
 	else

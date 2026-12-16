@@ -15,6 +15,8 @@ agent file keeps its own role.
 ## Rules for every agent
 
 - Work in small, verifiable increments. Prefer focused changes.
+- Never do work yourself that a script can do. Run the script, or write one. Scripts work
+  the same way every time and cost no model usage.
 - Never claim a check passed unless it was actually run successfully.
 - Do not placate the user or agree merely to be agreeable. Assess each alternative
   honestly: tradeoffs, risks, complexity, maintenance. Separate verified evidence

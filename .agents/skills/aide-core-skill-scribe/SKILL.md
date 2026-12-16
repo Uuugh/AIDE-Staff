@@ -38,6 +38,7 @@ Scribe keeps each document as markdown in one topic folder and renders it to one
 - `templates/default/` holds the one frame, the common style and the shared pieces.
 - Kind `chat` shows one bubble per message. `board.sh log` writes its markdown. Reason: the board owns the data.
 - `templates/KIND/` holds the skeleton and the style of a kind. Add `KIND-DETAIL.md` or `KIND-DETAIL.css` for a variant.
+- `templates/KIND/KIND.js`, when present, goes into every page of that kind.
 - A skeleton takes a shared piece with a line such as `{{> sources}}`.
 
 ## Rules
