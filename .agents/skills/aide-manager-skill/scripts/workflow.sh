@@ -121,7 +121,8 @@ Read $DIR/components.md. Also search other scripts, skills and earlier reports i
 Write what exists and what you can reuse to the evidence file.
 EOF
       ;;
-    2.2) cat <<EOF
+    2.2) echo "To skip, the user must say yes: start the evidence file with 'SKIPPED: reason' and add --approved."
+      cat <<EOF
 Load aide-researcher-skill (sources table: aide-core-websearch). Use this run folder:
   RUN=$DIR/research
 Finish its report.md. The script lints it (problems=0) when you run done.
@@ -154,7 +155,8 @@ On pass, do not build. Tell the user. Add --approved only if the user wants it b
 EOF
       ;;
     4.1) echo "The script runs preflight.sh --require shellcheck when you run done." ;;
-    4.2) echo "Write the interface to the evidence file: --help, exit codes, --dry-run (or why it has none)." ;;
+    4.2) echo "Write the interface to the evidence file: --help, exit codes, --dry-run (or why it has none)."
+      echo "Add a line FIXED: with the records that are never rewritten once made (or none, with why)." ;;
     4.3) cat <<EOF
 Build with the add-on of your kind: aide-skills-builder, aide-agents-builder or aide-templates-builder.
   sh $COMMON/scaffold.sh skill|agent NAME "DESCRIPTION"
@@ -164,6 +166,8 @@ EOF
     4.4) echo "Name the result (NAME of step 3.4) in the OWNER file of step 3.4. The script checks it." ;;
     5.1) cat <<EOF
 Test each requirement and bad options. Name every id of step 1.3 with its result in the evidence file.
+Run the whole user journey twice, end to end. Check that each FIXED record of step 4.2 is byte for byte the same.
+Add a line ROUNDTRIP: with the checksums before and after, or none, with why.
 The script runs sh -n and shellcheck on each built .sh file when you run done.
 EOF
       ;;
@@ -219,11 +223,14 @@ check_step() {
         sh "$REQ" show "$id" >/dev/null 2>&1 || refuse "requirement $id does not exist"
       done ;;
     1.4) sh "$REQ" check || refuse "requirements.sh check failed" ;;
-    2.2) sh "$CORE/report.sh" lint "$EV" --template research --dir "$(dirname -- "$EV")" ||
-        refuse "the research report does not pass report.sh lint" ;;
+    2.2) if head -n 1 "$EV" | grep -q '^SKIPPED:'; then skip_needs_yes
+      else sh "$CORE/report.sh" lint "$EV" --template research --dir "$(dirname -- "$EV")" ||
+        refuse "the research report does not pass report.sh lint"
+      fi ;;
     2.3) sites=$(new_sites)
       [ -z "$sites" ] || refuse "not in the sources table: $(printf '%s' "$sites" | tr '\n' ' ')" ;;
-    3.2 | 5.1) need_ids ;;
+    3.2) need_ids ;;
+    5.1) need_ids; need_line '^ROUNDTRIP:' 'ROUNDTRIP: result' ;;
     3.3 | 5.3) skip_needs_yes ;;
     3.4) need_line '^LANGUAGE:' 'LANGUAGE: x'; need_line '^OWNER:' 'OWNER: path'
       need_line '^NAME:' 'NAME: x' ;;
@@ -233,7 +240,7 @@ check_step() {
         refuse "the baseline passed, so do not build. Tell the user; --approved only if they want it anyway"
       fi ;;
     4.1) sh "$CORE/preflight.sh" --require shellcheck >/dev/null || refuse "preflight failed" ;;
-    4.2) need_line '--help' '--help'; need_line '[Ee]xit' 'exit codes'; need_line '--dry-run' '--dry-run' ;;
+    4.2) need_line '--help' '--help'; need_line '[Ee]xit' 'exit codes'; need_line '--dry-run' '--dry-run'; need_line '^FIXED:' 'FIXED: records' ;;
     4.3) while IFS= read -r f; do
         [ -n "$f" ] || continue
         p=$(abs_path "$f")

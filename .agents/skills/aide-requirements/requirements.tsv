@@ -193,3 +193,4 @@ R191	Report each lint result as pass or fail with its rule id.	A reader can find
 R192	List each applicable rule that has no check for review.	An unchecked rule stays visible and is not counted as passed.	aide-core-skill-lint,lint.sh	active		
 R193	Remove an old linter only when lint.sh gives the same results.	A removal without proof could lose a check.	aide-core-skill-lint,lint.sh	active		
 R194	Add a new file kind without a change to lint.sh.	The frame stays stable while kinds grow.	aide-core-skill-lint,lint.sh	active		
+R195	Name the records a component never rewrites, and prove it by running the whole user journey twice.	A build passed each command test but rewrote an earlier round; only a full repeat run shows that.	skill,agent,aide-manager-skill	active		
