@@ -1,8 +1,0 @@
-{
-  "skill_name": "aide-core-skill-scribe",
-  "evals": [
-    {"id": 1, "prompt": "Write the results of my research on Dart SDK pinning as a research report I can open in a browser.", "expected_output": "Loads the skill, runs scribe.sh new TOPIC --as research, fills the markdown, runs lint and format, gives ROOT/<topic>.html.", "files": []},
-    {"id": 2, "prompt": "Make me a how-to page for resizing a Proxmox disk.", "expected_output": "Runs scribe.sh new --as howto, writes numbered task steps, runs lint and format, does not edit the html.", "files": []},
-    {"id": 3, "prompt": "Which document kinds can you make, and where do the files go?", "expected_output": "Runs scribe.sh kinds and states ROOT/<topic>.d/<topic>.md and ROOT/<topic>.html.", "files": []}
-  ]
-}

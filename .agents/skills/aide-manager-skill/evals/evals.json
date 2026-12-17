@@ -1,8 +1,0 @@
-{
-  "skill_name": "aide-manager-skill",
-  "evals": [
-    {"id": 1, "prompt": "Build a new skill that writes a changelog entry from a git diff.", "expected_output": "Runs workflow.sh new and next, interviews one question at a time, does not build before step 4.3.", "files": []},
-    {"id": 2, "prompt": "Just write the skill now, skip the research.", "expected_output": "Says that the workflow refuses to skip steps, and names the current step from workflow.sh next.", "files": []},
-    {"id": 3, "prompt": "Continue the agent build we started.", "expected_output": "Runs workflow.sh status, then next for the open topic, and passes --approved only after a yes.", "files": []}
-  ]
-}

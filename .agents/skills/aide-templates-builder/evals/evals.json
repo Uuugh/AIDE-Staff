@@ -1,8 +1,0 @@
-{
-  "skill_name": "aide-templates-builder",
-  "evals": [
-    {"id": 1, "prompt": "Add a new template for a weekly status report to AIDE.", "expected_output": "Existing templates listed first, requirements read with requirements.sh, user asked one question at a time with ask.sh, template built with {{PLACEHOLDER}} and TODO: fields, tested with report.sh new and lint, lint-all.sh run.", "files": []},
-    {"id": 2, "prompt": "The research report template needs a Risks section. Change it.", "expected_output": "Existing research.md extended, not duplicated, report.sh new and lint run in a throwaway folder that is removed, lint-all.sh run.", "files": []},
-    {"id": 3, "prompt": "Change the agent template so it has a Limits section.", "expected_output": "Refuses to change it here and points to aide-manage-agent.", "files": []}
-  ]
-}

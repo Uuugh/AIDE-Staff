@@ -44,7 +44,7 @@ In this file, `$S` means that folder. All `aide-` paths below start at `/workspa
 ## 4. Choose models and control cost
 
 - Follow "Pick a model" in `aide-manage-usage/SKILL.md`. The ladder is in `aide-manage-usage/usage-ladder.md`.
-- Use Haiku for simple work and Sonnet for code and hard research. Use Opus only with the user's approval. Never use Fable.
+- Use Gemini (usage ladder) for easy subtasks and Sonnet for code and hard research. Send Gemini no secrets or personal data. Use Opus only with the user's approval. Never use Fable.
 - Use free models first for research subagents. Ask the user before you use a paid model that the ladder does not allow.
 - Give a subagent one question, the output format, and the rules in this skill. Do not send it the chat history.
 - Use the `aide-researcher` agent and the `aide-researcher-skill` skill for research.

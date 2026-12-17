@@ -16,11 +16,10 @@ Procedure for skill work. It holds no rules. Get them from `requirements.sh` at 
 3. Ask for the name, what the skill does, when it triggers, and the limits.
 4. Do not build on a guess. Ask again.
 5. Build with `sh /workspace/.agents/skills/aide-manage-common/scripts/scaffold.sh skill NAME "DESCRIPTION"`. Fill only the TODO-AIDE fields of the template.
-6. Add `evals/evals.json` with 2 or 3 test prompts.
-7. Run `sh /workspace/.agents/skills/aide-manage-common/scripts/lint-all.sh`. Fix every FAIL. Fix each WARN on the new files.
-8. Test the skill. Run its eval prompts if you can. Otherwise say that they were not run.
-9. For a new rule, use `requirements.sh add`, then `requirements.sh check`.
-10. Return as `aide-manage-common` says.
+6. Run `sh /workspace/.agents/skills/aide-manage-common/scripts/lint-all.sh`. Fix every FAIL. Fix each WARN on the new files.
+7. Test the skill with 2 or 3 prompts if you can. Otherwise say that it was not tested.
+8. For a new rule, use `requirements.sh add`, then `requirements.sh check`.
+9. Return as `aide-manage-common` says.
 
 ## Rules
 

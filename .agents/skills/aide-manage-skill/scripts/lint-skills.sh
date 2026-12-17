@@ -15,10 +15,7 @@ NAME is a skill folder name (aide-foo) or the short form (foo).
         value is joined with spaces before it is counted);
         SKILL.md over 500 lines; a file under references/
         that SKILL.md names does not exist; a script fails "sh -n" or ShellCheck.
-  WARN: TODO-AIDE: markers; ShellCheck not installed; evals/evals.json is
-        missing, or it holds fewer than 2 or more than 3 prompts. The prompt
-        count is a text check: grep counts the "prompt" keys, no JSON parser is
-        used, so a "prompt" key inside a string value is also counted.
+  WARN: TODO-AIDE: markers; ShellCheck not installed.
 Prints only WARN and FAIL lines plus a summary line, unless --verbose is set.
 Default DIR: /workspace.
 Exit: 0 no failures, 1 failures, 2 usage error.
@@ -121,13 +118,6 @@ lint_skill() { # dir
   if grep -q '{{[A-Z_]*}}' "$f"; then note "$name: SKILL.md still has a {{PLACEHOLDER}}"; fi
   lines=$(wc -l < "$f" | tr -d ' ')
   if [ "$lines" -le 500 ]; then ok "$name: $lines lines"; else bad "$name: SKILL.md has $lines lines (limit 500). Move text to references/"; fi
-  ev="$d/evals/evals.json"
-  if [ ! -f "$ev" ]; then
-    note "$name: evals/evals.json missing (2 or 3 test prompts expected)"
-  else
-    np=$(grep -o '"prompt"[[:space:]]*:' "$ev" | wc -l | tr -d ' ')
-    if [ "$np" -ge 2 ] && [ "$np" -le 3 ]; then ok "$name: $np eval prompts"; else note "$name: evals.json has $np prompts (expected 2 or 3)"; fi
-  fi
   check_refs "$d" "$name" "$f"
   for s in "$d"/scripts/*.sh; do
     [ -f "$s" ] || continue

@@ -31,7 +31,7 @@ expect() {
   fi
 }
 
-expect "skill folder runs the SKILL.md checks" 1 '^FAIL R16 .agents/skills/aide-t/SKILL.md' .agents/skills/aide-t
+expect "skill folder runs the SKILL.md checks" 1 '^FAIL R50 .agents/skills/aide-t/SKILL.md' .agents/skills/aide-t
 expect "skill folder with slash" 1 '^FAIL R50 ' .agents/skills/aide-t/
 expect "path with ./" 1 '^FAIL R50 ' ./.agents/skills/aide-t/SKILL.md
 expect "parent folder" 1 '^FAIL R50 ' .agents/skills

@@ -12,7 +12,7 @@ These are the rules that apply only to skills. This skill also uses `aide-manage
 ## Rules
 
 - Load the skill `aide-manage-common` first. It holds the start steps, the build rules, the test steps and the return format. Reason: the two creator agents share one set of rules.
-- Create a skill with `sh /workspace/.agents/skills/aide-manage-common/scripts/scaffold.sh skill NAME "DESCRIPTION"`. Write the description with firm wording and test prompts in `evals/evals.json`. Reason: models often do not load a skill.
+- Create a skill with `sh /workspace/.agents/skills/aide-manage-common/scripts/scaffold.sh skill NAME "DESCRIPTION"`. Write the description with firm wording. Reason: models often do not load a skill.
 - Make a new skill from `templates/SKILL.md` with `scaffold.sh`, and make each change to the skeleton in that template, not in the script. Reason: the skeleton and these rules change together in the skill that owns them (decision D34).
 - Load the skill `aide-bash-script-writing` before you write or change a script. Reason: it gives safe shell practice.
 - Put a skill in `/workspace/.agents/skills/aide-NAME/SKILL.md`. Reason: each tool looks for the file in one known place.
@@ -30,4 +30,3 @@ These steps add to the test steps of `aide-manage-common`.
 
 - Run `sh /workspace/.agents/skills/aide-manage-skill/scripts/lint-skills.sh [NAME ...]` for each skill that you made, changed or cleaned. Fix each FAIL. Reason: it checks the name, the description, the length, the markers, the `references/` files and the scripts in one run.
 - Also run `sh /workspace/.agents/skills/aide-manage-common/scripts/lint-common.sh`. Fix each WARN in the files that you changed. Reason: it checks the shared rules (repeated wording, reasons, capital words, sentence length) that lint-skills.sh does not check.
-- Put the 2 or 3 test prompts in `evals/evals.json`. The schema is in the file schemas.md in the `references` folder of the skill `anthropic-skill-creator`. Show the prompts to the user or to the calling agent.

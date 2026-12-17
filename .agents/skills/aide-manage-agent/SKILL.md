@@ -30,4 +30,4 @@ These steps add to the test steps of `aide-manage-common`.
 
 - Run `sh /workspace/.agents/skills/aide-manage-agent/scripts/lint-agents.sh [NAME ...]` for each agent that you made, changed or cleaned. Fix each FAIL. Reason: it checks the name, the description, the `.agents/` paths, the link to AGENTS.md, the four stubs and the handoff in one run.
 - Also run `sh /workspace/.agents/skills/aide-manage-common/scripts/lint-common.sh`. Fix each WARN in the files that you changed. Reason: it checks the shared rules (repeated wording, reasons, capital words, sentence length) that lint-agents.sh does not check.
-- Put the 2 or 3 test prompts in a scratch file, because an agent has no `evals.json`. Show the prompts to the user or to the calling agent. Give the file path and do not paste the text. Reason: the prompts can be long.
+- Put the 2 or 3 test prompts in a scratch file. Show the prompts to the user or to the calling agent. Give the file path and do not paste the text. Reason: the prompts can be long.

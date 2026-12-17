@@ -14,7 +14,7 @@ R12	Load the skill aide-manage-common first, before you create, change or test a
 R13	Create each component with scaffold.sh from aide-manage-common/scripts.	The script gives the same result each time.	skill,agent	active		
 R14	Write the skill description with firm wording.	Models often do not load a skill.	skill	active		
 R15	Write the skill description so that it says what the skill does and when to use it, and name the situations that must trigger it.	The description is what a model reads when it decides to load a skill.	skill,lint-skills.sh	active		
-R16	Put 2 or 3 test prompts for each skill in evals/evals.json.	Saved test prompts let anyone repeat the test of a skill.	skill,lint-skills.sh	active		skill/evals
+R16	Put 2 or 3 test prompts for each skill in evals/evals.json.	Saved test prompts let anyone repeat the test of a skill.	skill,lint-skills.sh	retired	D70	skill/evals
 R17	Make each change to the skeleton of a new skill in templates/SKILL.md, not in scaffold.sh.	The skeleton and these rules change together in the skill that owns them (decision D34).	skill	active		
 R18	Put a skill in /workspace/.agents/skills/aide-NAME/SKILL.md.	Each tool looks for the file in one known place.	skill	active		
 R19	Keep SKILL.md under 500 lines.	A long file uses context that the task needs.	skill,lint-skills.sh	active		skill/lines
@@ -125,7 +125,7 @@ R123	Give a subagent one question, the output format and the rules in aide-assis
 R124	Use the aide-researcher agent and the aide-deep-research skill for research.	They hold the research rules.	all	active		
 R125	Use the aide-manage-skill agent to build or change a skill, and the aide-manage-agent agent to build or change an agent.	Each manage agent owns its rules and linter (decision D33).	all	active		
 R126	Find model IDs with the models tool. Never guess an ID.	A guessed ID fails with model_not_found.	all	active		
-R127	Use Haiku for simple work and Sonnet for code and hard research.	It controls cost.	all	active		
+R127	Use Haiku for simple work and Sonnet for code and hard research.	It controls cost.	all	retired	D71	
 R128	Use Opus only with the user approval. Never use Fable.	It controls cost.	all	active		
 R129	Use free models first for research subagents. Ask the user before you use a paid model that the ladder does not allow.	It controls cost.	all	active		
 R130	Follow Pick a model in aide-manage-usage/SKILL.md when you choose a model.	That skill holds the model ladder.	all	active		
@@ -194,3 +194,4 @@ R192	List each applicable rule that has no check for review.	An unchecked rule s
 R193	Remove an old linter only when lint.sh gives the same results.	A removal without proof could lose a check.	aide-core-skill-lint,lint.sh	active		
 R194	Add a new file kind without a change to lint.sh.	The frame stays stable while kinds grow.	aide-core-skill-lint,lint.sh	active		
 R195	Name the records a component never rewrites, and prove it by running the whole user journey twice.	A build passed each command test but rewrote an earlier round; only a full repeat run shows that.	skill,agent,aide-manager-skill	active		
+R196	Use Gemini for easy subtasks and Sonnet for code and hard research. Send Gemini no secrets or personal data.	Saves Claude usage; the Gemini free tier trains on what it receives.	all	active		
