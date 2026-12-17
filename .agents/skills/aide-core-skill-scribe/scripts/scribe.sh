@@ -21,6 +21,11 @@ Usage: scribe.sh COMMAND [ARGS]
                                    write the skeleton md; print its path. A new TOPIC gets a
                                    librarian folder of agent A (default: $AIDE_AGENT, else
                                    aide-assistant). Later TOPIC = the file name without .md.
+  new --task FOLDER --as KIND [--title T] [--tier T] [--model M]
+                                   write FOLDER/TASK.md into an existing librarian task folder.
+                                   Kind research: fills tier, model, calls and Sources from
+                                   FOLDER/research/budget.txt and ledger.tsv. TOPIC = TASK
+  sources TOPIC                    refresh calls, source count and Sources table from research/
   format TOPIC                     render ROOT/TOPIC.html (never edits the md)
   publish TOPIC                    copy the page to ROOT/TOPIC.d/publish/index.html
   lint TOPIC                       check the md against its kind; exit 1 on any error
@@ -128,8 +133,45 @@ run_pandoc() {
 	"$PANDOC" --sandbox -f "$READER" -t html5 "$@" --lua-filter="$HERE/safe.lua" -- "$in"
 }
 
+sources_table() {
+	printf '| ID | Tier | Title | Date | URL |\n|---|---|---|---|---|\n'
+	[ ! -s "$1" ] || awk -F '\t' '{
+		t = $4; gsub(/\|/, "/", t); if (t == "") t = "-"
+		d = $5; if (d == "") d = "-"
+		printf "| %s | %s | %s | %s | %s |\n", $1, $3, t, d, $2
+	}' "$1"
+}
+
+# run_facts DIR: set CALLS and NSRC and write $WORK/src from DIR/research.
+run_facts() {
+	CALLS='n/a' NSRC=0
+	if [ -f "$1/research/budget.txt" ]; then
+		CALLS=$(awk -F= '$1 == "used" { u = $2 } $1 == "max" { m = $2 } END { print u " of " m }' "$1/research/budget.txt")
+	fi
+	[ ! -f "$1/research/ledger.tsv" ] || NSRC=$(awk 'END { print NR }' "$1/research/ledger.tsv")
+	sources_table "$1/research/ledger.tsv" >"$WORK/src"
+}
+
+cmd_sources() {
+	[ $# -eq 1 ] || bad "sources needs exactly one TOPIC"
+	source_of "$1"
+	grep -qx '<!-- sources:end -->' "$SRC" || die "no sources:begin/end markers in $SRC"
+	workdir
+	run_facts "$BASE/$1.d"
+	SC_SRC="$WORK/src" SC_CALLS=$CALLS SC_N=$NSRC awk '
+		/^## / { body = 1 }
+		$0 == "<!-- sources:begin -->" { print; while ((getline l < ENVIRON["SC_SRC"]) > 0) print l; skip = 1; next }
+		$0 == "<!-- sources:end -->" { skip = 0 }
+		skip { next }
+		!body && /^- Calls used: / { print "- Calls used: " ENVIRON["SC_CALLS"]; next }
+		!body && /^- Sources: / { print "- Sources: " ENVIRON["SC_N"]; next }
+		{ print }' "$SRC" >"$WORK/md" || die "cannot refresh the sources"
+	cp -- "$WORK/md" "$SRC" || die "cannot write $SRC"
+	printf '%s\n' "$SRC"
+}
+
 cmd_new() {
-	topic='' kind='' title='' agent=${AIDE_AGENT:-aide-assistant}
+	topic='' kind='' title='' agent=${AIDE_AGENT:-aide-assistant} task='' tier='' model=''
 	while [ $# -gt 0 ]; do
 		case $1 in
 			--as) [ $# -ge 2 ] || bad "--as needs a value"; kind=$2; shift 2 ;;
@@ -137,11 +179,22 @@ cmd_new() {
 			--agent) [ $# -ge 2 ] || bad "--agent needs a value"; agent=$2; shift 2 ;;
 			--title) [ $# -ge 2 ] || bad "--title needs a value"; title=$2; shift 2 ;;
 			--title=*) title=${1#--title=}; shift ;;
+			--task) [ $# -ge 2 ] || bad "--task needs a value"; task=$2; shift 2 ;;
+			--tier) [ $# -ge 2 ] || bad "--tier needs a value"; tier=$2; shift 2 ;;
+			--model) [ $# -ge 2 ] || bad "--model needs a value"; model=$2; shift 2 ;;
 			-*) bad "unknown option $1" ;;
 			*) [ -z "$topic" ] || bad "unexpected argument $1"; topic=$1; shift ;;
 		esac
 	done
-	[ -n "$topic" ] || bad "new needs TOPIC"
+	if [ -n "$task" ]; then
+		[ -z "$topic" ] || bad "--task names the document; give no TOPIC"
+		task=${task%/}
+		[ -f "$task/memory.md" ] || die "not a librarian task folder: $task"
+		topic=${task##*/}
+		topic=${topic%.d}
+		case $topic in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*) ;; *) die "not a librarian task folder: $task" ;; esac
+	fi
+	[ -n "$topic" ] || bad "new needs TOPIC or --task"
 	[ -n "$kind" ] || bad "new needs --as KIND"
 	check_topic "$topic"
 	if ! kind_exists "$kind"; then
@@ -151,6 +204,9 @@ cmd_new() {
 	fi
 	[ -n "$title" ] || title=$(printf '%s' "$topic" | tr '-' ' ')
 	base=$(base_of "$topic")
+	if [ -n "$task" ] && { [ ! -d "$base/$topic.d" ] || [ ! "$task" -ef "$base/$topic.d" ]; }; then
+		die "$task is not a task folder under $ROOT"
+	fi
 	# A new topic (no task, no flat folder) gets its folder from the librarian.
 	if [ "$base" = "$ROOT" ] && [ ! -d "$ROOT/$topic.d" ]; then
 		case ${kind%%-*} in help | research) verb=${kind%%-*} ;; *) verb=create ;; esac
@@ -166,20 +222,28 @@ cmd_new() {
 	mkdir -p -- "$dir" || die "cannot create $dir"
 	workdir
 	expand "$(skeleton "$kind")" >"$WORK/skel" || die "cannot expand the skeleton"
+	calls='TODO: calls' count='TODO: count' src=''
+	if [ -n "$task" ]; then
+		run_facts "$dir"
+		calls=$CALLS count=$NSRC src="$WORK/src"
+		tier=${tier:-n/a} model=${model:-n/a}
+	fi
 	{
 		printf '<!-- kind: %s -->\n' "$kind"
-		SC_TITLE=$(printf '%s' "$title" | tr '\r\n' '  ') SC_DATE=$(date +%F) awk '
+		SC_TITLE=$(printf '%s' "$title" | tr '\r\n' '  ') SC_DATE=$(date +%F) \
+		SC_TIER=${tier:-TODO: tier} SC_MODEL=${model:-TODO: model} SC_CALLS=$calls SC_N=$count SC_SRC=$src awk '
 			function subst(s, key, val,    o, i) {
 				o = ""
 				while ((i = index(s, key)) > 0) { o = o substr(s, 1, i - 1) val; s = substr(s, i + length(key)) }
 				return o s
 			}
+			$0 == "{{SOURCES}}" && ENVIRON["SC_SRC"] != "" { while ((getline l < ENVIRON["SC_SRC"]) > 0) print l; next }
 			$0 == "{{SOURCES}}" { print "| ID | Tier | Title | Date | URL |"; print "|---|---|---|---|---|"; print "| TODO: S1 | | | | |"; next }
 			{
 				s = $0
 				s = subst(s, "{{DATE}}", ENVIRON["SC_DATE"])
-				s = subst(s, "{{TIER}}", "TODO: tier"); s = subst(s, "{{MODEL}}", "TODO: model")
-				s = subst(s, "{{CALLS}}", "TODO: calls"); s = subst(s, "{{NSOURCES}}", "TODO: count")
+				s = subst(s, "{{TIER}}", ENVIRON["SC_TIER"]); s = subst(s, "{{MODEL}}", ENVIRON["SC_MODEL"])
+				s = subst(s, "{{CALLS}}", ENVIRON["SC_CALLS"]); s = subst(s, "{{NSOURCES}}", ENVIRON["SC_N"])
 				print subst(s, "{{TITLE}}", ENVIRON["SC_TITLE"])
 			}' "$WORK/skel"
 	} >"$WORK/md" || die "cannot fill the skeleton"
@@ -255,11 +319,16 @@ cmd_lint() {
 	need_pandoc
 	workdir
 	expand "$(skeleton "$KIND")" >"$WORK/skel" || die "cannot expand the skeleton"
-	ledger="$BASE/$1.d/ledger.tsv"
+	ledger="$BASE/$1.d/research/ledger.tsv"
+	[ -f "$ledger" ] || ledger="$BASE/$1.d/ledger.tsv"
 	[ -f "$ledger" ] || ledger=''
 	lint_source "$SRC" "$WORK/skel" "$KIND" "$ledger" >"$WORK/found" || die "lint failed to run"
 	SCRIBE_REPORT="$WORK/ast" run_pandoc "$SRC" --output="$WORK/discard" || die "pandoc failed"
 	cat -- "$WORK/ast" >>"$WORK/found"
+	# A research run has a budget; without its ledger no citation could be checked.
+	if [ "${KIND%%-*}" = research ] && [ -z "$ledger" ] && [ -f "$BASE/$1.d/research/budget.txt" ]; then
+		echo 'line 0: LEDGER research run without research/ledger.tsv' >>"$WORK/found"
+	fi
 	n=$(awk 'END { print NR }' "$WORK/found")
 	cat -- "$WORK/found"
 	printf 'problems=%s\n' "$n"
@@ -299,6 +368,7 @@ main() {
 	case $c in
 		-h | --help | help) usage ;;
 		new) cmd_new "$@" ;;
+		sources) cmd_sources "$@" ;;
 		format) cmd_format "$@" ;;
 		publish) cmd_publish "$@" ;;
 		lint) cmd_lint "$@" ;;

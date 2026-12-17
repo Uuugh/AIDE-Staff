@@ -16,6 +16,9 @@ Shared reference for every `aide-*` skill. Keep it short and factual. For model 
 
 ## Reports (build, edit, fix, lint)
 
+Research reports and documents use the skill `aide-core-skill-scribe`, not this section.
+`report.sh` stays for old reports.
+
 Do not write a report from scratch. Build it from a template, edit only the `TODO:` lines,
 then fix and lint. Scripts are in `/workspace/.agents/skills/aide-core/scripts/`.
 

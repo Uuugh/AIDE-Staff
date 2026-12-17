@@ -223,3 +223,4 @@ R221	Never read logs or TSV files yourself; run a script that prints only the sh
 R222	Reuse one method: whatever works for one skill or agent must be the way every other one does it.	The user: this is important; separate methods drift and repeat work.	all	active		
 R223	Mark each step that needs the assistant's ok as a gate in the workflow file; other steps continue without one.	The same script then gates every agent, and only where needed.	skill,agent,aide-assistant-skill-todo	active		
 R224	Report each finished step through the todo script, and wait for the assistant's ok at gate steps.	The todo script and the assistant are the gate.	agent,aide-manager,aide-assistant-skill-todo	active		
+R225	Write each research report with scribe.sh new --task in its librarian task folder, filled from research/budget.txt and ledger.tsv.	One method for every document (R222).	aide-researcher-skill,aide-researcher,scribe.sh	active		

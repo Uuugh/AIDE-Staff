@@ -13,7 +13,8 @@ two variables. Set them once in your shell:
 
 ```
 DR=/workspace/.agents/skills/aide-researcher-skill/scripts
-AC=/workspace/.agents/skills/aide-core/scripts
+LIB=/workspace/.agents/skills/aide-core-skill-librarian/scripts/librarian.sh
+SCRIBE=/workspace/.agents/skills/aide-core-skill-scribe/scripts/scribe.sh
 ```
 
 One call = one search or one page fetch. A tool call that returns many results is still
@@ -24,13 +25,15 @@ one call.
 You get a task id from the assistant. Send `workflow.txt` of this skill unchanged: `todo.sh load TASK --file /workspace/.agents/skills/aide-researcher-skill/workflow.txt`
 (skill `aide-assistant-skill-todo`). After each step run `todo.sh report TASK STEP --note TEXT`. Stop only when it says to wait for ok.
 
-Write `plan.md` and `report.md` with `librarian.sh write|append|edit`; then lint prints only the failing lines.
+Write `research/plan.md` and the report `TASK.md` with `librarian.sh write|append|edit`; then lint prints only the failing lines.
 
 ## 0. Setup
 
 1. Load `aide-manage-usage`. Pick the model from its `usage-ladder.md`. Use the `general` agent if the
    work needs Exa through `execute` (see `aide-core/errors.md`).
-2. Create the run folder with the skill `aide-core-skill-librarian`; the task id names it.
+2. Create the task folder with the skill `aide-core-skill-librarian`; the task id names it:
+   `sh $LIB new aide-researcher research SUBJECT` prints it. Set `TASKDIR` to that path,
+   `TASK` to its name without `.d`, and `RUN=$TASKDIR/research`.
 3. Choose an effort tier (defaults; the user may override):
 
 | Tier | Use for | Call budget | Subagents |
@@ -44,7 +47,7 @@ Write `plan.md` and `report.md` with `librarian.sh write|append|edit`; then lint
 ## 1. Plan
 
 Quick tier: write no `plan.md`. It has one question and needs no approval. Go to step 2.
-Standard and deep tier: write `$RUN/plan.md` in this format:
+Standard and deep tier: write `research/plan.md` in this format:
 
 ```
 Tier: standard
@@ -77,8 +80,7 @@ sub-question, the run folder, and these rules.
 For every source you use:
 `sh $DR/ledger.sh --dir "$RUN" add --url URL --tier primary|secondary|community --title "..." --date YYYY-MM-DD`
 It prints the source ID (`S1`, `S2`, ...). Cite it as `[S1]`.
-`ledger.sh add` does not update the Sources table in `report.md`. Only `report.sh fix` does
-(step 5). Order: add all sources, write the report, then fix, then lint.
+Add all sources before step 4. After a later add, run `sh $SCRIBE sources $TASK`.
 
 ## 4. Verify and write
 
@@ -87,22 +89,24 @@ It prints the source ID (`S1`, `S2`, ...). Cite it as `[S1]`.
   Gaps. Do not pick one silently.
 - Otherwise write the claim with `(unverified)` on that line.
 - For time-sensitive facts (versions, prices) state the date: "as of YYYY-MM-DD".
-- Build the report from the common template, then replace each `TODO:` line:
-  `sh $AC/report.sh new --template research --dir "$RUN" --title "..." --tier <tier> --model "<model>"`
-  Keep the headings. Date, tier, model, calls and the Sources table are filled in for you.
+- Build the report with scribe, then replace each `TODO:` line:
+  `sh $SCRIBE new --task "$TASKDIR" --as research --title "..." --tier <tier> --model "<model>"`
+  It writes `$TASKDIR/$TASK.md`. Keep line 1 and the headings. Date, tier, model, calls and
+  the Sources table are filled in for you.
 
-## 5. Fix and lint
+## 5. Lint and format
 
 ```
-sh $AC/report.sh fix  "$RUN/report.md" --dir "$RUN"
-sh $AC/report.sh lint "$RUN/report.md" --template research --dir "$RUN"
+sh $SCRIBE lint   $TASK
+sh $SCRIBE format $TASK
+sh $LIB close $TASK --result "..."
 ```
 
 Fix each reported line by hand (add a source, or mark the line `(unverified)`), then repeat
 until `problems=0`. Lint proves a citation exists, not that it supports the claim.
-Lint also reports each `http://` or `https://` URL in the Answer, Findings, Comparison and
-Gaps sections that is not in the ledger. Add the source to the ledger, or remove the URL.
-`$DR/citecheck.sh` is the older check; lint replaces it.
+Lint also reports each `http://` or `https://` URL outside the Sources table
+that is not in the ledger. Add the source to the ledger, or remove the URL.
+`format` prints the page path. It needs pandoc (`PANDOC` names a binary off `PATH`).
 
 ## 6. Report back
 

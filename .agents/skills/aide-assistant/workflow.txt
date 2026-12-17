@@ -1,0 +1,11 @@
+1. Restate the request in one line
+2. Agree: the user says yes [gate]
+3. Add the task to the to-do and focus it
+4. Check usage
+5. Show the flow before starting a helper [gate]
+6. Assign and launch the helper
+7. Gate the helper's steps
+8. Verify the result yourself
+9. Show the result
+10. Commit: the user approves the message [gate]
+11. The user acknowledges: off the list, files archived [gate]

@@ -227,6 +227,10 @@ check_step() {
       done ;;
     1.4) sh "$REQ" check || refuse "requirements.sh check failed" ;;
     2.2) if head -n 1 "$EV" | grep -q '^SKIPPED:'; then skip_needs_yes
+      elif head -n 1 "$EV" | grep -q '^<!-- kind: '; then
+        name=${EV##*/}
+        sh "$CORE/../../aide-core-skill-scribe/scripts/scribe.sh" lint "${name%.md}" ||
+          refuse "the research report does not pass scribe.sh lint"
       else sh "$CORE/report.sh" lint "$EV" --template research --dir "$(dirname -- "$EV")" ||
         refuse "the research report does not pass report.sh lint"
       fi ;;

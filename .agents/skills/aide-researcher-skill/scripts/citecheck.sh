@@ -5,7 +5,7 @@ set -eu
 
 usage() {
   cat <<'EOF'
-Note: report.sh lint (aide-core) replaces this script.
+Note: scribe.sh lint (aide-core-skill-scribe) replaces this script.
 Usage: citecheck.sh --dir DIR REPORT.md
 Checks every substantive line of REPORT.md for a [S<number>] citation that
 exists in DIR/ledger.tsv.

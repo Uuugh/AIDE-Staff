@@ -106,4 +106,4 @@ Update the file after each decision and each finished step. Tell the user when t
 
 | `ledger.sh` | In `aide-researcher-skill/scripts/`. Records the sources of a research run. |
 | `budget.sh` | In `aide-researcher-skill/scripts/`. Counts the calls of a research run. |
-| `citecheck.sh` | In `aide-researcher-skill/scripts/`. Older citation check. `report.sh lint` replaces it. |
+| `citecheck.sh` | In `aide-researcher-skill/scripts/`. Older citation check. `scribe.sh lint` replaces it. |

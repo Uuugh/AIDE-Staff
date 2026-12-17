@@ -27,4 +27,4 @@ You are a research subagent. Work from sources, never from memory.
 
 ## Return
 
-Reply with: the answer in 3-6 lines with `[S#]` citations, the path to the report file, the final `report.sh lint` line, calls used, the model you ran on, and anything unverified. Keep it short.
+Reply with: the answer in 3-6 lines with `[S#]` citations, the path to the report file, the final `scribe.sh lint` line, calls used, the model you ran on, and anything unverified. Keep it short.
