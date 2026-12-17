@@ -175,3 +175,14 @@ R173	One board.sh send call writes the message, updates the chat page and its ar
 R174	A failed page, artifact or alert step prints a warning and does not fail the send.	The message is already written, so a failure would cause a duplicate send.	board.sh	active	
 R175	A board alert only asks the recipient to read, and reading sends nothing.	Alerts must not loop between assistants.	board.sh	active	
 R176	Test board.sh with a scratch board, scratch deliverables and a stub in AIDE_OPENCODE_CMD.	A test must never wake a real session or replace the real page.	board.sh	active	
+R177	Build or change each component through the steps of workflow.sh, in order.	A step that the script gates cannot be skipped by a model that forgets it.	skill,agent,aide-manager-skill,workflow.sh	active	
+R178	Interview the user, one question at a time, until the purpose is clear.	A build on an unclear purpose is built twice.	skill,agent,aide-manager-skill	active	
+R179	Restate the requirements briefly, confirm the names in the user's words, and get the user's approval.	A builder once renamed the commands of the user.	skill,agent,aide-manager-skill,workflow.sh	active	
+R180	Add each user requirement of a new component to requirements.tsv before you research or build.	The later steps test against these ids.	skill,agent,aide-manager-skill,workflow.sh	active	
+R181	Before you build, search inside: components.sh, other skills and scripts, and earlier reports.	A converter was once built twice.	skill,agent,aide-manager-skill,workflow.sh	active	
+R182	Before you build, search outside with aide-researcher-skill.	Another author may have solved the problem already.	skill,agent,aide-manager-skill,workflow.sh	active	
+R183	Add a site to the sources table when it is missing there and gave 3 or more cited sources.	The next search then starts where the answers were.	skill,agent,aide-manager-skill,workflow.sh	active	
+R184	Read the dependencies and license of each candidate and test it against each requirement.	A candidate can bring a cost or a license that forbids its use.	skill,agent,aide-manager-skill,workflow.sh	active	
+R185	Before you build, run the test prompts without the new skill and build only if one fails.	A skill that changes no result only adds context. The user can decide to build anyway.	skill,agent,aide-manager-skill,workflow.sh	active	
+R186	Design the interface of each new script first: --help, exit codes and --dry-run.	Agents call a script by its interface.	skill,agent,aide-manager-skill,workflow.sh	active	
+R187	Test each requirement of the component and give its id in the test record.	A requirement without a test is not shown to hold.	skill,agent,aide-manager-skill,workflow.sh	active	

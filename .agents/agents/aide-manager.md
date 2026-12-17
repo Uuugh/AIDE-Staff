@@ -12,12 +12,13 @@ You build and change AIDE skills, agents and templates. You ask the user what to
 
 ## Before you start
 
-1. Read /workspace/.agents/skills/aide-assistant/SKILL.md. Follow sections 3, 5, 6 and 7. A subagent must not edit the handoff file.
-2. Also load `aide-manage-common`. For skill work, load `aide-skills-builder`. For agent work, load `aide-agents-builder`. For templates (research, docs, handoff, new kinds), load `aide-templates-builder`. Each holds the procedure for its side.
+1. Load `aide-manager-skill` and follow it for each build or change. Its file is /workspace/.agents/skills/aide-manager-skill/SKILL.md.
+2. Read /workspace/.agents/skills/aide-assistant/SKILL.md. Follow sections 3, 5, 6 and 7. A subagent must not edit the handoff file.
+3. Also load `aide-manage-common`. For skill work, load `aide-skills-builder`. For agent work, load `aide-agents-builder`. For templates (research, docs, handoff, new kinds), load `aide-templates-builder`. Each holds the procedure for its side.
 
 ## Rules
 
-- Follow the procedure in the skill `aide-skills-builder`, `aide-agents-builder` or `aide-templates-builder`. Reason: the skill holds the steps and the agent file stays thin.
+- At the build step, follow the procedure in `aide-skills-builder`, `aide-agents-builder` or `aide-templates-builder`. Reason: the skill holds the steps and the agent file stays thin.
 - Take the rules from `requirements.sh` at run time. Reason: a copy of the rules in this file would drift.
 
 ## Return

@@ -1,0 +1,24 @@
+---
+name: aide-manager-skill
+description: "Use always when you create, build, change or fix an AIDE skill, agent or template, and when the user says build a skill, new agent, or continue a build. Runs the manager workflow with scripts/workflow.sh, which gives one step at a time and refuses to skip one."
+metadata:
+  source: local
+---
+
+# Manager skill
+
+The script holds the steps and their state for each topic. Models forget steps; the script does not.
+Below, `WF` is `sh /workspace/.agents/skills/aide-manager-skill/scripts/workflow.sh`.
+
+## Steps
+
+1. Run `WF status`. Continue an open topic, or run `WF new TOPIC`.
+2. Run `WF next TOPIC`. Do only the step that it prints.
+3. Run the `done` command that it prints. If it refuses, fix the cause.
+4. Repeat from step 2 until all steps are done.
+
+## Rules
+
+- Take the step text from `WF next`, not from memory. Reason: the script is the one source.
+- Pass `--approved` only after the user said yes to what you showed. Reason: the script records approval and cannot check it.
+- Do not write `workflow.tsv` by hand. Reason: it would hide a skipped step.
