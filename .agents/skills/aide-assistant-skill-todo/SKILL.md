@@ -14,8 +14,8 @@ Run `sh /workspace/.agents/skills/aide-assistant-skill-todo/scripts/todo.sh COMM
 ## Workflow
 
 1. Assistant: run `assign <task> <agent>`, then start the subagent with the task id.
-2. Subagent: write your own workflow to a file, run `load <task> --file <file>`, and send the steps to the assistant.
-3. Subagent: do one step, run `report <task> <step> --evidence <path>`, return to the assistant and stop.
+2. Subagent: run `load <task> --file <file>` with the unchanged `workflow.txt` of your skill. Without one, write your workflow to a file. Send the steps to the assistant.
+3. Subagent: do one step, run `report <task> <step> --note "one line, 80 characters" --evidence <path>`, return to the assistant and stop.
 4. Assistant: check the evidence, then run `ok <task> <step>` or `reject <task> <step> --why <text>`.
 5. Subagent: after an ok, do the next step. After a reject, repair the same step and report it again.
 6. Either: run `status <task>`. If it shows the stale flag, the subagent runs `load` again and tells the assistant.

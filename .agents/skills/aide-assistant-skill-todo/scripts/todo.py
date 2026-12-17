@@ -281,9 +281,13 @@ def add_tasks(text, tasks, stale, state):
     lines, extra, found = number(text.split('\n')), [], {}
     for task, agent, steps, st in tasks:
         block = ['- Task %s, %s%s' % (task, agent, ' (STALE: workflow file changed)' if task in stale else '')]
+        sf = '%s/tasks/%s/state' % (state, task)
+        notes = {r[0]: r[4] for r in (l.split('\t') for l in open(sf).read().splitlines()) if len(r) > 4}
         for sid, title in steps:
             v = st.get(sid, 'open')
             note = {'waiting': ' (waiting for ok)', 'rejected': ' (rejected)'}.get(v, '')
+            if v in ('ok', 'waiting') and notes.get(sid):
+                note += ' - ' + notes[sid]
             block.append('    - [%s] %s %s%s' % ('x' if v == 'ok' else ' ', sid, title, note))
         at = place(lines, task, agent, state)
         if at is None:

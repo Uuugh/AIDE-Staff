@@ -12,17 +12,19 @@ CORE=$SKILLS/aide-core/scripts
 BUILD=$SKILLS/aide-manager-skill-build/scripts
 LINT=$SKILLS/aide-manager-skill-build-skill/scripts/lint-all.sh
 SEARCH=$SKILLS/aide-core-websearch/SKILL.md
+LIB=$SKILLS/aide-core-skill-librarian/scripts/librarian.sh
 STEPS='1.1 1.2 1.3 1.4 2.1 2.2 2.3 3.1 3.2 3.3 3.4 3.5 4.1 4.2 4.3 4.4 5.1 5.2 5.3 5.4 5.5'
 TAB=$(printf '\t')
 
 usage() {
   cat <<EOF
 Usage:
-  workflow.sh new TOPIC
+  workflow.sh new TOPIC [--verb VERB]   a new TOPIC becomes a librarian task; use the printed id
   workflow.sh next TOPIC      print only the current step and its commands
   workflow.sh done TOPIC STEP [--evidence PATH] [--approved]
   workflow.sh status [TOPIC]
-TOPIC: lowercase letters, digits and hyphens. State and artifacts: ROOT/TOPIC.d/
+TOPIC: lowercase letters, digits and hyphens. State and artifacts:
+  ROOT/aide-manager/DATE-VERB-TOPIC.d/ (a librarian task), or an existing ROOT/TOPIC.d/
 ROOT: \$AIDE_DELIVERABLES_DIR, else /workspace/deliverables (now: $ROOT)
 A relative --evidence PATH is read from TOPIC.d first, then from the current folder.
 --approved records that the user said yes. Pass it only after that yes.
@@ -266,6 +268,10 @@ check_step() {
 load_topic() {
   case $TOPIC in '' | -* | *[!a-z0-9-]*) usage_error "bad topic: '$TOPIC'" ;; esac
   DIR=$ROOT/$TOPIC.d
+  case $TOPIC in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*)
+      if d=$(AIDE_DELIVERABLES_DIR=$ROOT sh "$LIB" path "$TOPIC" 2>/dev/null); then DIR=$d; fi ;;
+  esac
   STATE=$DIR/workflow.tsv
 }
 
@@ -293,7 +299,7 @@ finish() {
 
 show_status() {
   if [ -z "$TOPIC" ]; then
-    for STATE in "$ROOT"/*.d/workflow.tsv; do
+    for STATE in "$ROOT"/*.d/workflow.tsv "$ROOT"/*/[0-9][0-9][0-9][0-9]-*.d/workflow.tsv; do
       [ -f "$STATE" ] || continue
       t=${STATE%.d/workflow.tsv}
       printf '%s: %s\n' "${t##*/}" "$(current)"
@@ -309,11 +315,12 @@ show_status() {
 }
 
 main() {
-  cmd=''; TOPIC=''; step=''; GIVEN=''; APPROVED=no
+  cmd=''; TOPIC=''; step=''; GIVEN=''; APPROVED=no; VERB=create
   while [ $# -gt 0 ]; do
     case $1 in
       -h | --help) usage; return 0 ;;
       --approved) APPROVED=yes ;;
+      --verb) [ $# -ge 2 ] || usage_error "missing value for --verb"; VERB=$2; shift ;;
       --evidence) [ $# -ge 2 ] || usage_error "missing value for --evidence"; GIVEN=$2; shift ;;
       --evidence=*) GIVEN=${1#*=} ;;
       -*) usage_error "unknown option: $1" ;;
@@ -336,7 +343,16 @@ main() {
   case $cmd in
     new)
       [ ! -f "$STATE" ] || refuse "workflow exists: $STATE"
-      mkdir -p -- "$DIR"
+      # A new topic becomes a librarian task; an existing TOPIC.d or task folder is kept.
+      if [ ! -d "$DIR" ]; then
+        for STATE in "$ROOT"/aide-manager/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-"$VERB-$TOPIC".d/workflow.tsv; do
+          [ ! -f "$STATE" ] || [ "$(current)" = end ] || refuse "open workflow exists: $STATE"
+        done
+        DIR=$(AIDE_DELIVERABLES_DIR=$ROOT sh "$LIB" new aide-manager "$VERB" "$TOPIC") || refuse "librarian new failed"
+        TOPIC=${DIR##*/}
+        TOPIC=${TOPIC%.d}
+        STATE=$DIR/workflow.tsv
+      fi
       : > "$STATE"
       printf 'created %s\nnext: sh %s/workflow.sh next %s\n' "$DIR" "$HERE" "$TOPIC" ;;
     next)

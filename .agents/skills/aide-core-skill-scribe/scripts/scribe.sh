@@ -85,9 +85,22 @@ expand() {
 		{ print }' "$1"
 }
 
+# base_of TOPIC: the folder that holds TOPIC.d: ROOT/AGENT for a librarian task, else ROOT.
+base_of() {
+	case $1 in
+		[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*)
+			if d=$(AIDE_DELIVERABLES_DIR=$ROOT sh "$HERE/../../aide-core-skill-librarian/scripts/librarian.sh" path "$1" 2>/dev/null); then
+				printf '%s\n' "${d%/*}"
+				return 0
+			fi ;;
+	esac
+	printf '%s\n' "$ROOT"
+}
+
 source_of() {
 	check_topic "$1"
-	SRC="$ROOT/$1.d/$1.md"
+	BASE=$(base_of "$1")
+	SRC="$BASE/$1.d/$1.md"
 	[ -f "$SRC" ] || die "missing source: $SRC"
 }
 
@@ -133,7 +146,7 @@ cmd_new() {
 		exit 2
 	fi
 	[ -n "$title" ] || title=$(printf '%s' "$topic" | tr '-' ' ')
-	dir="$ROOT/$topic.d"
+	dir="$(base_of "$topic")/$topic.d"
 	md="$dir/$topic.md"
 	[ ! -e "$md" ] || die "already exists: $md"
 	mkdir -p -- "$dir" || die "cannot create $dir"
@@ -168,7 +181,7 @@ cmd_format() {
 	need_pandoc
 	workdir
 	k=${KIND%%-*}
-	d="$ROOT/$1.d"
+	d="$BASE/$1.d"
 	printf '<style>\n' >"$WORK/head"
 	prev=''
 	for f in "$TPL/default/default.css" "$TPL/$k/$k.css" "$TPL/$k/$KIND.css" "$d/$1.css"; do
@@ -202,7 +215,7 @@ cmd_format() {
 		set -- "$@" --no-highlight
 	fi
 	run_pandoc "$SRC" "$@" || die "pandoc failed"
-	out="$ROOT/$topic.html"
+	out="$BASE/$topic.html"
 	[ ! -d "$out" ] || die "$out is a directory"
 	cp -- "$WORK/page.html" "$out.part" || die "cannot write $out"
 	mv -- "$out.part" "$out" || die "cannot write $out"
@@ -228,7 +241,7 @@ cmd_lint() {
 	need_pandoc
 	workdir
 	expand "$(skeleton "$KIND")" >"$WORK/skel" || die "cannot expand the skeleton"
-	ledger="$ROOT/$1.d/ledger.tsv"
+	ledger="$BASE/$1.d/ledger.tsv"
 	[ -f "$ledger" ] || ledger=''
 	lint_source "$SRC" "$WORK/skel" "$KIND" "$ledger" >"$WORK/found" || die "lint failed to run"
 	SCRIBE_REPORT="$WORK/ast" run_pandoc "$SRC" --output="$WORK/discard" || die "pandoc failed"
@@ -242,9 +255,10 @@ cmd_lint() {
 cmd_publish() {
 	[ $# -eq 1 ] || bad "publish needs exactly one TOPIC"
 	check_topic "$1"
-	page="$ROOT/$1.html"
+	BASE=$(base_of "$1")
+	page="$BASE/$1.html"
 	[ -f "$page" ] || die "no page $page; run format first"
-	out="$ROOT/$1.d/publish"
+	out="$BASE/$1.d/publish"
 	mkdir -p -- "$out" || die "cannot create $out"
 	cp -- "$page" "$out/index.html" || die "cannot write $out/index.html"
 	printf '%s\n' "$out"
@@ -253,13 +267,13 @@ cmd_publish() {
 cmd_list() {
 	[ $# -eq 0 ] || bad "list takes no arguments"
 	[ -d "$ROOT" ] || { printf '(no root yet: %s)\n' "$ROOT"; return 0; }
-	for d in "$ROOT"/*.d; do
+	for d in "$ROOT"/*.d "$ROOT"/*/[0-9][0-9][0-9][0-9]-*.d; do
 		t=${d##*/}
 		t=${t%.d}
 		[ -f "$d/$t.md" ] || continue
 		kind_of "$d/$t.md" || KIND=-
 		page=-
-		[ ! -f "$ROOT/$t.html" ] || page="$ROOT/$t.html"
+		[ ! -f "${d%.d}.html" ] || page="${d%.d}.html"
 		printf '%s\t%s\t%s\n' "$t" "$KIND" "$page"
 	done
 }

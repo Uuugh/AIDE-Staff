@@ -12,7 +12,7 @@ Below, `WF` is `sh /workspace/.agents/skills/aide-manager-skill/scripts/workflow
 
 ## Steps
 
-1. Run `WF status`. Continue an open topic, or run `WF new TOPIC`.
+1. Run `WF status`. Continue an open topic, or run `WF new TOPIC` (add `--verb change` or `--verb fix` when it is not a new build). Use the topic id that it prints.
 2. Run `WF next TOPIC`. Do only the step that it prints.
 3. Run the `done` command that it prints. If it refuses, fix the cause.
 4. Repeat from step 2 until all steps are done.

@@ -8,6 +8,7 @@ ROOT=${AIDE_DELIVERABLES_DIR:-/workspace/deliverables}
 OPENCODE=${AIDE_OPENCODE_CMD:-opencode}
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 SCRIBE=$HERE/../../aide-core-skill-scribe/scripts/scribe.sh
+LIB=$HERE/../../aide-core-skill-librarian/scripts/librarian.sh
 LIST=staff-todo
 LOCK=''
 TAB=$(printf '\t')
@@ -17,7 +18,7 @@ usage() {
 Usage: todo.sh [--list NAME] COMMAND
   assign TASK AGENT                      give a task to an agent
   load TASK --file WORKFLOWFILE          store the workflow of the task
-  report TASK STEP [--evidence PATH]     agent: the next step is done
+  report TASK STEP --note TEXT [--evidence PATH]  agent: the next step is done (note: one line, 80 characters)
   ok TASK STEP                           assistant: approve a reported step
   reject TASK STEP --why TEXT            assistant: send a reported step back
   status [TASK]                          show steps; flag STALE workflows
@@ -33,6 +34,7 @@ Lines below an item are numbered by position (5.2.1.1); A.. are the agents and s
 focus, report, ok, reject, status and load accept these numbers. done and edit take items only.
 A step in WORKFLOWFILE is a line with no indent: "1.1 Title", "2. Title" or "[ ] 1.2 Title".
 State: $ROOT/$LIST.d/tasks. Default list: staff-todo.
+A TASK that is a librarian task id also keeps workflow.txt and its events in that folder.
 Exit: 0 ok, 1 refused or runtime failure, 2 usage error.
 USAGE
 }
@@ -72,6 +74,18 @@ task_dir() {
 	T=$DIR/tasks/$1
 }
 
+# lib_dir TASK: the folder of a librarian task; fails for any other task.
+lib_dir() {
+	case $1 in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*) ;; *) return 1 ;; esac
+	AIDE_DELIVERABLES_DIR=$ROOT sh "$LIB" path "$1" 2>/dev/null
+}
+
+# record TASK TEXT: also keep the event in the memory of a librarian task.
+record() {
+	lib_dir "$1" >/dev/null || return 0
+	AIDE_DELIVERABLES_DIR=$ROOT sh "$LIB" note "$1" "$2" || printf 'todo: not recorded in the task memory\n' >&2
+}
+
 need_task() { [ -f "$T/agent" ] || die "no such task; run assign first"; }
 need_workflow() { need_task; [ -f "$T/steps" ] || die "no workflow loaded; run load first"; }
 
@@ -88,15 +102,20 @@ warn_stale() {
 
 # state_of STEP: print "status<TAB>info" (status: open, waiting, ok, rejected).
 state_of() {
-	S=$1 awk -F'\t' '$1 == ENVIRON["S"] { print $2 "\t" $4; f = 1 } END { if (!f) print "open\t" }' "$T/state"
+	S=$1 awk -F'\t' '$1 == ENVIRON["S"] { print $2 "\t" $4 "\t" $5; f = 1 } END { if (!f) print "open\t" }' "$T/state"
 }
 
-# set_state STEP STATUS INFO: the title column lets load keep unchanged steps.
+# note_of STEP: the one-line note of a step, empty if none.
+note_of() {
+	S=$1 awk -F'\t' '$1 == ENVIRON["S"] { print $5 }' "$T/state"
+}
+
+# set_state STEP STATUS INFO NOTE: the title column lets load keep unchanged steps.
 set_state() {
-	S=$1 V=$2 I=$3 awk -F'\t' '
+	S=$1 V=$2 I=$3 N=$4 awk -F'\t' '
 		FNR == NR { if ($1 == ENVIRON["S"]) title = $2; next }
 		$1 != ENVIRON["S"] { print }
-		END { print ENVIRON["S"] "\t" ENVIRON["V"] "\t" title "\t" ENVIRON["I"] }
+		END { print ENVIRON["S"] "\t" ENVIRON["V"] "\t" title "\t" ENVIRON["I"] "\t" ENVIRON["N"] }
 	' "$T/steps" "$T/state" >"$T/state.new"
 	mv -- "$T/state.new" "$T/state"
 }
@@ -152,17 +171,28 @@ cmd_load() {
 	sha "$T/workflow.new" >"$T/sha"
 	mv -- "$T/workflow.new" "$T/workflow"
 	printf '%s\n' "$src" >"$T/source"
+	if ld=$(lib_dir "$1"); then
+		[ "$src" -ef "$ld/workflow.txt" ] || cp -- "$T/workflow" "$ld/workflow.txt"
+		record "$1" "todo load $src"
+	fi
 	tr '\t' ' ' <"$T/steps"
 }
 
 cmd_report() {
-	evidence=''
-	if [ $# -eq 4 ] && [ "$3" = --evidence ]; then
-		[ -e "$4" ] || die "no such evidence: $4"
-		evidence=$(clean "$4")
-	else
-		[ $# -eq 2 ] || bad "report needs TASK STEP [--evidence PATH]"
-	fi
+	evidence='' note=''
+	[ $# -ge 2 ] || bad "report needs TASK STEP --note TEXT [--evidence PATH]"
+	task=$1 step=$2
+	shift 2
+	while [ $# -gt 0 ]; do
+		case $1 in
+			--evidence) [ $# -ge 2 ] || bad "--evidence needs a path"; [ -e "$2" ] || die "no such evidence: $2"; evidence=$(clean "$2"); shift 2 ;;
+			--note) [ $# -ge 2 ] || bad "--note needs TEXT"; note=$(clean "$2"); shift 2 ;;
+			*) bad "unknown option $1" ;;
+		esac
+	done
+	[ -n "$note" ] || bad "report needs --note TEXT (one line, at most 80 characters)"
+	[ "${#note}" -le 80 ] || die "note is ${#note} characters; the limit is 80"
+	set -- "$task" "$step"
 	resolve "$1" "$2"
 	set -- "$R_TASK" "$R_STEP"
 	task_dir "$1"
@@ -174,7 +204,8 @@ cmd_report() {
 	[ "$2" = "$next" ] || die "refused: next step is $next, and it needs the assistant's ok first"
 	cur=$(state_of "$2")
 	[ "${cur%%"$TAB"*}" != waiting ] || die "refused: step $2 already waits for the assistant's ok"
-	set_state "$2" waiting "$evidence"
+	set_state "$2" waiting "$evidence" "$note"
+	record "$1" "todo report $2: $note"
 	warn_stale
 	printf 'reported %s %s: stop and wait for ok\n' "$1" "$2"
 }
@@ -188,7 +219,9 @@ decide() {
 	has_step "$2" || die "no step $2 in task $1"
 	cur=$(state_of "$2")
 	[ "${cur%%"$TAB"*}" = waiting ] || die "refused: step $2 is not waiting (${cur%%"$TAB"*})"
-	set_state "$2" "$3" "$4"
+	if [ "$3" = ok ]; then keep=$(note_of "$2"); else keep=''; fi
+	set_state "$2" "$3" "$4" "$keep"
+	record "$1" "todo $3 $2 $4"
 	warn_stale
 	printf '%s %s %s\n' "$3" "$1" "$2"
 }
@@ -205,10 +238,10 @@ cmd_status() {
 		flag=''
 		! stale || flag=' STALE'
 		printf '%s %s%s\n' "${T##*/}" "$(cat "$T/agent")" "$flag"
-		awk -F'\t' 'FILENAME == ARGV[1] { s[$1] = $2; i[$1] = $4; next }
+		awk -F'\t' 'FILENAME == ARGV[1] { s[$1] = $2; i[$1] = $4; n[$1] = $5; next }
 			{ v = ($1 in s) ? s[$1] : "open"
 			  printf "  [%s] %s %s%s\n", v == "ok" ? "x" : " ", $1, $2,
-			    v == "waiting" ? " (waiting for ok: " i[$1] ")" : v == "rejected" ? " (rejected: " i[$1] ")" : "" }' \
+			    v == "waiting" ? " (waiting for ok: " i[$1] ")" : v == "rejected" ? " (rejected: " i[$1] ")" : (v == "ok" || v == "waiting") && n[$1] != "" ? " - " n[$1] : "" }' \
 			"$T/state" "$T/steps"
 	done
 }

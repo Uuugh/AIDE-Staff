@@ -1,0 +1,14 @@
+Workflow of aide-manager-skill-build. Source: its SKILL.md and, in order, the parent steps it needs.
+1. Load aide-manager-skill
+2. Read anthropic-skill-creator/SKILL.md
+3. Read aide-assistant/SKILL.md
+4. Read aide-core/SKILL.md and aide-manage-usage/SKILL.md
+5. Read the requirements for your kind with requirements.sh
+6. Scripts: load aide-bash-script-writing and run preflight.sh
+7. Load the level for your kind
+8. Build by the Build rules
+9. Check each changed script and test bad input
+10. Run lint-all.sh and fix each FAIL
+11. Write 2 or 3 test prompts
+12. Do not run evals without the user's yes
+13. Return the result in 12 lines or fewer

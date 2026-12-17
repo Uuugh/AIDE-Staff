@@ -9,7 +9,7 @@ Status notes record what was actually observed. Re-test before trusting old note
 | 2 | OpenAI models (`openai/*`) | free (ChatGPT login) | NONE ACCEPTED so far. 2026-12-14 `model_not_found: not supported when using Codex with a ChatGPT account` for `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6.1-terra`. Untested: `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-6-astra`. | never until re-tested |
 | 2a | `google/gemini-3.5-flash-lite#low` | free tier listed; billing of this key not checked | Added by the user 2026-12-17. For file summaries and structured extraction. | none |
 | 2b | `google/gemini-3.8-flash#low` | free tier listed; billing of this key not checked | Added by the user 2026-12-17. Candidate for coding help. | none |
-| 3 | `claude-agent/haiku#low` | paid, cheapest Claude | Exists in the models list. Not yet run for research (2026-12-14). Fallback for simple work; try Gemini first (user 2026-12-17). | none |
+| 3 | `claude-agent/haiku#low` | paid, cheapest Claude | Exists in the models list. Not yet run for research (2026-12-14). All research and easy subtasks (user 2026-12-17). | none |
 | 4 | `claude-agent/sonnet#low` | paid | WORKS. Used for research subagents on 2026-12-14. Use for code and harder research. | none |
 
 Cooldown: before you use an entry, skip it when its Retry after date has not passed.

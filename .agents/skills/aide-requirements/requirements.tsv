@@ -194,7 +194,7 @@ R192	List each applicable rule that has no check for review.	An unchecked rule s
 R193	Remove an old linter only when lint.sh gives the same results.	A removal without proof could lose a check.	aide-core-skill-lint,lint.sh	active		
 R194	Add a new file kind without a change to lint.sh.	The frame stays stable while kinds grow.	aide-core-skill-lint,lint.sh	active		
 R195	Name the records a component never rewrites, and prove it by running the whole user journey twice.	A build passed each command test but rewrote an earlier round; only a full repeat run shows that.	skill,agent,aide-manager-skill	active		
-R196	Use Gemini for easy subtasks and Sonnet for code and hard research. Send Gemini no secrets or personal data.	Saves Claude usage; the Gemini free tier trains on what it receives.	all	active		
+R196	Use Gemini for easy subtasks and Sonnet for code and hard research. Send Gemini no secrets or personal data.	Saves Claude usage; the Gemini free tier trains on what it receives.	all	retired	D75	
 R197	Load the parent skill of a manager skill level first: aide-manager-skill-build before -build-skill, -build-agent or -build-template.	A level holds only its own differences, so it is not complete without its parent.	skill,agent	active		
 R198	Write in a manager skill level only what differs from its parent level.	A rule written twice drifts.	aide-manager-skill-build,aide-manager-skill-build-skill,aide-manager-skill-build-agent,aide-manager-skill-build-template	active		
 R199	Create each component with scaffold.sh from aide-manager-skill-build/scripts.	The script gives the same result each time.	skill,agent	active		
@@ -213,3 +213,10 @@ R211	When given a task, read your own workflow file and send it to the assistant
 R212	Report each finished step through the todo script, then wait for the assistant's ok before the next step.	The todo script and the assistant are the gate.	agent,aide-manager,aide-assistant-skill-todo	active		
 R213	Track and gate the workflow; do not define it or carry its steps.	The workflow belongs to the manager; the assistant monitors progress.	aide-assistant-skill-todo	active		
 R214	Save each received workflow with its task and flag it when the source file has changed.	An agent on an old workflow must be obvious.	aide-assistant-skill-todo	active		
+R215	File every deliverable with librarian.sh in ROOT/AGENT/DATE-VERB-SUBJECT; a helper writes into the owner's task folder.	One layout lets the user and other agents find each result.	all	active		
+R216	librarian.sh makes the date and names, keeps timestamps and command output itself, and removes only tmp/ of a task.	A record kept by a script does not depend on agent notes, and nothing else is lost.	aide-core-skill-librarian,librarian.sh	active		
+R217	librarian.sh refuses to store text that looks like a secret.	Deliverables are read and published, so a secret there leaks.	aide-core-skill-librarian,librarian.sh	active		
+R218	Each manager build skill has a workflow.txt that the manager sends unchanged with todo.sh load.	A copy written by the agent hides when the source is stale.	aide-manager,aide-manager-skill-build,aide-manager-skill-build-skill,aide-manager-skill-build-agent,aide-manager-skill-build-template	active		
+R219	Use Haiku for all research and easy subtasks, and Sonnet for code.	Saves Claude usage; the Gemini helpers stalled.	all	active		
+R220	Query usage with the usage skill before you launch a helper.	The user sets limits on how much of the window may be used.	all	active		
+R221	Never read logs or TSV files yourself; run a script that prints only the short answer.	Raw files fill the context and cost usage.	all	active		

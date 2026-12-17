@@ -46,3 +46,12 @@ The task of the caller sets the scope. If it limits your checks, run only those 
 ## Return
 
 Reply in 12 lines or fewer. Give the paths that you made or changed, the checks and their results, what is not verified, and the open questions.
+
+## Workflow file
+
+When the steps of a build level change, change its `workflow.txt` in the same task. Reason: no script compares the two.
+
+`workflow.txt` in this folder holds the steps of this kind of task.
+
+1. At the start, send workflow.txt unchanged: `todo.sh load TASK --file /workspace/.agents/skills/aide-manager-skill-build/workflow.txt`. Reason: the script then compares against the real source file.
+
