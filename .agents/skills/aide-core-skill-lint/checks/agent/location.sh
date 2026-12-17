@@ -6,5 +6,5 @@ set -eu
 # shellcheck source=/dev/null
 . "$(dirname -- "$0")/../lib.sh"
 setup "$@"
-case $rel in *-handoff.md) na ;; .agents/aide-*.md) fail "agent file is in the wrong place; move it to .agents/agents/" ;; esac
+case $rel in .agents/aide-*.md) fail "agent file is in the wrong place; move it to .agents/agents/" ;; esac
 need_agent

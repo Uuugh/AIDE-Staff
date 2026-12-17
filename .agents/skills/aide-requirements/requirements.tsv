@@ -203,3 +203,8 @@ R201	Use the aide-manager agent to build or change a skill, an agent or a templa
 R202	Give every agent and skill a workflow: numbered steps that are followed in order.	The user: that is the point of AIDE; agents use the right skills in the right order every time.	skill,agent	active		
 R203	Any task that fetches or searches the web must load the aide-core-websearch skill first.	The skill picks the right research tool and keeps the method the same each time.	all	active		
 R204	Use the aide-researcher agent and the aide-researcher-skill skill for research.	One research method with a source ledger and a citation check.	all	active		
+R205	Provide an aide-reviewer agent with the skill aide-reviewer-skill.	The user wants a dedicated reviewer that any caller can start.	aide-reviewer,aide-reviewer-skill	active		
+R206	The reviewer reviews skills, agents and code against requirements.	Requirements are the agreed measure of a component.	aide-reviewer,aide-reviewer-skill	active		
+R207	The reviewer runs the linter first, then judges only what the linter cannot.	Scripts are exact and cost no model usage.	aide-reviewer,aide-reviewer-skill	active		
+R208	The reviewer reports pass or fail by requirement id, with evidence.	A verdict without id and evidence cannot be verified.	aide-reviewer,aide-reviewer-skill	active		
+R209	The reviewer never fixes or edits what it reviews.	The one who judges must not change the work under review.	aide-reviewer,aide-reviewer-skill	active		

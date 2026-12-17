@@ -28,7 +28,7 @@ The old linters still run in `lint-all.sh`, the commit gate and the build workfl
 
 ## Add a file kind
 
-Make the folder `checks/KIND/` with a `kind.conf`: lines `match GLOB`, `skip GLOB` and `target NAME`. `lint.sh` needs no change.
+Make the folder `checks/KIND/` with a `kind.conf`: lines `match GLOB`, `skip GLOB`, `find GLOB` and `target NAME`. `lint.sh` needs no change.
 
 ## Rules
 

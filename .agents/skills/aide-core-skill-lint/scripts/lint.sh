@@ -20,7 +20,8 @@ applicable rules that have no check, then "checked=N pass=N fail=N review=N".
   --checks DIR  check folder (default ../checks)
   --dry-run     print each file, its kinds, targets and checks; run nothing
   --drift       compare the check column with the "# rules:" line of each check script
-Kind: checks/KIND/kind.conf with "match GLOB", "skip GLOB" (paths from DIR), "target NAME".
+Kind: checks/KIND/kind.conf with "match GLOB", "skip GLOB" (paths from DIR), "target NAME",
+"find GLOB": match a file name in any case, and search all of DIR for it (not repo, node_modules).
 Check column: comma list of KIND/NAME: checks/KIND/NAME.sh, else the ready tool NAME.
 Check script: NAME.sh FILE ROOT; exit 0 pass, 1 fail (message on stdout), 3 not applicable.
 The linter never changes a file.
@@ -40,6 +41,8 @@ kind_matches() {
         case $2 in $pat) hit=0 ;; esac ;;
       skip) # shellcheck disable=SC2254
         case $2 in $pat) return 1 ;; esac ;;
+      find) # shellcheck disable=SC2254
+        case $(printf '%s' "${2##*/}" | tr '[:upper:]' '[:lower:]') in $pat) hit=0 ;; esac ;;
     esac
   done < "$checks/$1/kind.conf"
   return "$hit"
@@ -74,7 +77,11 @@ discover() {
       find "$top" -name node_modules -prune -o -type f -print
       find "$top" -name node_modules -prune -o -type d -print | sed 's#$#/#'
     done
-  ) | LC_ALL=C sort
+    cat "$checks"/*/kind.conf | while read -r word pat; do
+      [ "$word" = find ] || continue
+      find . \( -path ./repo -o -name node_modules \) -prune -o -type f -iname "$pat" -print | sed 's#^\./##'
+    done
+  ) | LC_ALL=C sort -u
 }
 
 # run_one KIND/NAME FILE: rc 0 pass, 1 fail, 3 not applicable; message in msg
