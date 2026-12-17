@@ -200,3 +200,4 @@ R198	Write in a manager skill level only what differs from its parent level.	A r
 R199	Create each component with scaffold.sh from aide-manager-skill-build/scripts.	The script gives the same result each time.	skill,agent	active		
 R200	Keep the agent and stub templates agent.md, stub-opencode.md, stub-claude.md, stub-codex.toml and stub-copilot.md in aide-manager-skill-build-agent/templates/.	scaffold.sh and stubs.sh build from these files.	agent,lint-agents.sh	active		agent/templates
 R201	Use the aide-manager agent to build or change a skill, an agent or a template.	One manager owns the build workflow and its levels.	all	active		
+R202	Give every agent and skill a workflow: numbered steps that are followed in order.	The user: that is the point of AIDE; agents use the right skills in the right order every time.	skill,agent	active		

@@ -186,8 +186,12 @@ cmd_format() {
 	topic=$1
 	shift
 	: >"$WORK/js"
-	for f in "$TPL/$k/$k.js" "$d/$topic.js"; do
+	# default.js first, for every kind. For kind default the kind script is the same file: skip it.
+	seen=''
+	for f in "$TPL/default/default.js" "$TPL/$k/$k.js" "$d/$topic.js"; do
 		[ -f "$f" ] || continue
+		[ "$f" != "$seen" ] || continue
+		seen=$f
 		! grep -qi '</script' "$f" || die "'</script' is not allowed in $f"
 		{ printf '<script>\n'; cat -- "$f"; printf '\n</script>\n'; } >>"$WORK/js"
 	done
