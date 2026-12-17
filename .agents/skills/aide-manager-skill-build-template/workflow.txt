@@ -1,19 +1,19 @@
 Workflow of aide-manager-skill-build-template. Source: its SKILL.md and, in order, the parent steps it needs.
-1. Load aide-manager-skill
-2. Read anthropic-skill-creator/SKILL.md
-3. Read aide-assistant/SKILL.md
-4. Read aide-core/SKILL.md and aide-manage-usage/SKILL.md
-5. Read the requirements for your kind with requirements.sh
-6. Scripts: load aide-bash-script-writing and run preflight.sh
-7. List the templates with components.sh
-8. Ask for document kind, reader and required sections
-9. Ask which fields a script or a person fills
-10. Build the template in the skill that owns it
-11. Write each ## heading as a required section
-12. Test with report.sh new and lint in a scratch folder
-13. Show the output, then remove the scratch folder
-14. Check each changed script and test bad input
-15. Run lint-all.sh and fix each FAIL
-16. Write 2 or 3 test prompts
-17. Do not run evals without the user's yes
-18. Return the result in 12 lines or fewer
+1. Load aide-manager-skill [gate]
+2. Read anthropic-skill-creator/SKILL.md [gate]
+3. Read aide-assistant/SKILL.md [gate]
+4. Read aide-core/SKILL.md and aide-manage-usage/SKILL.md [gate]
+5. Read the requirements for your kind with requirements.sh [gate]
+6. Scripts: load aide-bash-script-writing and run preflight.sh [gate]
+7. List the templates with components.sh [gate]
+8. Ask for document kind, reader and required sections [gate]
+9. Ask which fields a script or a person fills [gate]
+10. Build the template in the skill that owns it [gate]
+11. Write each ## heading as a required section [gate]
+12. Test with report.sh new and lint in a scratch folder [gate]
+13. Show the output, then remove the scratch folder [gate]
+14. Check each changed script and test bad input [gate]
+15. Run lint-all.sh and fix each FAIL [gate]
+16. Write 2 or 3 test prompts [gate]
+17. Do not run evals without the user's yes [gate]
+18. Return the result in 12 lines or fewer [gate]

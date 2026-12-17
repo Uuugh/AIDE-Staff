@@ -19,10 +19,12 @@ Usage: todo.sh [--list NAME] COMMAND
   assign TASK AGENT                      give a task to an agent
   load TASK --file WORKFLOWFILE          store the workflow of the task
   report TASK STEP --note TEXT [--evidence PATH]  agent: the next step is done (note: one line, 80 characters)
+                                         a gate step then waits for ok; any other step is done
   ok TASK STEP                           assistant: approve a reported step
   reject TASK STEP --why TEXT            assistant: send a reported step back
   status [TASK]                          show steps; flag STALE workflows
   page                                   rebuild the workflow blocks, render and publish
+                                         (run by every change above too; AIDE_TODO_NO_PAGE=1 skips it)
   list [N] [--open]                      show every numbered line, or line N and below
   next                                   the focused items, else the first open one
   add TEXT [--section S]                 new item (default section: "In order")
@@ -33,6 +35,8 @@ N is a stable id: items are never renumbered, and a removed id is not used again
 Lines below an item are numbered by position (5.2.1.1); A.. are the agents and skills.
 focus, report, ok, reject, status and load accept these numbers. done and edit take items only.
 A step in WORKFLOWFILE is a line with no indent: "1.1 Title", "2. Title" or "[ ] 1.2 Title".
+A step line that ends in " [gate]" is a gate: the next report is refused until ok.
+A file with no mark has no gate.
 State: $ROOT/$LIST.d/tasks. Default list: staff-todo.
 A TASK that is a librarian task id also keeps workflow.txt and its events in that folder.
 Exit: 0 ok, 1 refused or runtime failure, 2 usage error.
@@ -41,7 +45,8 @@ USAGE
 
 die() { printf 'todo: %s\n' "$*" >&2; exit 1; }
 bad() { printf 'todo: %s\nTry: todo.sh --help\n' "$*" >&2; exit 2; }
-cleanup() { [ -z "$LOCK" ] || rmdir -- "$LOCK" 2>/dev/null || :; }
+unlock() { [ -z "$LOCK" ] || rmdir -- "$LOCK" 2>/dev/null || :; LOCK=''; }
+cleanup() { unlock; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
@@ -122,6 +127,9 @@ set_state() {
 
 has_step() { S=$1 awk -F'\t' '$1 == ENVIRON["S"] { f = 1 } END { exit !f }' "$T/steps"; }
 
+# A task loaded before gate marks has no gates file: every step stays gated until load.
+is_gate() { [ ! -f "$T/gates" ] || grep -qxF -e "$1" "$T/gates"; }
+
 next_step() {
 	awk -F'\t' 'FILENAME == ARGV[1] { if ($2 == "ok") done[$1] = 1; next }
 		!($1 in done) { print $1; exit }' "$T/state" "$T/steps"
@@ -153,12 +161,15 @@ cmd_load() {
 	lock
 	need_task
 	cp -- "$src" "$T/workflow.new"
-	awk '{
+	: >"$T/gates.new"
+	GATES=$T/gates.new awk '{
 		sub(/\r$/, ""); gsub(/\t/, " "); sub(/^\[[ xX]\] /, "")
 		if (match($0, /^[0-9]+(\.[0-9]+)+[.)]? +/) || match($0, /^[0-9]+[.)] +/)) {
 			id = substr($0, 1, RLENGTH); title = substr($0, RLENGTH + 1)
 			sub(/ +$/, "", id); sub(/[.)]$/, "", id)
 			if (seen[id]++) { print "todo: step id twice: " id > "/dev/stderr"; bad = 1 }
+			sub(/ +$/, "", title)
+			if (sub(/ +\[gate\]$/, "", title)) print id > ENVIRON["GATES"]
 			print id "\t" title
 		}
 	} END { exit bad }' "$T/workflow.new" >"$T/steps.new" || die "workflow not loaded"
@@ -168,6 +179,7 @@ cmd_load() {
 		"$T/steps.new" "$T/state" >"$T/state.new"
 	mv -- "$T/state.new" "$T/state"
 	mv -- "$T/steps.new" "$T/steps"
+	mv -- "$T/gates.new" "$T/gates"
 	sha "$T/workflow.new" >"$T/sha"
 	mv -- "$T/workflow.new" "$T/workflow"
 	printf '%s\n' "$src" >"$T/source"
@@ -201,13 +213,23 @@ cmd_report() {
 	has_step "$2" || die "no step $2 in task $1"
 	next=$(next_step)
 	[ -n "$next" ] || die "all steps of task $1 are approved"
-	[ "$2" = "$next" ] || die "refused: next step is $next, and it needs the assistant's ok first"
+	if [ "$2" != "$next" ]; then
+		cur=$(state_of "$next")
+		[ "${cur%%"$TAB"*}" != waiting ] || die "refused: next step is $next, and it needs the assistant's ok first"
+		die "refused: next step is $next"
+	fi
 	cur=$(state_of "$2")
 	[ "${cur%%"$TAB"*}" != waiting ] || die "refused: step $2 already waits for the assistant's ok"
-	set_state "$2" waiting "$evidence" "$note"
+	v=ok
+	! is_gate "$2" || v=waiting
+	set_state "$2" "$v" "$evidence" "$note"
 	record "$1" "todo report $2: $note"
 	warn_stale
-	printf 'reported %s %s: stop and wait for ok\n' "$1" "$2"
+	if [ "$v" = waiting ]; then
+		printf 'reported %s %s: stop and wait for ok\n' "$1" "$2"
+	else
+		printf 'done %s %s: continue\n' "$1" "$2"
+	fi
 }
 
 decide() {
@@ -269,6 +291,8 @@ cmd_page() {
 	done
 	# shellcheck disable=SC2086 # task ids hold no spaces or globs
 	python3 -I "$HERE/todo.py" render "$md" "$DIR" $stale_tasks || die "render failed"
+	# The refresh script sits beside the page: scribe includes LIST.js in this page only.
+	cp -- "$HERE/page-refresh.js" "$DIR/$LIST.js" || die "cannot write $DIR/$LIST.js"
 	PANDOC=${PANDOC:-$(command -v pandoc || find /tmp/claude-0 -name pandoc -type f -perm -u+x 2>/dev/null | head -n 1)}
 	export PANDOC
 	AIDE_DELIVERABLES_DIR=$ROOT sh "$SCRIBE" format "$LIST" >/dev/null || die "format failed"
@@ -281,6 +305,14 @@ cmd_page() {
 		case $out in *"\"$id\""*) ;; *) die "page NOT updated" ;; esac
 	fi
 	printf 'page updated\n'
+}
+
+# after_change: rebuild the page after a change to the list or a task. A child run takes
+# its own lock, so the lock of this run is released first. A failure is one warning.
+after_change() {
+	unlock
+	[ -z "${AIDE_TODO_NO_PAGE:-}" ] || return 0
+	sh "$HERE/todo.sh" --list "$LIST" page || printf 'todo: page not updated; run page to retry\n' >&2
 }
 
 while [ $# -gt 0 ]; do
@@ -319,4 +351,7 @@ case $cmd in
 		[ $# -eq 3 ] && [ "$2" = --why ] && [ -n "$3" ] || bad "remove needs N --why TEXT"
 		cmd_item remove "$1" "$3" ;;
 	*) bad "unknown command $cmd" ;;
+esac
+case $cmd in
+	assign | load | report | ok | reject | add | done | reopen | edit | focus | remove) after_change ;;
 esac

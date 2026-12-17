@@ -17,7 +17,10 @@ READER=$READER-native_divs-native_spans-markdown_in_html_blocks-citations-tex_ma
 usage() {
 	cat <<USAGE
 Usage: scribe.sh COMMAND [ARGS]
-  new TOPIC --as KIND [--title T]  write ROOT/TOPIC.d/TOPIC.md from the skeleton
+  new TOPIC --as KIND [--title T] [--agent A]
+                                   write the skeleton md; print its path. A new TOPIC gets a
+                                   librarian folder of agent A (default: $AIDE_AGENT, else
+                                   aide-assistant). Later TOPIC = the file name without .md.
   format TOPIC                     render ROOT/TOPIC.html (never edits the md)
   publish TOPIC                    copy the page to ROOT/TOPIC.d/publish/index.html
   lint TOPIC                       check the md against its kind; exit 1 on any error
@@ -126,11 +129,12 @@ run_pandoc() {
 }
 
 cmd_new() {
-	topic='' kind='' title=''
+	topic='' kind='' title='' agent=${AIDE_AGENT:-aide-assistant}
 	while [ $# -gt 0 ]; do
 		case $1 in
 			--as) [ $# -ge 2 ] || bad "--as needs a value"; kind=$2; shift 2 ;;
 			--as=*) kind=${1#--as=}; shift ;;
+			--agent) [ $# -ge 2 ] || bad "--agent needs a value"; agent=$2; shift 2 ;;
 			--title) [ $# -ge 2 ] || bad "--title needs a value"; title=$2; shift 2 ;;
 			--title=*) title=${1#--title=}; shift ;;
 			-*) bad "unknown option $1" ;;
@@ -146,7 +150,17 @@ cmd_new() {
 		exit 2
 	fi
 	[ -n "$title" ] || title=$(printf '%s' "$topic" | tr '-' ' ')
-	dir="$(base_of "$topic")/$topic.d"
+	base=$(base_of "$topic")
+	# A new topic (no task, no flat folder) gets its folder from the librarian.
+	if [ "$base" = "$ROOT" ] && [ ! -d "$ROOT/$topic.d" ]; then
+		case ${kind%%-*} in help | research) verb=${kind%%-*} ;; *) verb=create ;; esac
+		d=$(AIDE_DELIVERABLES_DIR=$ROOT sh "$HERE/../../aide-core-skill-librarian/scripts/librarian.sh" new "$agent" "$verb" "$topic") ||
+			die "the librarian gave no folder"
+		base=${d%/*}
+		topic=${d##*/}
+		topic=${topic%.d}
+	fi
+	dir="$base/$topic.d"
 	md="$dir/$topic.md"
 	[ ! -e "$md" ] || die "already exists: $md"
 	mkdir -p -- "$dir" || die "cannot create $dir"

@@ -1,25 +1,25 @@
 ---
 name: aide-assistant-skill-todo
-description: "Use whenever a subagent works through a workflow, such as aide-manager, and when anyone assigns, reports, approves, rejects or shows progress of such a task or updates the to-do page. Gates each step with scripts/todo.sh."
+description: "Use whenever a subagent works through a workflow, such as aide-manager, and when anyone assigns, reports, approves, rejects or shows progress of such a task or updates the to-do page. Gates the marked steps with scripts/todo.sh."
 metadata:
   source: local
 ---
 
 # AIDE to-do gate
 
-The assistant assigns a task and approves each step. The subagent owns its workflow and reports each step. The assistant only watches progress and never defines or changes the workflow. Reason: the owner of a workflow keeps it correct.
+The assistant assigns a task and approves each gate step. The subagent owns its workflow and reports each step. The assistant only watches progress and never defines or changes the workflow. Reason: the owner of a workflow keeps it correct.
 
 Run `sh /workspace/.agents/skills/aide-assistant-skill-todo/scripts/todo.sh COMMAND`. `--help` lists the commands.
 
 ## Workflow
 
 1. Assistant: run `assign <task> <agent>`, then start the subagent with the task id.
-2. Subagent: run `load <task> --file <file>` with the unchanged `workflow.txt` of your skill. Without one, write your workflow to a file. Send the steps to the assistant.
-3. Subagent: do one step, run `report <task> <step> --note "one line, 80 characters" --evidence <path>`, return to the assistant and stop.
-4. Assistant: check the evidence, then run `ok <task> <step>` or `reject <task> <step> --why <text>`.
+2. Subagent: run `load <task> --file <file>` with the unchanged `workflow.txt` of your skill. Without one, write your workflow to a file. Send the steps to the assistant. The method is the same for every agent and skill.
+3. Subagent: do one step, run `report <task> <step> --note "one line, 80 characters" --evidence <path>`. When it says `continue`, do the next step. When it says `wait`, return to the assistant and stop.
+4. Assistant: for a gate step, check the evidence, then run `ok <task> <step>` or `reject <task> <step> --why <text>`.
 5. Subagent: after an ok, do the next step. After a reject, repair the same step and report it again.
 6. Either: run `status <task>`. If it shows the stale flag, the subagent runs `load` again and tells the assistant.
-7. Either: run `page` to update the to-do web page.
+7. Either: run `page` to update the to-do web page. Every change above runs `page` itself; a failure is one warning. The open page reloads itself every 20 seconds when its text changed.
 
 ## The list
 
@@ -34,6 +34,7 @@ Change the to-do only with the script, never by hand. Reason: the script locks t
 
 - A step is a line with no indent: an id, a space, a title. Examples: `1.1 Interview`, `2. Research`, `[ ] 1.2 Confirm`.
 - An id is digits with optional dots. A single number needs a `.` or `)` after it.
+- End the line of a step that needs the assistant's ok with ` [gate]`. Other steps continue without one. A file with no mark has no gate.
 - All other lines are ignored. Steps run in file order, and each id occurs once.
 - `load` again keeps the state of each step whose id and title did not change.
 

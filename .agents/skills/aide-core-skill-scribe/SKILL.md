@@ -12,8 +12,8 @@ Scribe keeps each document as markdown in one topic folder and renders it to one
 ## Steps
 
 1. Run `sh scripts/scribe.sh kinds`. Pick the kind that the user asked for.
-2. Run `sh scripts/scribe.sh new TOPIC --as KIND`. It prints the path of the markdown file.
-3. Replace each `TODO:` line in that file. Keep line 1 and the `##` headings.
+2. Run `sh scripts/scribe.sh new TOPIC --as KIND`. It prints the path of the markdown file in a librarian folder. From now on TOPIC is that file name without `.md`.
+3. Replace each `TODO:` line in that file. Keep line 1 and the `##` headings. Write it with `librarian.sh write|append|edit`; then lint prints only the failing lines.
 4. Run `sh scripts/scribe.sh lint TOPIC`. Fix each line that it prints.
 5. Run `sh scripts/scribe.sh format TOPIC`. Give the user the path that it prints.
 6. When the user wants a link, run `sh scripts/scribe.sh publish TOPIC`. It prints a folder.
@@ -22,9 +22,7 @@ Scribe keeps each document as markdown in one topic folder and renders it to one
 
 ## Files
 
-- Root: `$AIDE_DELIVERABLES_DIR`, else `/workspace/deliverables`.
-- Source: `ROOT/TOPIC.d/TOPIC.md`. Page: `ROOT/TOPIC.html`.
-- Optional in `ROOT/TOPIC.d/`: `TOPIC.css`, `TOPIC.js`, and `ledger.tsv` for research.
+- Storage: use the skill `aide-core-skill-librarian`. Optional beside the source: `TOPIC.css`, `TOPIC.js`, `ledger.tsv` (research).
 - pandoc is required. Set `PANDOC` to use a binary that is not on `PATH`.
 
 ## Markdown

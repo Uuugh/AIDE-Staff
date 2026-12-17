@@ -210,7 +210,7 @@ R208	The reviewer reports pass or fail by requirement id, with evidence.	A verdi
 R209	The reviewer never fixes or edits what it reviews.	The one who judges must not change the work under review.	aide-reviewer,aide-reviewer-skill	active		
 R210	Run each manager as a subagent, never as the main agent.	The user: the assistant gates the manager's work.	agent,aide-manager	active		
 R211	When given a task, read your own workflow file and send it to the assistant before the first step.	Each manager owns its workflow; a saved copy shows when an agent is on an old one.	agent,aide-manager	active		
-R212	Report each finished step through the todo script, then wait for the assistant's ok before the next step.	The todo script and the assistant are the gate.	agent,aide-manager,aide-assistant-skill-todo	active		
+R212	Report each finished step through the todo script, then wait for the assistant's ok before the next step.	The todo script and the assistant are the gate.	agent,aide-manager,aide-assistant-skill-todo	retired	D76	
 R213	Track and gate the workflow; do not define it or carry its steps.	The workflow belongs to the manager; the assistant monitors progress.	aide-assistant-skill-todo	active		
 R214	Save each received workflow with its task and flag it when the source file has changed.	An agent on an old workflow must be obvious.	aide-assistant-skill-todo	active		
 R215	File every deliverable with librarian.sh in ROOT/AGENT/DATE-VERB-SUBJECT; a helper writes into the owner's task folder.	One layout lets the user and other agents find each result.	all	active		
@@ -220,3 +220,6 @@ R218	Each manager build skill has a workflow.txt that the manager sends unchange
 R219	Use Haiku for all research and easy subtasks, and Sonnet for code.	Saves Claude usage; the Gemini helpers stalled.	all	active		
 R220	Query usage with the usage skill before you launch a helper.	The user sets limits on how much of the window may be used.	all	active		
 R221	Never read logs or TSV files yourself; run a script that prints only the short answer.	Raw files fill the context and cost usage.	all	active		
+R222	Reuse one method: whatever works for one skill or agent must be the way every other one does it.	The user: this is important; separate methods drift and repeat work.	all	active		
+R223	Mark each step that needs the assistant's ok as a gate in the workflow file; other steps continue without one.	The same script then gates every agent, and only where needed.	skill,agent,aide-assistant-skill-todo	active		
+R224	Report each finished step through the todo script, and wait for the assistant's ok at gate steps.	The todo script and the assistant are the gate.	agent,aide-manager,aide-assistant-skill-todo	active		

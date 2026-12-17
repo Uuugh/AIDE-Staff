@@ -1,7 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-ROOT="${HELP_DELIVERABLE_ROOT:-/workspace/deliverables}"
+ROOT="${HELP_DELIVERABLE_ROOT:-${AIDE_DELIVERABLES_DIR:-/workspace/deliverables}}"
+LIB="$(dirname -- "$0")/../../aide-core-skill-librarian/scripts/librarian.sh"
 FORMATTER="/workspace/.agents/skills/aide-help/scripts/format.sh"
 
 usage() {
@@ -19,14 +20,16 @@ new_file() {
     exit 2
   }
 
-  local dir="$ROOT/$slug"
-  local file="$dir/$slug.md"
-  [ ! -e "$file" ] || {
-    echo "file already exists: $file" >&2
+  local old="$ROOT/$slug/$slug.md"
+  [ ! -e "$old" ] || {
+    echo "file already exists: $old" >&2
     exit 1
   }
 
-  mkdir -p "$dir"
+  local dir id file
+  dir="$(AIDE_DELIVERABLES_DIR="$ROOT" sh "$LIB" new "${AIDE_AGENT:-aide-assistant}" help "$slug")"
+  id="${dir##*/}"
+  file="$dir/${id%.d}.md"
   printf '# %s\n\nStatus: draft.\n' "$title" > "$file"
   cat >> "$file" <<'EOF'
 

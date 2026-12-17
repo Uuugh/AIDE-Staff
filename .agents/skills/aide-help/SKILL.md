@@ -91,17 +91,12 @@ If none is true, answer directly and skip the problem-file workflow.
 
 ## 7. Build the problem file
 
-Keep one folder per problem under `deliverables/` at the workspace root.
-Put the problem's Markdown file inside its folder and update it in place.
-Create the directory and problem folder when they do not exist. Use
-descriptive kebab-case names. Do not create an archive directory.
+Use the skill `aide-core-skill-librarian` for the problem folder and its Markdown file. Update the file in place. Do not create an archive directory.
 - Order: title; contents table; findings; research results; open questions; methods that fail on this setup; variable block; steps; appendices; sources; unverified. Leave out empty parts.
 - Contents table: no section heading, empty header row, two columns of links. Column 1: the sections up to the steps. Column 2: appendices (with a link per inner heading), sources, unverified. The Steps cell also holds `**( [Jump to current step](#current-step) )**`.
 - No blank lines between list items or inside code blocks.
-- Initialize the folder and Markdown skeleton with
-  `/workspace/.agents/skills/aide-help/scripts/help-deliverable.sh new "$SLUG" "$TITLE"`.
-  Capture its printed path as `FILE`.
-- Write and revise only raw Markdown content with the edit tool. Do not write
+- Create them with `scripts/help-deliverable.sh new SLUG TITLE`, and set `FILE` to the path it prints.
+- Write only raw Markdown, with `librarian.sh write|append|edit`; then lint (`help-deliverable.sh check "$FILE"`) prints only the failing lines. Do not write
   or edit the TOC, generated HTML, formatter styles, or step tables.
 - After the Markdown draft is complete, run
   `/workspace/.agents/skills/aide-help/scripts/help-deliverable.sh format "$FILE"`

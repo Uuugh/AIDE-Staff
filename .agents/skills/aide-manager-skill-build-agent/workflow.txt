@@ -1,17 +1,17 @@
 Workflow of aide-manager-skill-build-agent. Source: its SKILL.md and, in order, the parent steps it needs.
-1. Load aide-manager-skill
-2. Read anthropic-skill-creator/SKILL.md
-3. Read aide-assistant/SKILL.md
-4. Read aide-core/SKILL.md and aide-manage-usage/SKILL.md
-5. Read the requirements for your kind with requirements.sh
-6. Scripts: load aide-bash-script-writing and run preflight.sh
-7. Ask for name, purpose, caller, mode, tools and limits
-8. Scaffold the agent with scaffold.sh
-9. Add missing stubs with stubs.sh
-10. Main agent: create the handoff with handoff.sh
-11. Run lint-agents.sh NAME
-12. Check each changed script and test bad input
-13. Run lint-all.sh and fix each FAIL
-14. Write 2 or 3 test prompts
-15. Do not run evals without the user's yes
-16. Return the result in 12 lines or fewer
+1. Load aide-manager-skill [gate]
+2. Read anthropic-skill-creator/SKILL.md [gate]
+3. Read aide-assistant/SKILL.md [gate]
+4. Read aide-core/SKILL.md and aide-manage-usage/SKILL.md [gate]
+5. Read the requirements for your kind with requirements.sh [gate]
+6. Scripts: load aide-bash-script-writing and run preflight.sh [gate]
+7. Ask for name, purpose, caller, mode, tools and limits [gate]
+8. Scaffold the agent with scaffold.sh [gate]
+9. Add missing stubs with stubs.sh [gate]
+10. Main agent: create the handoff with handoff.sh [gate]
+11. Run lint-agents.sh NAME [gate]
+12. Check each changed script and test bad input [gate]
+13. Run lint-all.sh and fix each FAIL [gate]
+14. Write 2 or 3 test prompts [gate]
+15. Do not run evals without the user's yes [gate]
+16. Return the result in 12 lines or fewer [gate]

@@ -1,6 +1,6 @@
 #!/bin/sh
 # librarian.sh - file the deliverables and working records of agent tasks.
-# Shell: POSIX sh. Needs: awk, grep, sed, date, mktemp; scribe.sh and pandoc for index.
+# Shell: POSIX sh. Needs: awk, grep, sed, date, mktemp; python3 for edit; scribe.sh and pandoc for index.
 # Exit codes: 0 ok, 1 refused or runtime failure, 2 usage error.
 set -eu
 
@@ -18,6 +18,10 @@ Usage: librarian.sh COMMAND
   new AGENT VERB SUBJECT    make a task folder; print its path (the folder name without .d is the TASK)
   note TASK TEXT            append a timestamped note to memory.md
   run TASK -- CMD...        run CMD; save command, output and exit code under tests/
+  write TASK NAME           save stdin as NAME; the old file goes to .versions/
+  append TASK NAME          add stdin to the end of NAME
+  edit TASK NAME --old S --new S  replace S; it must occur exactly once
+                            NAME: relative path inside the task folder, no symlink
   close TASK --result TEXT  record the result and remove only tmp/
   find WORD                 folders and files of tasks that hold WORD
   list                      task, agent, date, result
@@ -152,6 +156,74 @@ cmd_run() {
 	[ "$rc" -eq 0 ] || exit 1
 }
 
+# Set F from NAME inside the task folder D. Refuses every way out of D.
+file_in() {
+	case $1 in '' | /* | */ | -* | *[[:cntrl:]]*) die "refused: bad name" ;; esac
+	case /$1/ in *//* | */./* | */../*) die "refused: bad name: $1" ;; esac
+	case $1 in memory.md | workflow.tsv | tests/* | .versions/*) die "refused: $1 is a record" ;; esac
+	F=$D
+	rest=$1/
+	while [ -n "$rest" ]; do
+		F=$F/${rest%%/*}
+		rest=${rest#*/}
+		[ ! -L "$F" ] || die "refused: symlink in name: $1"
+	done
+	if [ -e "$F" ]; then [ -f "$F" ] || die "refused: not a file: $1"; fi
+}
+
+read_stdin() {
+	TMP=$(mktemp) || die "mktemp failed"
+	cat >"$TMP" || die "cannot read stdin"
+	! has_secret <"$TMP" || die "refused: the text looks like a secret (value not shown)"
+}
+
+# keep NAME: copy F to the next free name under .versions/.
+keep() {
+	[ ! -L "$D/.versions" ] || die "refused: .versions is a symlink"
+	b=$D/.versions/$(printf '%s' "$1" | sed 's,/,%,g').$(date -u +%Y%m%dT%H%M%SZ)
+	mkdir -p -- "$D/.versions"
+	n=1
+	while [ -e "$b-$n" ]; do n=$((n + 1)); done
+	cp -- "$F" "$b-$n" || die "cannot keep the old version"
+}
+
+cmd_put() {
+	op=$1
+	shift
+	[ $# -eq 2 ] || bad "$op needs TASK NAME, and the text on stdin"
+	load_task "$1"
+	file_in "$2"
+	read_stdin
+	mkdir -p -- "${F%/*}" || die "cannot create ${F%/*}"
+	if [ "$op" = write ]; then
+		[ ! -f "$F" ] || keep "$2"
+		cat -- "$TMP" >"$F" || die "cannot write $F"
+	else
+		cat -- "$TMP" >>"$F" || die "cannot write $F"
+	fi
+	remember "$op: $2"
+	printf '%s %s\n' "$op" "$F"
+}
+
+cmd_edit() {
+	[ $# -eq 6 ] && [ "$3" = --old ] && [ "$5" = --new ] && [ -n "$4" ] || bad "edit needs TASK NAME --old S --new S"
+	load_task "$1"
+	file_in "$2"
+	[ -f "$F" ] || die "no such file: $2"
+	refuse_secret "$6"
+	python3 -I -c '
+import os, sys
+path, old, new = map(os.fsencode, sys.argv[1:])
+text = open(path, "rb").read()
+i = text.find(old)
+if i < 0 or text.find(old, i + 1) >= 0:
+    sys.exit("librarian: refused: --old must match exactly once (%s)" % ("no match" if i < 0 else "several"))
+open(path, "wb").write(text[:i] + new + text[i + len(old):])
+' "$F" "$4" "$6" || exit 1
+	remember "edit: $2"
+	printf 'edit %s\n' "$F"
+}
+
 cmd_close() {
 	[ $# -eq 3 ] && [ "$2" = --result ] && [ -n "$3" ] || bad "close needs TASK --result TEXT"
 	load_task "$1"
@@ -172,7 +244,7 @@ cmd_find() {
 		printf '%s\n' "${d##*/}" | grep -qiF -e "$w" && printf '%s\n' "$d"
 		set -- "$d"
 		[ ! -f "${d%.d}.html" ] || set -- "$d" "${d%.d}.html"
-		find "$@" \( -name tmp -o -name publish \) -prune -o -type f -exec grep -ilF -e "$w" {} + || :
+		find "$@" \( -name tmp -o -name publish -o -name .versions \) -prune -o -type f -exec grep -ilF -e "$w" {} + || :
 	done)
 	[ -n "$out" ] || return 1
 	printf '%s\n' "$out"
@@ -212,6 +284,8 @@ case $cmd in
 	note) cmd_note "$@" ;;
 	run) cmd_run "$@" ;;
 	close) cmd_close "$@" ;;
+	write | append) cmd_put "$cmd" "$@" ;;
+	edit) cmd_edit "$@" ;;
 	find) cmd_find "$@" ;;
 	list) cmd_list "$@" ;;
 	path)

@@ -15,7 +15,7 @@ Below, `LIB` is `sh /workspace/.agents/skills/aide-core-skill-librarian/scripts/
 1. Run `LIB find WORD` to look for earlier work.
 2. Run `LIB new AGENT VERB SUBJECT`. The task id is the folder name without `.d`. Give it to each helper.
 3. Put research in `research/`, comparisons in `compare/`, throwaway files in `tmp/`.
-4. Run a test as `LIB run TASK -- CMD...`, and record a finding with `LIB note TASK TEXT`.
+4. Write a deliverable with `LIB write TASK NAME` or `append` (text on stdin), or `edit TASK NAME --old S --new S`; then lint prints only the failing lines. Run a test as `LIB run TASK -- CMD...`, and record a finding with `LIB note TASK TEXT`.
 5. For a page, run `scribe.sh new TASK --as KIND` and `scribe.sh format TASK` (skill `aide-core-skill-scribe`).
 6. Run `LIB close TASK --result TEXT`. Then run `LIB index`.
 

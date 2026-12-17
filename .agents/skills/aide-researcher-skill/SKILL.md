@@ -19,11 +19,18 @@ AC=/workspace/.agents/skills/aide-core/scripts
 One call = one search or one page fetch. A tool call that returns many results is still
 one call.
 
+## Task and steps
+
+You get a task id from the assistant. Send `workflow.txt` of this skill unchanged: `todo.sh load TASK --file /workspace/.agents/skills/aide-researcher-skill/workflow.txt`
+(skill `aide-assistant-skill-todo`). After each step run `todo.sh report TASK STEP --note TEXT`. Stop only when it says to wait for ok.
+
+Write `plan.md` and `report.md` with `librarian.sh write|append|edit`; then lint prints only the failing lines.
+
 ## 0. Setup
 
 1. Load `aide-manage-usage`. Pick the model from its `usage-ladder.md`. Use the `general` agent if the
    work needs Exa through `execute` (see `aide-core/errors.md`).
-2. Choose a run folder: `RUN=<scratchpad or ./.research>/<short-topic-slug>`.
+2. Create the run folder with the skill `aide-core-skill-librarian`; the task id names it.
 3. Choose an effort tier (defaults; the user may override):
 
 | Tier | Use for | Call budget | Subagents |

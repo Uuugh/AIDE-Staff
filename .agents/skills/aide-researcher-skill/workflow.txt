@@ -1,0 +1,11 @@
+Workflow of aide-researcher-skill. Source: its SKILL.md.
+1. Load aide-manage-usage and pick the model
+2. Create the run folder with the librarian
+3. Choose the effort tier and init the call budget
+4. Write the plan (quick tier: none)
+5. Get the plan approved [gate]
+6. Search wide, then narrow
+7. Read and record each source
+8. Verify the claims and write the report
+9. Fix and lint the report
+10. Report back
