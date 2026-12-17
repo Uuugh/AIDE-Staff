@@ -176,7 +176,7 @@ EOF
     5.4) echo "The script runs lint-all.sh when you run done. Fix each FAIL first." ;;
     5.5) flag=' --approved'; cat <<EOF
 Write the commit message to the evidence file. Show it to the user and wait for a yes.
-  sh $CORE/commit.sh commit -m "\$(cat $DIR/commit-message.txt)" --approved
+  sh $CORE/commit.sh commit --repo /workspace/repo/AIDE-Staff -m "\$(cat $DIR/commit-message.txt)" --approved
 Run done after the commit succeeds. For a report to the user, use aide-core-skill-scribe.
 EOF
       ;;
@@ -248,7 +248,7 @@ check_step() {
         case $f in *.sh) ;; *) continue ;; esac
         p=$(abs_path "$f")
         sh -n "$p" || refuse "sh -n failed: $f"
-        shellcheck "$p" || refuse "shellcheck failed: $f"
+        case $(head -n 1 "$p") in *bash*) sh_=bash ;; *) sh_='sh' ;; esac; shellcheck -s "$sh_" "$p" || refuse "shellcheck failed: $f"
       done < "$(recorded 4.3)" ;;
     5.4) sh "$COMMON/lint-all.sh" --root "${AIDE_LINT_ROOT:-$WS}" || refuse "lint-all.sh has a FAIL" ;;
     5.5) [ "$APPROVED" = yes ] || refuse "step 5.5 needs the user's approval of the commit message (--approved)" ;;

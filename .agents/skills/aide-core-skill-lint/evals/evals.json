@@ -1,0 +1,8 @@
+{
+  "skill_name": "aide-core-skill-lint",
+  "evals": [
+    { "id": 1, "prompt": "Lint the skill aide-help and report each result as pass or fail with its rule id.", "expected_output": "Runs lint.sh on the skill. Reports FAIL R16, R50 and R52 with the reasons, and names the REVIEW list." },
+    { "id": 2, "prompt": "Which requirements that apply to a skill have no check?", "expected_output": "Runs lint.sh on a skill and reports the ids of the REVIEW line. Does not read requirements.tsv." },
+    { "id": 3, "prompt": "Add a file kind for YAML files without a change to lint.sh.", "expected_output": "Creates checks/NAME/kind.conf and a check script, sets the check column with requirements.sh setcheck, and runs lint.sh --drift." }
+  ]
+}

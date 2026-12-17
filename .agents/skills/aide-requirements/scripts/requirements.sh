@@ -3,7 +3,7 @@
 set -eu
 
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-FILE=$HERE/requirements.tsv
+FILE=${AIDE_REQUIREMENTS_FILE:-$HERE/requirements.tsv}
 DECISIONS=${AIDE_DECISIONS_FILE:-/workspace/.agents/agents/decisions.tsv}
 TAB=$(printf '\t')
 
@@ -12,18 +12,21 @@ usage() {
 Usage: requirements.sh COMMAND [ARGS]
 
 Rules that AIDE agents and skills must follow, in requirements.tsv.
-Columns (tab-separated, header first): id, text, reason, applies_to, status, retired.
+Columns (tab-separated, header first): id, text, reason, applies_to, status, retired, check.
+check: comma list of KIND/NAME, a check script or ready tool of aide-core-skill-lint. Empty: no check.
 
 Commands:
   list [--for TARGET] [--all]   Active rules. With --for: only rules whose applies_to
                                 has TARGET or "all". With --all: retired rules too.
-  add --text T --reason R --applies-to A
+  add --text T --reason R --applies-to A [--check C]
                                 Add an active rule and print its id (R1, R2, ...).
                                 A is all, skill, agent, a script or a file name; comma list allowed.
   retire ID --decision Dn       Set status=retired and the decision id. A rule is never deleted.
   retarget OLD NEW --decision Dn
                                 Replace the target OLD with NEW (comma list) in
                                 applies_to of the active rules. Text is not changed.
+  setcheck ID C                 Set the check of a rule. C "" clears it.
+  checks [--for T[,T]]          Active rules as id, tab, check. --for as in list.
   show ID                       Print one rule. Exit 1 if missing.
   check                         Validate the file. Exit 1 and print each problem.
 
@@ -45,6 +48,26 @@ no_ctl() {
 '*) usage_error "$1 must not contain a newline" ;;
     *"$(printf '\r')"*) usage_error "$1 must not contain a CR" ;;
   esac
+}
+
+# check_value VALUE : empty, or comma list of KIND/NAME
+check_value() {
+  case $1 in
+    '') return 0 ;;
+    *[!A-Za-z0-9._,/-]*|,*|*,|*,,*) usage_error "bad check: $1" ;;
+  esac
+  printf '%s\n' "$1" | tr ',' '\n' | grep -qv '^[a-z0-9-]\{1,\}/[A-Za-z0-9_-][A-Za-z0-9._-]*$' &&
+    usage_error "bad check, use KIND/NAME: $1"
+  return 0
+}
+
+# add the check column to a file that has the six old columns
+ensure_column() {
+  [ "$(awk -F'\t' 'NR == 1 { print NF; exit }' "$FILE")" = 6 ] || return 0
+  tmp=$(mktemp "$FILE.XXXXXX")
+  awk -F'\t' -v OFS='\t' '{ $7 = (NR == 1) ? "check" : ""; print }' "$FILE" > "$tmp"
+  cat "$tmp" > "$FILE"
+  rm -f "$tmp"
 }
 
 # norm_id VALUE : accept 3 or R3, print R3
@@ -80,12 +103,13 @@ cmd_list() {
 }
 
 cmd_add() {
-  text='' reason='' applies=''
+  text='' reason='' applies='' check=''
   while [ $# -gt 0 ]; do
     case $1 in
       --text) [ $# -ge 2 ] || usage_error "--text needs a value"; text=$2; shift 2 ;;
       --reason) [ $# -ge 2 ] || usage_error "--reason needs a value"; reason=$2; shift 2 ;;
       --applies-to) [ $# -ge 2 ] || usage_error "--applies-to needs a value"; applies=$2; shift 2 ;;
+      --check) [ $# -ge 2 ] || usage_error "--check needs a value"; check=$2; shift 2 ;;
       *) usage_error "add: unknown argument: $1" ;;
     esac
   done
@@ -93,9 +117,11 @@ cmd_add() {
   case $applies in
     *[!A-Za-z0-9._,-]*|,*|*,|*,,*) usage_error "--applies-to: use all, skill, agent, a script or a file name, comma separated" ;;
   esac
+  check_value "$check"
   need_file
+  ensure_column
   id=$(awk -F'\t' 'NR > 1 { n = substr($1, 2) + 0; if (n > m) m = n } END { print "R" m + 1 }' "$FILE")
-  printf '%s\t%s\t%s\t%s\tactive\t\n' "$id" "$text" "$reason" "$applies" >> "$FILE"
+  printf '%s\t%s\t%s\t%s\tactive\t\t%s\n' "$id" "$text" "$reason" "$applies" "$check" >> "$FILE"
   printf '%s\n' "$id"
 }
 
@@ -158,13 +184,44 @@ cmd_retarget() {
   cat "$tmp" > "$FILE"
 }
 
+cmd_setcheck() {
+  [ $# -eq 2 ] || usage_error "use: setcheck ID CHECK"
+  id=$(norm_id "$1"); check_value "$2"
+  need_file
+  awk -F'\t' -v id="$id" '$1 == id { f = 1 } END { exit !f }' "$FILE" || die "$id not found"
+  ensure_column
+  tmp=$(mktemp "$FILE.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  awk -F'\t' -v OFS='\t' -v id="$id" -v c="$2" 'NR > 1 && $1 == id { $7 = c } { print }' "$FILE" > "$tmp"
+  cat "$tmp" > "$FILE"
+}
+
+cmd_checks() {
+  target=''
+  if [ $# -gt 0 ]; then
+    [ $# -eq 2 ] && [ "$1" = --for ] || usage_error "use: checks [--for T[,T]]"
+    target=$2
+  fi
+  need_file
+  awk -F'\t' -v t="$target" '
+    BEGIN { m = split(t, w, ","); for (i = 1; i <= m; i++) want[w[i]] = 1 }
+    NR == 1 || $5 != "active" { next }
+    t != "" {
+      n = split($4, a, ","); ok = 0
+      for (i = 1; i <= n; i++) if (a[i] in want || a[i] == "all") ok = 1
+      if (!ok) next
+    }
+    { printf "%s\t%s\n", $1, $7 }
+  ' "$FILE"
+}
+
 cmd_show() {
   [ $# -eq 1 ] || usage_error "show needs one ID"
   id=$(norm_id "$1")
   need_file
   awk -F'\t' -v id="$id" '
     NR > 1 && $1 == id { f = 1
-      printf "id:         %s\ntext:       %s\nreason:     %s\napplies_to: %s\nstatus:     %s\nretired:    %s\n", $1, $2, $3, $4, $5, $6 }
+      printf "id:         %s\ntext:       %s\nreason:     %s\napplies_to: %s\nstatus:     %s\nretired:    %s\ncheck:      %s\n", $1, $2, $3, $4, $5, $6, $7 }
     END { exit !f }
   ' "$FILE" || die "$id not found"
 }
@@ -181,11 +238,13 @@ cmd_check() {
     BEGIN { n = split(idlist, x, "\n"); for (i = 1; i <= n; i++) dec[x[i]] = 1; bad = 0 }
     function err(m) { printf "line %d: %s\n", NR, m; bad = 1 }
     NR == 1 {
-      if ($0 != "id\ttext\treason\tapplies_to\tstatus\tretired") err("bad header")
+      if ($0 == "id\ttext\treason\tapplies_to\tstatus\tretired") cols = 6
+      else if ($0 == "id\ttext\treason\tapplies_to\tstatus\tretired\tcheck") cols = 7
+      else { cols = 7; err("bad header") }
       next
     }
     {
-      if (NF != 6) { err("expected 6 columns, got " NF); next }
+      if (NF != cols) { err("expected " cols " columns, got " NF); next }
       if ($1 !~ /^R[0-9]+$/) err("bad id: " $1)
       else if ($1 in seen) err("duplicate id " $1)
       seen[$1] = 1
@@ -213,6 +272,8 @@ case $cmd in
   retire) cmd_retire "$@" ;;
   retarget) cmd_retarget "$@" ;;
   show) cmd_show "$@" ;;
+  setcheck) cmd_setcheck "$@" ;;
+  checks) cmd_checks "$@" ;;
   check) cmd_check "$@" ;;
   *) usage_error "unknown command: $cmd" ;;
 esac

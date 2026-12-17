@@ -13,7 +13,7 @@ This skill keeps the rules for AIDE agents and skills in one file, `requirements
 
 1. Run `sh /workspace/.agents/skills/aide-requirements/scripts/requirements.sh --help` to see the commands.
 2. List the rules for your target with `requirements.sh list --for X`. X is `skill`, `agent`, a script name or a file name.
-3. Add a rule with `requirements.sh add --text T --reason R --applies-to A`. Retire one with `requirements.sh retire ID --decision Dn`.
+3. Add a rule with `requirements.sh add --text T --reason R --applies-to A`. Name its check with `requirements.sh setcheck ID KIND/NAME`. Retire one with `requirements.sh retire ID --decision Dn`.
 4. Run `requirements.sh check` after each change. Fix each message it prints.
 
 ## Rules
