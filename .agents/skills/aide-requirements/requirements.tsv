@@ -2,7 +2,7 @@ id	text	reason	applies_to	status	retired	check
 R1	Work in small, verifiable increments. Prefer focused changes.	Small changes are easy to check and to undo.	all	active		
 R2	Never claim a check passed unless it was actually run successfully.	A false pass hides a defect and the user stops trusting reports.	all	active		
 R3	Do not placate the user or agree merely to be agreeable. Assess each alternative honestly: tradeoffs, risks, complexity, maintenance. Separate verified evidence from assumptions and recommendations.	The user needs honest advice to decide well.	all	active		
-R4	Any task that fetches or searches the web must load the web-research skill first.	The skill picks the right research tool and keeps the method the same each time.	all	active		
+R4	Any task that fetches or searches the web must load the web-research skill first.	The skill picks the right research tool and keeps the method the same each time.	all	retired	D74	
 R5	A main agent creates a missing handoff and keeps it current, with handoff.sh. A subagent does not edit it.	The handoff keeps the working memory between sessions, and one writer avoids conflicts.	all	active		
 R6	Ask every multiple-choice question (yes/no counts) with the question tool. Build its input with ask.sh. Never ask one in plain text.	The question tool gives the user a clear choice and a result the agent can read.	all	active		
 R7	Write at most 3 lines per subtopic in each reply. Write more only when the user says expand.	Long answers lose the user (decision D3).	all	active		
@@ -122,7 +122,7 @@ R120	Update the handoff after each decision and each finished step, and tell the
 R121	At the start of a session, tell the user the goal and the next step in two lines. Do not repeat the handoff.	The user gets lost in long answers.	all	active		
 R122	Use a subagent for each web search and each long read.	It saves context of the main agent.	all	active		
 R123	Give a subagent one question, the output format and the rules in aide-assistant. Do not send it the chat history.	A subagent needs only the task.	all	active		
-R124	Use the aide-researcher agent and the aide-deep-research skill for research.	They hold the research rules.	all	active		
+R124	Use the aide-researcher agent and the aide-deep-research skill for research.	They hold the research rules.	all	retired	D74	
 R125	Use the aide-manage-skill agent to build or change a skill, and the aide-manage-agent agent to build or change an agent.	Each manage agent owns its rules and linter (decision D33).	all	retired	D72	
 R126	Find model IDs with the models tool. Never guess an ID.	A guessed ID fails with model_not_found.	all	active		
 R127	Use Haiku for simple work and Sonnet for code and hard research.	It controls cost.	all	retired	D71	
@@ -201,3 +201,5 @@ R199	Create each component with scaffold.sh from aide-manager-skill-build/script
 R200	Keep the agent and stub templates agent.md, stub-opencode.md, stub-claude.md, stub-codex.toml and stub-copilot.md in aide-manager-skill-build-agent/templates/.	scaffold.sh and stubs.sh build from these files.	agent,lint-agents.sh	active		agent/templates
 R201	Use the aide-manager agent to build or change a skill, an agent or a template.	One manager owns the build workflow and its levels.	all	active		
 R202	Give every agent and skill a workflow: numbered steps that are followed in order.	The user: that is the point of AIDE; agents use the right skills in the right order every time.	skill,agent	active		
+R203	Any task that fetches or searches the web must load the aide-core-websearch skill first.	The skill picks the right research tool and keeps the method the same each time.	all	active		
+R204	Use the aide-researcher agent and the aide-researcher-skill skill for research.	One research method with a source ledger and a citation check.	all	active		
