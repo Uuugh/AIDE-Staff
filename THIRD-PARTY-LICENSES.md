@@ -60,3 +60,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## anthropics/skills
+
+https://github.com/anthropics/skills
+
+The skills in `.agents/skills/anthropic-*` come from this project. Each folder holds its
+Apache License 2.0 in `LICENSE.txt`. Changed here: `anthropic-skill-creator` has an added
+OpenCode section and the script `sync-opencode-agents.sh`.
