@@ -1,5 +1,5 @@
 """Markdown work of todo.sh. Usage: todo.py COMMAND LIST_MD STATE_DIR [ARGS]. Run it with python3 -I."""
-import datetime, glob, os, re, subprocess, sys
+import datetime, glob, os, re, signal, subprocess, sys
 
 WS = os.path.abspath(__file__).rsplit('/.agents/', 1)[0]
 ITEM = re.compile(r'^- \[( |x)\] (\d+)([a-z]?) (▶ )?(.*)$')
@@ -162,6 +162,62 @@ def show(m, extra=''):
     return '%s%s [%s] %s%s%s' % (m[2], m[3], m[1], m[4] or '', m[5], extra)
 
 
+def tree(lines, args):
+    """list [-L DEPTH] [ID] [--open]: indent levels, as in the tree command."""
+    opened, depth, root = '--open' in args, None, None
+    rest = [a for a in args if a != '--open']
+    while rest:
+        a = rest.pop(0)
+        if a == '-L':
+            if not rest or not re.match(r'[1-9]\d*$', rest[0]):
+                die('-L needs a depth of 1 or more')
+            depth = int(rest.pop(0))
+        elif a.startswith('-') or root:
+            die('list takes [-L DEPTH] [ID] [--open]')
+        else:
+            root = a
+    full, base = number(lines), 0
+    if root:
+        hit = numbered(full, root) or die('no line ' + root)
+        full = full[hit[0]:block_end(full, hit[0])]
+    else:
+        depth, base = depth or 1, 1
+    section, head, stack = '', '', []
+    for l in full:
+        if l.startswith('## '):
+            section, head, stack = l, l, []
+        m = LINE.match(l)
+        if not m or (not root and section in GENERATED):
+            continue
+        while stack and stack[-1] >= len(m[1]):
+            stack.pop()
+        stack.append(len(m[1]))
+        if depth and len(stack) - 1 + base > depth:
+            continue
+        if opened and m[2] == '[x] ':
+            continue
+        if head:
+            print(head)
+            head = ''
+        print(l.replace('- ', '', 1))
+
+
+def done_item(lines, num):
+    i, m = find(lines, num)
+    if m[1] != 'x':
+        die('item %s is not done; ack takes done items only' % num)
+    return i, m
+
+
+def drop(lines, state, num):
+    """Delete an item and its block; its id stays used."""
+    i, m = find(lines, num)
+    high = state + '/last-id'
+    old = int(open(high).read()) if os.path.isfile(high) else 0
+    write(high, '%d\n' % max([old] + [int(x[2]) for _, x, _ in items(lines)]))
+    del lines[i:block_end(lines, i)]
+
+
 def generate(s):
     """What update.sh did: rebuild the workflow blocks and the Agents and skills section."""
     W = WS + '/.agents/skills/aide-manager-skill/scripts/workflow.sh'
@@ -224,18 +280,15 @@ def generate(s):
     note = '' if os.path.exists(SK + '/aide-reviewer-skill/SKILL.md') else ' (not built yet; on hold)'
     put('6', component('aide-reviewer', 1, note=' (agent)' + note) + component('aide-reviewer-skill', 1, note=note))
 
-    def order(sec):
+    # The order of the items is the priority: only the spacing is evened out.
+    def space(sec):
         parts = re.split(r'(?m)^(?=- \[.\] \d)', sec)
         head, its = parts[0], [x.rstrip('\n') for x in parts[1:]]
         if not its:
             return sec
 
-        def key(x):
-            m = re.match(r'- \[.\] (\d+)([a-z]?)', x)
-            return int(m[1]), m[2]
-        its.sort(key=key)
         return head + '\n'.join(x + ('\n' if '\n' in x else '') for x in its) + '\n\n'
-    s = ''.join(order(x) for x in re.split(r'(?m)^(?=## )', s)).rstrip('\n') + '\n'
+    s = ''.join(space(x) for x in re.split(r'(?m)^(?=## )', s)).rstrip('\n') + '\n'
 
     sec = ['## Agents and skills', '', 'The manager and the reviewer are under items 5 and 6.', '']
     rest = [k for k in skills if k not in manager and k != 'aide-reviewer-skill']
@@ -304,6 +357,7 @@ def add_tasks(text, tasks, stale, state):
 
 
 def main():
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     cmd, md, state, *args = sys.argv[1:]
     s = open(md).read()
     lines = s.rstrip('\n').split('\n')
@@ -331,23 +385,31 @@ def main():
             step = step[len(h) + 1:]
         print(task, step)
     elif cmd == 'list':
-        only = [a for a in args if a != '--open']
-        full = number(lines)
-        if only:
-            hit = numbered(full, only[0]) or die('no line ' + only[0])
-            full = full[hit[0]:block_end(full, hit[0])]
-        for l in full:
-            if l.startswith('## '):
-                print(l)
-            elif LINE.match(l) and not ('--open' in args and '- [x]' in l):
-                print(l.replace('- ', '', 1))
+        tree(lines, args)
     elif cmd == 'next':
         lines = number(lines)
         all_items = list(items(lines))
-        chosen = [x for x in all_items if x[1][4]] or [x for x in all_items if x[1][1] == ' '][:1]
+        focused = lambda i: any((LINE.match(l) or [''] * 6)[4] for l in lines[i:block_end(lines, i)])
+        if args:
+            todo = [x for x in all_items if x[1][1] == ' ']
+            chosen = sorted(todo, key=lambda x: not focused(x[0]))[:int(args[0])]
+        else:
+            chosen = [x for x in all_items if x[1][4]] or [x for x in all_items if x[1][1] == ' '][:1]
         for i, m, _ in chosen:
             step = current_step(lines, i, m, read_tasks(state))
             print(show(m, '\n    next step: ' + step if step else ''))
+    elif cmd == 'ackshow':
+        i, m = done_item(lines, args[0])
+        print('# To-do item %s\n\nAcknowledged: %s\nSection: %s\n' % (
+            args[0], datetime.date.today(), next(x[2] for x in items(lines) if x[0] == i)))
+        print('\n'.join(lines[i:block_end(lines, i)]))
+    elif cmd == 'drop':
+        done_item(lines, args[0])
+        drop(lines, state, args[0])
+        save()
+        kept = ''.join('%s\t%s\n' % (n, name) for n, name in read_focus(state)
+                       if n.split('.')[0] != args[0])
+        write(state + '/focus', kept)
     elif cmd == 'add':
         text, section = clean(args[0]), args[1]
         head = '## ' + section
@@ -404,10 +466,7 @@ def main():
         with open(state + '/removed.log', 'a') as f:
             f.write('## %s removed %s: %s\n%s\n' % (args[0], datetime.date.today(), clean(args[1]),
                                                     '\n'.join(lines[i:end])))
-        high = state + '/last-id'
-        old = int(open(high).read()) if os.path.isfile(high) else 0
-        write(high, '%d\n' % max([old] + [int(x[2]) for _, x, _ in items(lines)]))
-        del lines[i:end]
+        drop(lines, state, args[0])
         save()
         print('removed ' + args[0])
 

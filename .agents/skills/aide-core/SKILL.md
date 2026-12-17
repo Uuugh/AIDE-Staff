@@ -1,6 +1,6 @@
 ---
 name: aide-core
-description: Shared AIDE runtime scripts (handoff, decisions, preflight, ask, report), report templates, and known tool errors. Load before you build a report, use a shared script, or after a tool error (for example websearch HTTP 402). For model choice and quota use aide-manage-usage.
+description: Shared AIDE runtime scripts (handoff, preflight, ask, report), report templates, and known tool errors. Load before you build a report, use a shared script, or after a tool error (for example websearch HTTP 402). For model choice and quota use aide-manage-usage.
 metadata:
   source: local
 ---
@@ -39,7 +39,9 @@ supports a claim. Without `--dir` it skips the citation and Sources checks.
 - `templates/research.md`: research report template. More templates can be added;
   the lint rule for required sections reads the `## ` headings of the template itself.
 - `scripts/report.sh`: `new`, `fix`, `lint` (POSIX sh, no dependencies).
-- Other scripts: `stamp.sh`, `handoff.sh`, `preflight.sh`, `decisions.sh`, `components.sh`, `commit.sh`. Run each with `--help`. The linters, `stubs.sh` and `scaffold.sh` are in `aide-manage-skill/scripts/`, `aide-manage-agent/scripts/` and `aide-manage-common/scripts/`.
+- Other scripts: `stamp.sh`, `handoff.sh`, `preflight.sh`, `components.sh`, `commit.sh`. Run each with `--help`. The linters, `stubs.sh` and `scaffold.sh` are in `aide-manage-skill/scripts/`, `aide-manage-agent/scripts/` and `aide-manage-common/scripts/`.
+
+The decision log script is `decisions.sh` in the skill `aide-assistant-skill-decisions`.
 
 ## Commit
 

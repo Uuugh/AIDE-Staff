@@ -71,6 +71,8 @@ Search the required sources for your question type first. Reason: the open web a
 |---|---|
 | Code, a library or a tool | GitHub: the source repo, its issues and releases |
 | An agent skill or a skill pattern | GitHub, skills.sh, https://www.everydev.ai/, https://github.com/letta-ai/skills |
+| An agent product's own controls | Official docs: OpenCode, OpenAI (Codex), Anthropic (Claude), GitHub Copilot, and other providers |
+| Practice and experience with agents | substack.com (a lead only; confirm it with a primary source) |
 
 The table is the minimum. Search more sources when it helps. Add a row when the user names a source.
 

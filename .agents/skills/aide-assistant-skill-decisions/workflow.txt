@@ -1,0 +1,5 @@
+Workflow of aide-assistant-skill-decisions. Source: its SKILL.md.
+1. Find earlier decisions on the subject
+2. Write one entry with its full context
+3. Add it, with --supersedes for a replaced decision
+4. Show the entry and tell the user its id

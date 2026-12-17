@@ -25,13 +25,19 @@ Usage: todo.sh [--list NAME] COMMAND
   status [TASK]                          show steps; flag STALE workflows
   page                                   rebuild the workflow blocks, render and publish
                                          (run by every change above too; AIDE_TODO_NO_PAGE=1 skips it)
-  list [N] [--open]                      show every numbered line, or line N and below
-  next                                   the focused items, else the first open one
+  list [--open]                          show the top items, open and done
+  list -L DEPTH [ID] [--open]            tree to DEPTH (1 = top items); below ID: DEPTH levels under it
+  list ID [--open]                       show line ID and everything below
+  next [COUNT]                           COUNT: the next COUNT open top items in list order, focused
+                                         first. No COUNT: the focused items, else the first open one
+  ack ID...                              done items only: file text, date and task records with the
+                                         librarian, then remove them from the list
   add TEXT [--section S]                 new item (default section: "In order")
   done N | reopen N | edit N TEXT        change one item
   focus N...                             mark items with the arrow; clears other items
   remove N --why TEXT                    delete an item; a copy goes to removed.log
 N is a stable id: items are never renumbered, and a removed id is not used again.
+The order of the lines in the list is the priority.
 Lines below an item are numbered by position (5.2.1.1); A.. are the agents and skills.
 focus, report, ok, reject, status and load accept these numbers. done and edit take items only.
 A step in WORKFLOWFILE is a line with no indent: "1.1 Title", "2. Title" or "[ ] 1.2 Title".
@@ -45,20 +51,41 @@ USAGE
 
 die() { printf 'todo: %s\n' "$*" >&2; exit 1; }
 bad() { printf 'todo: %s\nTry: todo.sh --help\n' "$*" >&2; exit 2; }
-unlock() { [ -z "$LOCK" ] || rmdir -- "$LOCK" 2>/dev/null || :; LOCK=''; }
+unlock() { [ -z "$LOCK" ] || { rm -f -- "$LOCK/pid"; rmdir -- "$LOCK" 2>/dev/null || :; }; LOCK=''; }
 cleanup() { unlock; }
 trap cleanup EXIT
-trap 'exit 130' INT TERM
+trap 'exit 130' INT TERM HUP
+trap 'exit 141' PIPE
+
+old() { [ -n "$(find "$1" -maxdepth 0 -mmin +1 2>/dev/null)" ]; }
+
+# A lock is free when its owner is gone; without a pid, when it is over a minute old.
+lock_dead() {
+	p=$(cat "$DIR/.lock/pid" 2>/dev/null) || p=''
+	case $p in '' | *[!0-9]*) old "$DIR/.lock" ;; *) ! kill -0 "$p" 2>/dev/null ;; esac
+}
+
+# The second directory lets only one waiter remove a dead lock.
+free_dead_lock() {
+	mkdir -- "$DIR/.lock.break" 2>/dev/null || { ! old "$DIR/.lock.break" || rmdir -- "$DIR/.lock.break" 2>/dev/null || :; return 0; }
+	if lock_dead; then
+		rm -f -- "$DIR/.lock/pid"
+		rmdir -- "$DIR/.lock" 2>/dev/null || :
+	fi
+	rmdir -- "$DIR/.lock.break" 2>/dev/null || :
+}
 
 lock() {
 	mkdir -p -- "$DIR" || die "cannot create $DIR"
 	n=0
 	until mkdir -- "$DIR/.lock" 2>/dev/null; do
+		[ ! -d "$DIR/.lock" ] || ! lock_dead || free_dead_lock
 		n=$((n + 1))
 		[ "$n" -lt 30 ] || die "locked: $DIR/.lock (remove it if no todo.sh runs)"
 		sleep 1
 	done
 	LOCK=$DIR/.lock
+	printf '%s\n' "$$" >"$LOCK/pid"
 }
 
 clean() { printf '%s' "$1" | tr '\t\r\n' '   '; }
@@ -278,6 +305,49 @@ cmd_item() {
 	python3 -I "$HERE/todo.py" "$c" "$md" "$DIR" "$@"
 }
 
+# ack ID...: file each done item with the librarian, then remove it and its task state.
+cmd_ack() {
+	[ $# -ge 1 ] || bad "ack needs ID..."
+	md=$DIR/$LIST.md
+	[ -f "$md" ] || die "missing list: $md"
+	lock
+	# Check every id before the first change.
+	for n in "$@"; do
+		python3 -I "$HERE/todo.py" ackshow "$md" "$DIR" "$n" >/dev/null || exit 1
+	done
+	seen=' '
+	for n in "$@"; do
+		case $seen in *" $n "*) continue ;; esac
+		seen="$seen$n "
+		text=$(python3 -I "$HERE/todo.py" ackshow "$md" "$DIR" "$n") || exit 1
+		for T in "$DIR/tasks/$n" "$DIR/tasks/$n".*; do
+			[ -d "$T" ] || continue
+			text="$text
+
+## Task ${T##*/}"
+			for f in "$T"/*; do
+				[ -f "$f" ] || continue
+				text="$text
+
+### ${f##*/}
+
+$(sed 's/^/    /' "$f")"
+			done
+		done
+		d=$(AIDE_DELIVERABLES_DIR=$ROOT sh "$LIB" new aide-assistant review "todo-ack-$n") || die "item $n not filed; it stays"
+		id=${d##*/}
+		id=${id%.d}
+		printf '%s\n' "$text" | AIDE_DELIVERABLES_DIR=$ROOT sh "$LIB" write "$id" item.md >/dev/null ||
+			die "item $n not filed; it stays"
+		AIDE_DELIVERABLES_DIR=$ROOT sh "$LIB" close "$id" --result "acknowledged to-do item $n" >/dev/null ||
+			die "item $n not filed; it stays"
+		python3 -I "$HERE/todo.py" drop "$md" "$DIR" "$n" || die "item $n filed as $id but not removed"
+		rm -rf -- "$DIR/tasks/$n" "$DIR/tasks/$n".*
+		printf 'acknowledged %s: filed as %s\n' "$n" "$id"
+	done
+	AIDE_DELIVERABLES_DIR=$ROOT sh "$LIB" index >/dev/null 2>&1 || printf 'todo: librarian index not updated\n' >&2
+}
+
 cmd_page() {
 	[ $# -eq 0 ] || bad "page takes no argument"
 	lock
@@ -338,9 +408,13 @@ case $cmd in
 	status) cmd_status "$@" ;;
 	page) cmd_page "$@" ;;
 	list)
-		[ $# -le 2 ] || bad "list takes [N] [--open]"
+		[ $# -le 4 ] || bad "list takes [-L DEPTH] [ID] [--open]"
 		cmd_item list "$@" ;;
-	next) [ $# -eq 0 ] || bad "next takes no argument"; cmd_item next ;;
+	next)
+		[ $# -le 1 ] || bad "next takes one COUNT at most"
+		case ${1-1} in *[!0-9]* | '' | 0*) bad "bad count '$1'" ;; esac
+		cmd_item next "$@" ;;
+	ack) cmd_ack "$@" ;;
 	add)
 		if [ $# -eq 3 ] && [ "$2" = --section ]; then cmd_item add "$1" "$3"
 		else [ $# -eq 1 ] || bad "add needs TEXT [--section S]"; cmd_item add "$1" "In order"; fi ;;
@@ -353,5 +427,5 @@ case $cmd in
 	*) bad "unknown command $cmd" ;;
 esac
 case $cmd in
-	assign | load | report | ok | reject | add | done | reopen | edit | focus | remove) after_change ;;
+	assign | load | report | ok | reject | ack | add | done | reopen | edit | focus | remove) after_change ;;
 esac

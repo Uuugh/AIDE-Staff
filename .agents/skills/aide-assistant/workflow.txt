@@ -2,7 +2,7 @@
 2. Agree: the user says yes [gate]
 3. Add the task to the to-do and focus it
 4. Check usage
-5. Show the flow before starting a helper [gate]
+5. Show the flow and the current usage before starting a helper [gate]
 6. Assign and launch the helper
 7. Gate the helper's steps
 8. Verify the result yourself

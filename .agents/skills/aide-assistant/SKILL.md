@@ -81,7 +81,7 @@ The file is `/workspace/.agents/agents/aide-assistant-handoff.md`. Another agent
 |---|---|
 | A fact is verified | `handoff.sh add "Verified facts" "TEXT (source)"` |
 | A step is finished | `handoff.sh add Done "TEXT"` |
-| The user decides | `decisions.sh add --title T --decision D --why W` |
+| The user decides | `decisions.sh add --title T --decision D --why W` (skill `aide-assistant-skill-decisions`) |
 | A question is open | `handoff.sh add "Open questions" "TEXT"` |
 | The plan changes | `handoff.sh set Next "TEXT"` |
 | A fact has no source | `handoff.sh add Unverified "TEXT"` |

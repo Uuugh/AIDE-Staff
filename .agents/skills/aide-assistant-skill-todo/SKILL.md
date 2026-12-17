@@ -25,7 +25,11 @@ Run `sh /workspace/.agents/skills/aide-assistant-skill-todo/scripts/todo.sh COMM
 
 Change the to-do only with the script, never by hand. Reason: the script locks the file and keeps its format.
 
-- `list [--open]` and `next` show the items and what comes next.
+- `list` shows the top items, open and done. `list -L 2` shows two levels, `list -L 1 5` one level under item 5, and `list 5` all of it. `--open` hides done lines.
+- `next 3` shows the next three open top items, focused ones first. `next` alone shows the focused items, else the first open one.
+- The order of the lines is the priority. Ids do not change and the page does not sort by id.
+- `ack <id>...` takes done items only. It files the text, date and task records with the librarian (`review`, `aide-assistant`), then removes the items.
+- Do not pipe the output through `head`; use `next N` or `list -L N`.
 - `add <text> [--section <name>]`, `done <n>`, `reopen <n>`, `edit <n> <text>`, `focus <n>...` and `remove <n> --why <text>` change items.
 - Every line has a number, for example `5.2`. Nested numbers follow the position, so read them again after `page`.
 - Item numbers are stable ids. They are never renumbered or used again, so saved references stay correct.
@@ -41,6 +45,7 @@ Change the to-do only with the script, never by hand. Reason: the script locks t
 ## Rules
 
 - Only the assistant runs `ok` and `reject`. Reason: a step approved by its own author is not checked.
+- Do not remove a lock by hand. Reason: the next run frees a lock whose owner process is gone.
 - Do not edit the state files. Reason: the script owns them and locks each write.
 - `status` flags a task as stale when the loaded file changed or is gone. Reason: the agent then follows an old workflow.
 - `page` does the work of the old `update.sh`. Do not run both at once. Reason: `update.sh` takes no lock.

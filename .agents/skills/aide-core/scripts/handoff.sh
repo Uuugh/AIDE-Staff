@@ -22,7 +22,7 @@ init   creates the file with empty sections. It never overwrites.
 show   prints the file.
 add    appends one bullet to a section. An identical bullet is not added twice.
 set    replaces a section with one bullet (use it for Goal and Next).
-       add and set refuse Decisions (exit 2). Use: decisions.sh add --title T --decision D --why W
+       add and set refuse Decisions (exit 2). Use (skill aide-assistant-skill-decisions): decisions.sh add --title T --decision D --why W
 check  exits 1 when the file has more than N lines (default 120).
        Keep the file short: the next session reads all of it.
 Exit: 0 ok, 1 problem or runtime failure, 2 usage error.
@@ -60,7 +60,7 @@ edit_section() { # mode: add|set
   mode=$1
   valid_section "$section" || usage_error "unknown section: $section"
   if [ "$section" = Decisions ]; then
-    printf 'handoff.sh: %s Decisions is refused. Decisions live in the decisions log. Use: decisions.sh add --title T --decision D --why W\n' "$mode" >&2
+    printf 'handoff.sh: %s Decisions is refused. Decisions live in the decisions log. Use (skill aide-assistant-skill-decisions): decisions.sh add --title T --decision D --why W\n' "$mode" >&2
     exit 2
   fi
   [ -n "$text" ] || usage_error "$mode needs TEXT"
