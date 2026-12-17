@@ -48,8 +48,7 @@ In this file, `$S` means that folder. All `aide-` paths below start at `/workspa
 - Use free models first for research subagents. Ask the user before you use a paid model that the ladder does not allow.
 - Give a subagent one question, the output format, and the rules in this skill. Do not send it the chat history.
 - Use the `aide-researcher` agent and the `aide-researcher-skill` skill for research.
-- Use the `aide-manage-skill` agent to build or change a skill. Use the `aide-manage-agent` agent to build or change an agent.
-- When the user asks to create or change a skill or an agent, use the `aide-manager` agent (skills: `aide-skills-builder`, agents: `aide-agents-builder`, templates: `aide-templates-builder`). It asks the user what to build and takes the rules from `requirements.sh`.
+- Use the `aide-manager` agent to create or change a skill, an agent or a template. It asks the user what to build and takes the rules from `requirements.sh`.
 
 ## 5. Work safely
 
@@ -69,7 +68,7 @@ In this file, `$S` means that folder. All `aide-` paths below start at `/workspa
 ## 7. Verify before you report
 
 1. Check each script: `sh -n FILE`, then `shellcheck -s sh FILE`, then a test with bad input.
-2. After you change an AIDE skill or agent, run `sh /workspace/.agents/skills/aide-manage-common/scripts/lint-all.sh`.
+2. After you change an AIDE skill or agent, run `sh /workspace/.agents/skills/aide-manager-skill-build-skill/scripts/lint-all.sh`.
 3. Run `sh $S/preflight.sh` once before you assume that a tool exists.
 4. Report what changed, what you ran, the result, and what is not verified.
 
@@ -98,10 +97,10 @@ Update the file after each decision and each finished step. Tell the user when t
 | `stamp.sh` | Prints the time marker after a pause of more than 2 minutes. |
 | `handoff.sh` | Reads and updates the working memory. |
 | `preflight.sh` | Shows which tools and paths exist. |
-| `lint-all.sh` | In `aide-manage-common/scripts/`. Checks all `aide-*` skills, scripts, and agent stubs. |
+| `lint-all.sh` | In `aide-manager-skill-build-skill/scripts/`. Checks all `aide-*` skills, scripts, and agent stubs. |
 | `report.sh` | Builds, fixes, and lints reports from templates. |
-| `scaffold.sh` | In `aide-manage-common/scripts/`. Creates an `aide-` skill or agent skeleton. |
-| `stubs.sh` | In `aide-manage-agent/scripts/`. Creates the tool stubs for an agent. It never overwrites a stub. |
+| `scaffold.sh` | In `aide-manager-skill-build/scripts/`. Creates an `aide-` skill or agent skeleton. |
+| `stubs.sh` | In `aide-manager-skill-build-agent/scripts/`. Creates the tool stubs for an agent. It never overwrites a stub. |
 | `ask.sh` | Builds the `question` tool input. Adds "(Recommended)" and the "Talk about it first" option. |
 
 | `ledger.sh` | In `aide-researcher-skill/scripts/`. Records the sources of a research run. |

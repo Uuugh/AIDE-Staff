@@ -22,3 +22,5 @@ Below, `WF` is `sh /workspace/.agents/skills/aide-manager-skill/scripts/workflow
 - Take the step text from `WF next`, not from memory. Reason: the script is the one source.
 - Pass `--approved` only after the user said yes to what you showed. Reason: the script records approval and cannot check it.
 - Do not write `workflow.tsv` by hand. Reason: it would hide a skipped step.
+
+At the build step, load `aide-manager-skill-build`.

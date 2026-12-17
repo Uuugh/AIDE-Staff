@@ -9,7 +9,8 @@ WS=$(CDPATH='' cd -- "$SKILLS/../.." && pwd)
 ROOT=${AIDE_DELIVERABLES_DIR:-/workspace/deliverables}
 REQ=$SKILLS/aide-requirements/scripts/requirements.sh
 CORE=$SKILLS/aide-core/scripts
-COMMON=$SKILLS/aide-manage-common/scripts
+BUILD=$SKILLS/aide-manager-skill-build/scripts
+LINT=$SKILLS/aide-manager-skill-build-skill/scripts/lint-all.sh
 SEARCH=$SKILLS/aide-core-websearch/SKILL.md
 STEPS='1.1 1.2 1.3 1.4 2.1 2.2 2.3 3.1 3.2 3.3 3.4 3.5 4.1 4.2 4.3 4.4 5.1 5.2 5.3 5.4 5.5'
 TAB=$(printf '\t')
@@ -158,8 +159,8 @@ EOF
     4.2) echo "Write the interface to the evidence file: --help, exit codes, --dry-run (or why it has none)."
       echo "Add a line FIXED: with the records that are never rewritten once made (or none, with why)." ;;
     4.3) cat <<EOF
-Build with the add-on of your kind: aide-skills-builder, aide-agents-builder or aide-templates-builder.
-  sh $COMMON/scaffold.sh skill|agent NAME "DESCRIPTION"
+Load aide-manager-skill-build, then its level for your kind: -build-skill, -build-agent or -build-template.
+  sh $BUILD/scaffold.sh skill|agent NAME "DESCRIPTION"
 Keep the license notices of copied work. List each built file, one path per line, in the evidence file.
 EOF
       ;;
@@ -257,7 +258,7 @@ check_step() {
         sh -n "$p" || refuse "sh -n failed: $f"
         case $(head -n 1 "$p") in *bash*) sh_=bash ;; *) sh_='sh' ;; esac; shellcheck -s "$sh_" "$p" || refuse "shellcheck failed: $f"
       done < "$(recorded 4.3)" ;;
-    5.4) sh "$COMMON/lint-all.sh" --root "${AIDE_LINT_ROOT:-$WS}" || refuse "lint-all.sh has a FAIL" ;;
+    5.4) sh "$LINT" --root "${AIDE_LINT_ROOT:-$WS}" || refuse "lint-all.sh has a FAIL" ;;
     5.5) [ "$APPROVED" = yes ] || refuse "step 5.5 needs the user's approval of the commit message (--approved)" ;;
   esac
 }

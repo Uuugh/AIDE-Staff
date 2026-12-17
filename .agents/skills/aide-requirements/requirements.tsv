@@ -10,8 +10,8 @@ R8	Show results before you ask about them. Give the results in one reply and sto
 R9	Before you design or change the Flutter build environment in the AIDE container, read the two files in repo/AIDE/docs/legacy-stack/ (handoff-docker-stack.md, handoff-flutter-builder.md). Their facts are requirements: uid 1000 and /workspace write access, SDK pinned by tag with flutter upgrade working, ssh-free dart mcp-server, no secrets in the image, persistent data outside the image.	They hold the tested facts and traps from the old flutter_builder stack. A new build that ignores them repeats the same failures.	all	active		
 R10	Enter each subject in the decisions log as one entry with its full context: the steps in order, the commands, the paths, what was tested and what not to do. Never enter a summary.	A summary keeps only the end state and loses the steps, so a later session cannot repeat the work (D42 had to be replaced by D43).	all	retired	D44	
 R11	Enter each subject in the decisions log as one entry with its full context, so that someone can repeat the work from the entry alone: the steps in order, the commands, the paths, what was tested and what not to do. Never enter a summary.	A summary keeps only the end state and loses the steps, so a later session cannot repeat the work (D42 had to be replaced by D43).	all	active		
-R12	Load the skill aide-manage-common first, before you create, change or test a skill.	The two creator agents share one set of rules.	skill	active		
-R13	Create each component with scaffold.sh from aide-manage-common/scripts.	The script gives the same result each time.	skill,agent	active		
+R12	Load the skill aide-manage-common first, before you create, change or test a skill.	The two creator agents share one set of rules.	skill	retired	D72	
+R13	Create each component with scaffold.sh from aide-manage-common/scripts.	The script gives the same result each time.	skill,agent	retired	D72	
 R14	Write the skill description with firm wording.	Models often do not load a skill.	skill	active		
 R15	Write the skill description so that it says what the skill does and when to use it, and name the situations that must trigger it.	The description is what a model reads when it decides to load a skill.	skill,lint-skills.sh	active		
 R16	Put 2 or 3 test prompts for each skill in evals/evals.json.	Saved test prompts let anyone repeat the test of a skill.	skill,lint-skills.sh	retired	D70	skill/evals
@@ -71,7 +71,7 @@ R69	In the reply give the paths of the files that you made or changed, the check
 R70	When the caller must see long text, give the file path and do not paste the text.	Long pasted text uses context of the caller.	skill,agent	active		
 R71	Do not copy skills or agents into vendor folders.	One copy in .agents keeps the files from drifting apart.	skill,agent	active		
 R72	When a tool does not find a skill, read its SKILL.md by path.	Some tools do not search .agents/skills.	skill,agent	active		
-R73	Load the skill aide-manage-common first, before you create, change or test an agent.	The two manage agents share one set of rules.	agent	active		
+R73	Load the skill aide-manage-common first, before you create, change or test an agent.	The two manage agents share one set of rules.	agent	retired	D72	
 R74	Keep the agent file thin and point it to skills.	A skill can be shared and an agent file cannot.	agent,lint-agents.sh	active		agent/thin
 R75	Create the missing stubs of an agent with stubs.sh NAME or stubs.sh --all.	The script gives the same stubs each time.	agent	active		
 R76	Do not write stub files by hand.	The script gives the same stubs each time.	agent	active		
@@ -96,8 +96,8 @@ R94	Replace each {{PLACEHOLDER}} in an agent file and its stubs before you finis
 R95	Keep the Copilot stub (.github/agents/NAME.agent.md) at 30000 characters or fewer.	30000 characters is the official Copilot prompt limit.	agent,lint-agents.sh	active		agent/copilot-length
 R96	Give the Codex stub (.codex/agents/NAME.toml) the keys name, description and developer_instructions.	Codex requires these keys.	agent,lint-agents.sh	active		agent/codex-keys
 R97	Give each agent file a main-or-subagent block that has the phrase you are a subagent.	The agent must know when it runs as a subagent and must not edit the handoff.	agent,lint-agents.sh	active		agent/subagent-block
-R98	Make an aide-creator-* agent name aide-manage-common.	The creator agents share one set of rules.	agent,lint-agents.sh	active		agent/creator-common
-R99	Keep the agent and stub templates agent.md, stub-opencode.md, stub-claude.md, stub-codex.toml and stub-copilot.md in aide-manage-agent/templates/.	scaffold.sh and stubs.sh build from these files.	agent,lint-agents.sh	active		agent/templates
+R98	Make an aide-creator-* agent name aide-manage-common.	The creator agents share one set of rules.	agent,lint-agents.sh	retired	D72	agent/creator-common
+R99	Keep the agent and stub templates agent.md, stub-opencode.md, stub-claude.md, stub-codex.toml and stub-copilot.md in aide-manage-agent/templates/.	scaffold.sh and stubs.sh build from these files.	agent,lint-agents.sh	retired	D72	agent/templates
 R100	Give an agent file the sections Before you start, Rules and Return.	The template gives each agent the same layout.	agent	active		
 R101	Never change a stub that exists.	A stub can hold the user own model and permission settings (decision D4).	agent,stubs.sh	active		
 R102	Set the OpenCode stub mode to primary, subagent or all. Default is all.	Stubs default to OpenCode mode all (decision D4).	agent,stubs.sh	active		
@@ -123,7 +123,7 @@ R121	At the start of a session, tell the user the goal and the next step in two 
 R122	Use a subagent for each web search and each long read.	It saves context of the main agent.	all	active		
 R123	Give a subagent one question, the output format and the rules in aide-assistant. Do not send it the chat history.	A subagent needs only the task.	all	active		
 R124	Use the aide-researcher agent and the aide-deep-research skill for research.	They hold the research rules.	all	active		
-R125	Use the aide-manage-skill agent to build or change a skill, and the aide-manage-agent agent to build or change an agent.	Each manage agent owns its rules and linter (decision D33).	all	active		
+R125	Use the aide-manage-skill agent to build or change a skill, and the aide-manage-agent agent to build or change an agent.	Each manage agent owns its rules and linter (decision D33).	all	retired	D72	
 R126	Find model IDs with the models tool. Never guess an ID.	A guessed ID fails with model_not_found.	all	active		
 R127	Use Haiku for simple work and Sonnet for code and hard research.	It controls cost.	all	retired	D71	
 R128	Use Opus only with the user approval. Never use Fable.	It controls cost.	all	active		
@@ -195,3 +195,8 @@ R193	Remove an old linter only when lint.sh gives the same results.	A removal wi
 R194	Add a new file kind without a change to lint.sh.	The frame stays stable while kinds grow.	aide-core-skill-lint,lint.sh	active		
 R195	Name the records a component never rewrites, and prove it by running the whole user journey twice.	A build passed each command test but rewrote an earlier round; only a full repeat run shows that.	skill,agent,aide-manager-skill	active		
 R196	Use Gemini for easy subtasks and Sonnet for code and hard research. Send Gemini no secrets or personal data.	Saves Claude usage; the Gemini free tier trains on what it receives.	all	active		
+R197	Load the parent skill of a manager skill level first: aide-manager-skill-build before -build-skill, -build-agent or -build-template.	A level holds only its own differences, so it is not complete without its parent.	skill,agent	active		
+R198	Write in a manager skill level only what differs from its parent level.	A rule written twice drifts.	aide-manager-skill-build,aide-manager-skill-build-skill,aide-manager-skill-build-agent,aide-manager-skill-build-template	active		
+R199	Create each component with scaffold.sh from aide-manager-skill-build/scripts.	The script gives the same result each time.	skill,agent	active		
+R200	Keep the agent and stub templates agent.md, stub-opencode.md, stub-claude.md, stub-codex.toml and stub-copilot.md in aide-manager-skill-build-agent/templates/.	scaffold.sh and stubs.sh build from these files.	agent,lint-agents.sh	active		agent/templates
+R201	Use the aide-manager agent to build or change a skill, an agent or a template.	One manager owns the build workflow and its levels.	all	active		

@@ -27,7 +27,7 @@ run_lint() { # script name; extra args follow
   s=$1
   shift
   path=
-  for dir in "$here" "$here/../../aide-manage-skill/scripts" "$here/../../aide-manage-agent/scripts"; do
+  for dir in "$here" "$here/../../aide-manager-skill-build-agent/scripts"; do
     if [ -f "$dir/$s" ]; then path=$dir/$s; break; fi
   done
   if [ -z "$path" ]; then

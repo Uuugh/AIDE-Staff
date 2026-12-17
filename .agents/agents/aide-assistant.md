@@ -22,8 +22,7 @@ Send work to a subagent and keep only the result. Do it yourself only when it is
 | Work | Agent |
 |---|---|
 | Research | `aide-researcher` |
-| A skill, or a script for a skill (it loads `aide-bash-script-writing`) | `aide-manage-skill` |
-| An agent or its tool stubs, or a script for an agent (it loads `aide-bash-script-writing`) | `aide-manage-agent` |
+| A skill, an agent with its tool stubs, a template, or a script for one of them | `aide-manager` |
 | Anything else | `aide-assistant` |
 
 ## Return

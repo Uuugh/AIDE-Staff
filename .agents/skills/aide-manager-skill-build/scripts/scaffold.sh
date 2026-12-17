@@ -1,5 +1,5 @@
 #!/bin/sh
-# scaffold.sh - create an aide- skill or agent skeleton (AIDE manage-common).
+# scaffold.sh - create an aide- skill or agent skeleton (aide-manager-skill-build).
 # Shell: POSIX sh. Needs: awk, sed, tr, mkdir, mv, cat, dirname. Uses stubs.sh for agents.
 set -eu
 
@@ -108,17 +108,17 @@ main() {
   if [ "$kind" = skill ]; then
     target="$root/.agents/skills/$name/SKILL.md"
     [ ! -e "$target" ] || die "already exists: $target (nothing was written)"
-    tpl=$SELF_DIR/../../aide-manage-skill/templates/SKILL.md
+    tpl=$SELF_DIR/../../aide-manager-skill-build-skill/templates/SKILL.md
     [ -f "$tpl" ] || die "template not found: $tpl"
     render "$tpl" | put "$target"
   else
     target="$root/.agents/agents/$name.md"
     [ ! -e "$target" ] || die "already exists: $target (nothing was written)"
     mkdir -p -- "$root/.agents" || die "cannot create $root/.agents"
-    tpl=$SELF_DIR/../../aide-manage-agent/templates/agent.md
+    tpl=$SELF_DIR/../../aide-manager-skill-build-agent/templates/agent.md
     [ -f "$tpl" ] || die "template not found: $tpl"
     render "$tpl" | put "$target"
-    stubs=$SELF_DIR/../../aide-manage-agent/scripts/stubs.sh
+    stubs=$SELF_DIR/../../aide-manager-skill-build-agent/scripts/stubs.sh
     [ -f "$stubs" ] || die "stubs.sh not found: $stubs"
     if [ -n "$mode" ]; then
       sh "$stubs" --root "$root" --mode "$mode" "$name"

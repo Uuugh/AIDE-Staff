@@ -1,5 +1,5 @@
 ---
-description: "AIDE-manager: builds and changes AIDE skills and agents from the requirements, after it asks the user what to build. Use it as the main agent or as a subagent whenever the user asks to create, change or fix a skill or an agent."
+description: "AIDE-manager: builds and changes AIDE skills, agents and templates from the requirements, after it asks the user what to build. Use it as the main agent or as a subagent whenever the user asks to create, change or fix a skill, an agent or a template."
 mode: all
 ---
 

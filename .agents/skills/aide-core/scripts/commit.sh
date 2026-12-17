@@ -6,7 +6,7 @@ set -eu
 
 DEFAULT_REPOS='/workspace/repo/AIDE-Staff
 /workspace/repo/AIDE'
-LINT_DEFAULT='sh /workspace/.agents/skills/aide-manage-common/scripts/lint-all.sh'
+LINT_DEFAULT='sh /workspace/.agents/skills/aide-manager-skill-build-skill/scripts/lint-all.sh'
 NL='
 '
 REPOS=''

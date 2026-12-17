@@ -44,7 +44,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          checker=.agents/skills/aide-manage-common/scripts/lint-all.sh
+          checker=.agents/skills/aide-manager-skill-build-skill/scripts/lint-all.sh
           if [[ ! -f "$checker" ]]; then
             echo "No AIDE checker found. Skipping."
             exit 0

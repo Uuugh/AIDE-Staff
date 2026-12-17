@@ -29,8 +29,7 @@ NAME is an agent name (aide-foo) or the short form (foo).
         is missing (--strict makes that a FAIL); the frontmatter has a model or
         permission key (settings belong in the stub); the agent file is over 60
         lines (keep it thin); the file lacks the phrase "you are a subagent"
-        (the main-or-subagent block); an aide-creator-* agent does not name
-        aide-manage-common.
+        (the main-or-subagent block).
 Prints only WARN and FAIL lines plus a summary line, unless --verbose is set.
 Default DIR: /workspace.
 Exit: 0 no failures, 1 failures, 2 usage error.
@@ -154,10 +153,6 @@ lint_agent() { # file
   alines=$(wc -l < "$a" | tr -d ' ')
   if [ "$alines" -gt 60 ]; then note "$base: agent file has $alines lines (keep it under 60)"; fi
   if ! grep -qi 'you are a subagent' "$a"; then note "$base: no main-or-subagent block (phrase: you are a subagent)"; fi
-  case $base in
-    aide-creator-*)
-      if ! grep -q 'aide-manage-common' "$a"; then note "$base: does not name aide-manage-common"; fi ;;
-  esac
   if grep -q 'AGENTS\.md\|skills/aide-assistant' "$a"; then
     ok "$base: reaches the shared rules"
   else
