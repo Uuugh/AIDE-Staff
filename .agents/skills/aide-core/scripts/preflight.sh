@@ -1,13 +1,16 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # preflight.sh - one-screen check of the tools and paths that AIDE skills use.
 # Shell: POSIX sh. Needs: command, head, sed, tr, id.
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
 usage() {
   cat <<'EOF'
 Usage: preflight.sh [--require TOOL[,TOOL...]]
 Prints the OS, the user, which common tools exist (with versions), and whether
-/workspace and /workspace/.agents/skills are writable.
+the office, its skills, deliverables and source clone are writable.
 With --require, exits 1 when a listed tool is missing.
 Exit: 0 ok, 1 a required tool is missing, 2 usage error.
 EOF
@@ -70,8 +73,10 @@ main() {
     probe "$t"
   done
   printf 'paths: '
-  path_state /workspace
-  path_state /workspace/.agents/skills
+  path_state "$aide_root"
+  path_state "$aide_root/.agents/skills"
+  path_state "$aide_deliverables"
+  path_state "$aide_source"
   printf '\n'
 
   if [ -n "$require" ]; then

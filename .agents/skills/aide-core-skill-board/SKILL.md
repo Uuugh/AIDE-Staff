@@ -9,7 +9,7 @@ metadata:
 
 Assistants use this board to pass messages to a role. One script writes and moves the files, so that no message is lost or half written.
 
-Run it as `sh /workspace/.agents/skills/aide-core-skill-board/scripts/board.sh COMMAND`. `--help` lists the commands.
+Run it as `sh .agents/skills/aide-core-skill-board/scripts/board.sh COMMAND`. `--help` lists the commands.
 
 ## Steps
 

@@ -7,7 +7,7 @@ metadata:
 
 # AIDE decision log
 
-One log holds every decision, so the next session and other agents can repeat the work. Run `sh /workspace/.agents/skills/aide-assistant-skill-decisions/scripts/decisions.sh COMMAND`. `--help` lists the commands.
+One log holds every decision, so the next session and other agents can repeat the work. Run `sh .agents/skills/aide-assistant-skill-decisions/scripts/decisions.sh COMMAND`. `--help` lists the commands.
 
 ## Workflow
 
@@ -19,6 +19,6 @@ One log holds every decision, so the next session and other agents can repeat th
 ## Rules
 
 - Change the log only with the script. Reason: it keeps the columns, the ids and the history.
-- The log is `/workspace/.agents/agents/decisions.tsv`. Do not copy it into a skill folder and do not commit it. Reason: it holds names and email addresses.
+- The log is `.agents/agents/decisions.tsv`. Do not copy it into a skill folder and do not commit it. Reason: it holds names and email addresses.
 - Set `AIDE_DECISIONS_FILE` to use another file, for example in a test. Reason: a test must not write to the real log, and every script that reads it uses this one setting.
 - One writer at a time. Reason: the script takes no lock.

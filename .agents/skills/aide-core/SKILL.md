@@ -20,7 +20,7 @@ Research reports and documents use the skill `aide-core-skill-scribe`, not this 
 `report.sh` stays for old reports.
 
 Do not write a report from scratch. Build it from a template, edit only the `TODO:` lines,
-then fix and lint. Scripts are in `/workspace/.agents/skills/aide-core/scripts/`.
+then fix and lint. Scripts are in `.agents/skills/aide-core/scripts/`.
 
 1. `sh scripts/report.sh new --template research --dir "$RUN" --title "..." --tier standard --model "..."`
    Builds `$RUN/report.md`. Date, tier, model, calls used and the Sources table are filled for you.
@@ -51,5 +51,5 @@ The decision log script is `decisions.sh` in the skill `aide-assistant-skill-dec
 - When you work on one task, run `commit.sh task start NAME` first. It makes branch `task/NAME`.
 - Run `commit.sh task merge` only when the user says so.
 - Never commit if a gate fails. Report the gate message to the user.
-- All sessions share /workspace. A branch switch changes the files for every session.
+- All sessions share the same clone. A branch switch changes the files for every session.
 - The usage is in `commit.sh --help`. The process is in decision D43.

@@ -99,7 +99,7 @@ Use the skill `aide-core-skill-librarian` for the problem folder and its Markdow
 - Write only raw Markdown, with `librarian.sh write|append|edit`; then lint (`help-deliverable.sh check "$FILE"`) prints only the failing lines. Do not write
   or edit the TOC, generated HTML, formatter styles, or step tables.
 - After the Markdown draft is complete, run
-  `/workspace/.agents/skills/aide-help/scripts/help-deliverable.sh format "$FILE"`
+  `.agents/skills/aide-help/scripts/help-deliverable.sh format "$FILE"`
   exactly once.
 - The helper scrubs stale generated metadata, rebuilds the TOC from the
   headings, and formats the document without consuming model context.

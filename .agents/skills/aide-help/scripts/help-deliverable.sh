@@ -1,9 +1,12 @@
 #!/bin/bash
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 set -euo pipefail
 
-ROOT="${HELP_DELIVERABLE_ROOT:-${AIDE_DELIVERABLES_DIR:-/workspace/deliverables}}"
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
+ROOT="${HELP_DELIVERABLE_ROOT:-$aide_deliverables}"
 LIB="$(dirname -- "$0")/../../aide-core-skill-librarian/scripts/librarian.sh"
-FORMATTER="/workspace/.agents/skills/aide-help/scripts/format.sh"
+FORMATTER="$aide_root/.agents/skills/aide-help/scripts/format.sh"
 
 usage() {
   echo "usage: $0 new SLUG TITLE | $0 format FILE.md" >&2

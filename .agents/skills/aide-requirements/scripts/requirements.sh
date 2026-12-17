@@ -1,10 +1,13 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # requirements.sh - the only reader and writer of requirements.tsv (POSIX sh; needs awk, grep).
 set -eu
 
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 FILE=${AIDE_REQUIREMENTS_FILE:-$HERE/requirements.tsv}
-DECISIONS=${AIDE_DECISIONS_FILE:-/workspace/.agents/agents/decisions.tsv}
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
+DECISIONS=$aide_decisions
 TAB=$(printf '\t')
 
 usage() {
@@ -103,6 +106,7 @@ cmd_list() {
 }
 
 cmd_add() {
+  aide_need_writable "$FILE"
   text='' reason='' applies='' check=''
   while [ $# -gt 0 ]; do
     case $1 in
@@ -126,6 +130,7 @@ cmd_add() {
 }
 
 cmd_retire() {
+  aide_need_writable "$FILE"
   [ $# -ge 1 ] || usage_error "retire needs an ID"
   id=$(norm_id "$1"); shift
   dec=''
@@ -151,6 +156,7 @@ cmd_retire() {
 }
 
 cmd_retarget() {
+  aide_need_writable "$FILE"
   [ $# -eq 4 ] && [ "$3" = --decision ] || usage_error "use: retarget OLD NEW --decision Dn"
   old=$1; new=$2; dec=$4
   case $old in ''|*[!A-Za-z0-9._-]*) usage_error "bad target: $old" ;; esac
@@ -185,6 +191,7 @@ cmd_retarget() {
 }
 
 cmd_setcheck() {
+  aide_need_writable "$FILE"
   [ $# -eq 2 ] || usage_error "use: setcheck ID CHECK"
   id=$(norm_id "$1"); check_value "$2"
   need_file

@@ -1,7 +1,10 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # lint-agents.sh - lint aide-* agents, their tool stubs and their handoffs.
 # Shell: POSIX sh. Needs: awk, basename, grep, sed, sort, wc, tr.
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
 usage() {
   cat <<'EOF'
@@ -31,7 +34,7 @@ NAME is an agent name (aide-foo) or the short form (foo).
         lines (keep it thin); the file lacks the phrase "you are a subagent"
         (the main-or-subagent block).
 Prints only WARN and FAIL lines plus a summary line, unless --verbose is set.
-Default DIR: /workspace.
+Default DIR: the office root.
 Exit: 0 no failures, 1 failures, 2 usage error.
 EOF
 }
@@ -168,11 +171,11 @@ lint_agent() { # file
               ".codex/agents/$base.toml" ".github/agents/$base.agent.md"; do
     if [ ! -f "$root/$stub" ]; then
       if [ "$strict" -eq 1 ]; then bad "$base: stub missing: $stub"; else note "$base: stub missing: $stub"; fi
-    elif grep -qF -- "/.agents/agents/$base.md" "$root/$stub"; then
+    elif grep -qF -- ".agents/agents/$base.md" "$root/$stub"; then
       ok "$base: $stub points to the agent file"
       check_stub_format "$base" "$stub"
     else
-      bad "$base: $stub does not point to /.agents/agents/$base.md"
+      bad "$base: $stub does not point to .agents/agents/$base.md"
     fi
   done
   for pf in "$a" "$root/.opencode/agents/$base.md" "$root/.claude/agents/$base.md" \
@@ -189,7 +192,7 @@ check_templates() {
 }
 
 main() {
-  root=/workspace
+  root=$aide_root
   while [ $# -gt 0 ]; do
     case $1 in
       -h|--help) usage; return 0 ;;

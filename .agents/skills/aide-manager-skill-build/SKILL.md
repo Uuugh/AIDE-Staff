@@ -11,16 +11,16 @@ Load `aide-manager-skill` first: it gives the steps of the workflow. This level 
 
 ## Before you build
 
-1. Read `/workspace/.agents/skills/anthropic-skill-creator/SKILL.md`. It gives the method: capture the intent, draft, test, improve.
-2. Read `/workspace/.agents/skills/aide-assistant/SKILL.md`.
-3. Read `/workspace/.agents/skills/aide-core/SKILL.md` for the error table and the shared scripts. Read `/workspace/.agents/skills/aide-manage-usage/SKILL.md` for the model ladder.
-4. Run `sh /workspace/.agents/skills/aide-requirements/scripts/requirements.sh list --for KIND` (`skill` or `agent`) and read all of it.
-5. If you will write or change a script, load `aide-bash-script-writing`. Then run `sh /workspace/.agents/skills/aide-core/scripts/preflight.sh --require shellcheck`.
+1. Read `.agents/skills/anthropic-skill-creator/SKILL.md`. It gives the method: capture the intent, draft, test, improve.
+2. Read `.agents/skills/aide-assistant/SKILL.md`.
+3. Read `.agents/skills/aide-core/SKILL.md` for the error table and the shared scripts. Read `.agents/skills/aide-manage-usage/SKILL.md` for the model ladder.
+4. Run `sh .agents/skills/aide-requirements/scripts/requirements.sh list --for KIND` (`skill` or `agent`) and read all of it.
+5. If you will write or change a script, load `aide-bash-script-writing`. Then run `sh .agents/skills/aide-core/scripts/preflight.sh --require shellcheck`.
 6. Load the level for your kind: `aide-manager-skill-build-skill`, `-build-agent` or `-build-template`.
 
 ## Build rules
 
-- Create a skill or agent with `sh /workspace/.agents/skills/aide-manager-skill-build/scripts/scaffold.sh`. Reason: the script gives the same result each time.
+- Create a skill or agent with `sh .agents/skills/aide-manager-skill-build/scripts/scaffold.sh`. Reason: the script gives the same result each time.
 - Fill only the TODO-AIDE fields of a template. Change a skeleton in its template, not in a script. Reason: the skeleton and its rules then change together (decision D34).
 - Read and write requirements only with `requirements.sh`. Reason: the script owns the rules file.
 - Use the name `aide-NAME` for each skill and agent. The folder or file name and the `name:` field must match. Reason: the tools find a component by its name.
@@ -39,7 +39,7 @@ Load `aide-manager-skill` first: it gives the steps of the workflow. This level 
 The task of the caller sets the scope. If it limits your checks, run only those and say which you skipped.
 
 1. Check each script that you wrote or changed: `sh -n FILE`, then `shellcheck -s sh FILE`, then a test with bad input.
-2. Run `sh /workspace/.agents/skills/aide-manager-skill-build-skill/scripts/lint-all.sh` before and after a change. Fix each FAIL, and each WARN in the files that you changed.
+2. Run `sh .agents/skills/aide-manager-skill-build-skill/scripts/lint-all.sh` before and after a change. Fix each FAIL, and each WARN in the files that you changed.
 3. Write 2 or 3 realistic test prompts in a scratch file. Give its path to the user or the calling agent.
 4. Do not run the eval loop, the eval viewer or the description optimizer unless the user approves. These tools use many model calls.
 
@@ -53,5 +53,5 @@ When the steps of a build level change, change its `workflow.txt` in the same ta
 
 `workflow.txt` in this folder holds the steps of this kind of task.
 
-1. At the start, send workflow.txt unchanged: `todo.sh load TASK --file /workspace/.agents/skills/aide-manager-skill-build/workflow.txt`. Reason: the script then compares against the real source file.
+1. At the start, send workflow.txt unchanged: `todo.sh load TASK --file .agents/skills/aide-manager-skill-build/workflow.txt`. Reason: the script then compares against the real source file.
 

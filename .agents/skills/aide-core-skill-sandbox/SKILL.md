@@ -12,7 +12,7 @@ You prepare the job and read the results. The user starts it, because you have n
 
 ## Steps
 
-1. Run `sh /workspace/.agents/skills/aide-core-skill-sandbox/scripts/sandbox.sh new --job job.md`. That file holds the prompt for the sandbox agent.
+1. Run `sh .agents/skills/aide-core-skill-sandbox/scripts/sandbox.sh new --job job.md`. That file holds the prompt for the sandbox agent.
 2. Add the code under test with `--code DIR`. Put a skill at `DIR/.agents/skills/NAME/` so that the sandbox agent finds it.
 3. Ask the user to run `aide-sandbox` on the host.
 4. Run `sandbox.sh result`. It shows the exit status and the log.

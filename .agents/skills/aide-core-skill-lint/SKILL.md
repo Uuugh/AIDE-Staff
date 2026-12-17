@@ -8,7 +8,7 @@ metadata:
 # Core skill lint
 
 `lint.sh` is one frame for all AIDE files. It takes the rules from `requirements.sh` and runs the checks that the check column names.
-Below, `LINT` is `sh /workspace/.agents/skills/aide-core-skill-lint/scripts/lint.sh`.
+Below, `LINT` is `sh .agents/skills/aide-core-skill-lint/scripts/lint.sh`.
 
 The old linters still run in `lint-all.sh`, the commit gate and the build workflow. This skill does not replace them yet.
 

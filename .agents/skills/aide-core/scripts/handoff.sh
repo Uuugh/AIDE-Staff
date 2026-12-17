@@ -1,9 +1,12 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # handoff.sh - read and update the assistant's working-memory handoff file.
 # Shell: POSIX sh. Needs: awk, mktemp, wc, tr, date, mv, cat, dirname.
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
-HANDOFF_DIR=${AIDE_AGENTS_DIR:-/workspace/.agents/agents}
+HANDOFF_DIR=$aide_agents
 WORK=''
 
 usage() {
@@ -14,7 +17,7 @@ Usage:
   handoff.sh [--agent NAME] add SECTION TEXT...
   handoff.sh [--agent NAME] set SECTION TEXT...
   handoff.sh [--agent NAME] check [--max N]
-The file is /workspace/.agents/agents/NAME-handoff.md, beside the agent file NAME.md.
+The file is NAME-handoff.md in the handoff folder of paths.sh (show prints it).
 NAME is aide- plus letters, digits and hyphens. The default NAME is aide-assistant.
 --file FILE overrides the path (for tests). AIDE_AGENTS_DIR overrides the folder.
 Sections: Goal, "Verified facts", Done, Decisions, "Open questions", Next, Unverified.
@@ -41,6 +44,7 @@ valid_section() {
 }
 
 install_file() { # src dest
+  aide_need_writable "$(dirname -- "$2")"
   cat -- "$1" > "$2.new" && mv -- "$2.new" "$2"
 }
 
@@ -140,6 +144,7 @@ main() {
         printf 'exists: %s\n' "$file"
         return 0
       fi
+      aide_need_writable "$(dirname -- "$file")"
       mkdir -p -- "$(dirname -- "$file")" || die "cannot create the folder for $file"
       {
         printf '# Handoff: aide-assistant\n\nSaved: %s. Read this first. Then load the skill "aide-assistant".\n' \

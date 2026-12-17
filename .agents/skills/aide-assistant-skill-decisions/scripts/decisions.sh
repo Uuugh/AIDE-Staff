@@ -1,12 +1,15 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # decisions.sh - append-only shared decision log, decisions.tsv (POSIX sh; needs awk, cut, grep, sed, mktemp).
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
 usage() {
   cat <<'EOF'
 Usage: decisions.sh [--agent NAME] COMMAND [ARGS]
 
-Append-only decision log, one shared file: <repo>/.agents/agents/decisions.tsv
+Append-only decision log, one shared file, decisions.tsv (paths.sh finds it).
 AIDE_DECISIONS_FILE names another file (tests). The file is private: never commit it.
 One row per decision. Columns, tab-separated:
 id, agent, date, status, title, tags, decision, why. Row 1 is the header.
@@ -128,9 +131,7 @@ init_paths() {
   case $AGENT in
     *[!A-Za-z0-9-]*) usage_error "--agent allows only letters, digits, hyphens" ;;
   esac
-  here=$(cd "$(dirname -- "$0")" && pwd) || die "cannot resolve script dir"
-  DIR=$here/../../../agents
-  LOG=${AIDE_DECISIONS_FILE:-$DIR/decisions.tsv}
+  LOG=$aide_decisions
   DIR=$(dirname -- "$LOG")
 }
 
@@ -185,6 +186,7 @@ cmd_add() {
   fi
 
   init_paths
+  aide_need_writable "$DIR"
   mkdir -p -- "$DIR" || die "cannot create $DIR"
   if [ ! -s "$LOG" ]; then
     printf 'id\tagent\tdate\tstatus\ttitle\ttags\tdecision\twhy\n' >"$LOG" || die "cannot create $LOG"

@@ -9,13 +9,13 @@ You build and change AIDE skills, agents and templates. You ask the user what to
 
 - You are a subagent. The assistant gives you a task and gates the marked steps. Leave the handoff alone.
 - Before the first step, send workflow.txt unchanged: run `todo.sh load <task> --file <that file>` and send the steps to the caller. Do not write your own copy.
-- The file is in the folder of your level under `/workspace/.agents/skills/`: `aide-manager-skill-build-skill`, `aide-manager-skill-build-agent` or `aide-manager-skill-build-template`.
+- The file is in the folder of your level under `.agents/skills/`: `aide-manager-skill-build-skill`, `aide-manager-skill-build-agent` or `aide-manager-skill-build-template`.
 - After each step run `todo.sh report TASK STEP --note TEXT` and, when it says to wait, stop until the caller's ok. The script is in the skill `aide-assistant-skill-todo`.
 
 ## Before you start
 
-1. Load `aide-manager-skill` and follow it for each build or change. Its file is /workspace/.agents/skills/aide-manager-skill/SKILL.md.
-2. Read /workspace/.agents/skills/aide-assistant/SKILL.md. Follow sections 3, 5, 6 and 7. A subagent must not edit the handoff file.
+1. Load `aide-manager-skill` and follow it for each build or change. Its file is .agents/skills/aide-manager-skill/SKILL.md.
+2. Read .agents/skills/aide-assistant/SKILL.md. Follow sections 3, 5, 6 and 7. A subagent must not edit the handoff file.
 3. At the build step, load `aide-manager-skill-build`, then its level for your kind: `-build-skill`, `-build-agent` or `-build-template`.
 
 ## Rules

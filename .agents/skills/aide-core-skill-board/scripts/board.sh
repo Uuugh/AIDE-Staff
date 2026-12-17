@@ -1,12 +1,15 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # board.sh - message board for AIDE assistants.
 # Shell: POSIX sh. Needs: awk, cat, chmod, date, grep, head, iconv, mkdir, mktemp, mv,
 # rm, sed, sort, tail, tr, wc. send and page also use opencode, aide-core-skill-scribe
 # (with pandoc) and, if present, timeout.
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
-BOARD=${AIDE_BOARD_DIR:-/workspace/deliverables/board.d}
-DELIVERABLES=${AIDE_DELIVERABLES_DIR:-/workspace/deliverables}
+BOARD=$aide_board
+DELIVERABLES=$aide_deliverables
 OPENCODE=${AIDE_OPENCODE_CMD:-opencode}
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 SELF=$HERE/${0##*/}
@@ -15,13 +18,13 @@ SCRIBE=$HERE/../../aide-core-skill-scribe/scripts/scribe.sh
 MAX_BODY=${AIDE_BOARD_MAX_BODY:-120000}
 
 usage() {
-  cat <<'EOT'
+  cat <<EOT
 Usage: board.sh COMMAND [ARGS]
 
 Message board for assistants. Messages go to a role, for example aide-staff.
 
 Commands:
-  register ROLE         Record $OPENCODE_SESSION_ID for ROLE. Replaces the old one.
+  register ROLE         Record \$OPENCODE_SESSION_ID for ROLE. Replaces the old one.
   who                   Print each role, its session id and its unread count.
   send --to ROLE --from ROLE [--subject S] [--file F] [--no-alert]
                         Send the text of F, or of stdin. Then update the chat page
@@ -39,8 +42,8 @@ Commands:
                         It moves and marks no message.
   --help                Show this text.
 
-Board folder: ${AIDE_BOARD_DIR:-/workspace/deliverables/board.d}
-DELIVERABLES: ${AIDE_DELIVERABLES_DIR:-/workspace/deliverables}
+Board folder: $BOARD
+DELIVERABLES: $DELIVERABLES
 opencode: ${AIDE_OPENCODE_CMD:-opencode}. pandoc: ${PANDOC:-pandoc}.
 If the page is too large to upload, it shows only the newest messages.
 A message with an obvious key, token or password is refused.

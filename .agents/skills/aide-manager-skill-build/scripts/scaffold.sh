@@ -1,7 +1,10 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # scaffold.sh - create an aide- skill or agent skeleton (aide-manager-skill-build).
 # Shell: POSIX sh. Needs: awk, sed, tr, mkdir, mv, cat, dirname. Uses stubs.sh for agents.
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
 SELF_DIR=$(cd -- "$(dirname -- "$0")" && pwd)
 
@@ -17,7 +20,7 @@ agent  creates DIR/.agents/agents/NAME.md, then runs stubs.sh to create the four
        --mode is passed to stubs.sh (primary, subagent or all).
 The files contain TODO-AIDE markers. Replace them. lint-all.sh warns while any remain.
 Nothing is overwritten. If the target file exists, nothing is written and the exit code is 1.
-Default DIR: /workspace.
+Default DIR: the office root.
 Exit: 0 ok, 1 runtime failure, 2 usage error.
 EOF
 }
@@ -59,6 +62,7 @@ take() {
 }
 
 put() { # path; content on stdin
+  aide_need_writable "$1"
   mkdir -p -- "$(dirname -- "$1")" || die "cannot create the folder for $1"
   if ! { cat > "$1.new.$$" && mv -- "$1.new.$$" "$1"; }; then
     die "cannot write $1"
@@ -67,7 +71,7 @@ put() { # path; content on stdin
 }
 
 main() {
-  root=/workspace
+  root=$aide_root
   mode=''
   kind=''
   name=''

@@ -1,7 +1,10 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # stubs.sh - create the tool stubs for portable agents (AIDE core).
 # Shell: POSIX sh. Needs: awk, sed, mkdir, mv, cat, dirname.
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
 DEFAULT_MODE=all
 TPL_DIR=$(cd -- "$(dirname -- "$0")" && pwd)/../templates
@@ -21,7 +24,7 @@ the missing stubs:
 --mode   sets the OpenCode mode: primary, subagent or all (default: all).
 --check  writes nothing. It exits 1 when a stub is missing.
 A stub that exists is never changed. It can hold your own model and permission settings.
-Default DIR: /workspace.
+Default DIR: the office root.
 Exit: 0 ok, 1 a stub is missing (--check) or a runtime failure, 2 usage error.
 EOF
 }
@@ -56,7 +59,7 @@ template_for() { # relative path: prints the template file path
 
 content_for() { # template file; fills {{NAME}} {{DESCRIPTION}} {{MODE}} {{AGENT_FILE}}; uses name, d, root, mode
   sed -e "s#{{NAME}}#$(sedrep "$name")#g" -e "s#{{DESCRIPTION}}#$(sedrep "$d")#g" \
-      -e "s#{{MODE}}#$(sedrep "$mode")#g" -e "s#{{AGENT_FILE}}#$(sedrep "$root/.agents/agents/$name.md")#g" "$1"
+      -e "s#{{MODE}}#$(sedrep "$mode")#g" -e "s#{{AGENT_FILE}}#$(sedrep ".agents/agents/$name.md")#g" "$1"
 }
 
 process() { # name
@@ -99,6 +102,7 @@ process() { # name
         rc=1
         continue
       fi
+      aide_need_writable "$(dirname -- "$target")"
       mkdir -p -- "$(dirname -- "$target")" || { printf 'stubs.sh: cannot create the folder for %s\n' "$target" >&2; rc=1; continue; }
       if content_for "$tpl" > "$target.new.$$" && mv -- "$target.new.$$" "$target"; then
         printf 'created: %s\n' "$target"
@@ -112,7 +116,7 @@ process() { # name
 }
 
 main() {
-  root=/workspace
+  root=$aide_root
   mode=$DEFAULT_MODE
   check=0
   all=0

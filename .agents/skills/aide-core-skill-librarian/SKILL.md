@@ -8,7 +8,7 @@ metadata:
 # Core skill librarian
 
 The script files each task as `ROOT/AGENT/DATE-VERB-SUBJECT.d/` with its page beside it, and keeps the record itself. So the user and other agents find each result.
-Below, `LIB` is `sh /workspace/.agents/skills/aide-core-skill-librarian/scripts/librarian.sh`. `LIB --help` lists the commands and the verbs.
+Below, `LIB` is `sh .agents/skills/aide-core-skill-librarian/scripts/librarian.sh`. `LIB --help` lists the commands and the verbs.
 
 ## Steps
 

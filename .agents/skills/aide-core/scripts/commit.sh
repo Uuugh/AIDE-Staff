@@ -1,12 +1,17 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # commit.sh - commit and push the changes of AIDE repos, and run task branches.
 # Shell: POSIX sh (Alpine busybox ok). Needs: git, timeout, grep, sed, cut, chown, mktemp.
 # Process source: decision D43. Run with --help.
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
-DEFAULT_REPOS='/workspace/repo/AIDE-Staff
-/workspace/repo/AIDE'
-LINT_DEFAULT='sh /workspace/.agents/skills/aide-manager-skill-build-skill/scripts/lint-all.sh'
+DEFAULT_REPOS=$(aide_sources)
+# Lint the office, or the source clone when the office is read-only.
+lint_root=$aide_root
+[ -w "$lint_root" ] || lint_root=$aide_source
+LINT_DEFAULT="sh '$aide_root/.agents/skills/aide-manager-skill-build-skill/scripts/lint-all.sh' --root '$lint_root'"
 NL='
 '
 REPOS=''
@@ -29,7 +34,7 @@ Usage:
   commit.sh task merge [--repo PATH] [--dry-run]
 
 Commit and push the changes since the last commit. You write the message.
-Default repos: /workspace/repo/AIDE-Staff and /workspace/repo/AIDE.
+Default repos: the AIDE-Staff and AIDE clones in HOME/projects, else in the old repo folder.
 
 status   Per repo: branch, ahead/behind, and the changed files. "clean" if none.
 commit   Per repo with changes, in order:
@@ -46,7 +51,7 @@ commit   Per repo with changes, in order:
          Pass --approved only after the user said yes to that message.
 task start NAME   Create and switch to branch task/NAME (NAME: a-z, 0-9, hyphen).
                   Refuses with uncommitted changes or if the branch exists.
-                  WARNING: all sessions share /workspace. A branch switch changes
+                  WARNING: all sessions share the clone. A branch switch changes
                   the files for every session.
 task merge        On branch task/NAME only. Refuses with uncommitted changes.
                   Switch to main, merge --ff-only, push main, delete the local and
@@ -158,7 +163,7 @@ gate_lint() {
   step gate "lint: $cmd"
   out=$TMP/lint.out
   lrc=0
-  (cd /workspace 2>/dev/null || true; sh -c "$cmd") </dev/null >"$out" 2>&1 || lrc=$?
+  (cd "$aide_root" 2>/dev/null || true; sh -c "$cmd") </dev/null >"$out" 2>&1 || lrc=$?
   if grep -E '^FAIL' "$out" >&2; then die "lint gate failed (FAIL lines above)"; fi
   if grep -Eq 'fail=[1-9]' "$out"; then die "lint gate failed: $(tail -n 1 "$out")"; fi
   [ "$lrc" -eq 0 ] || die "lint gate failed: command exit $lrc"
@@ -347,7 +352,7 @@ task_start() {
   case $name in
     ''|-*|*[!a-z0-9-]*) usage_error "NAME must be lowercase letters, digits and hyphens" ;;
   esac
-  printf 'WARNING: all sessions share /workspace. A branch switch changes the files for every session.\n' >&2
+  printf 'WARNING: all sessions share the clone. A branch switch changes the files for every session.\n' >&2
   use_repo "$REPO"
   [ -z "$(porcelain)" ] || die "uncommitted changes in $REPO; commit them first"
   if g rev-parse -q --verify "refs/heads/task/$name" >/dev/null 2>&1; then

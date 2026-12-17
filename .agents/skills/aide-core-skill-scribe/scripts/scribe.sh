@@ -1,12 +1,15 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # scribe.sh - keep markdown in topic folders, lint it and render it with pandoc.
 # Shell: POSIX sh. Needs: pandoc (with Lua), awk, mktemp, mv, date, tr.
 # Exit codes: 0 ok, 1 runtime failure or lint errors, 2 usage error.
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 TPL="$HERE/../templates"
-ROOT=${AIDE_DELIVERABLES_DIR:-/workspace/deliverables}
+ROOT=$aide_deliverables
 PANDOC=${PANDOC:-pandoc}
 WORK=''
 # Markdown dialect. Off on purpose: metadata blocks, TeX, raw attributes, native HTML
@@ -33,7 +36,7 @@ Usage: scribe.sh COMMAND [ARGS]
   kinds                            available kinds
   --help                           this text
 TOPIC: lowercase letters, digits and hyphens. KIND: see "kinds".
-ROOT: \$AIDE_DELIVERABLES_DIR, else /workspace/deliverables (now: $ROOT)
+ROOT: \$AIDE_DELIVERABLES_DIR, else the paths.sh default (now: $ROOT)
 pandoc: \$PANDOC, else "pandoc" on PATH.
 Exit: 0 ok, 1 runtime failure or lint errors, 2 usage error.
 USAGE

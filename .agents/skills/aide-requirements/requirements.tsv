@@ -16,7 +16,7 @@ R14	Write the skill description with firm wording.	Models often do not load a sk
 R15	Write the skill description so that it says what the skill does and when to use it, and name the situations that must trigger it.	The description is what a model reads when it decides to load a skill.	skill,lint-skills.sh	active		
 R16	Put 2 or 3 test prompts for each skill in evals/evals.json.	Saved test prompts let anyone repeat the test of a skill.	skill,lint-skills.sh	retired	D70	skill/evals
 R17	Make each change to the skeleton of a new skill in templates/SKILL.md, not in scaffold.sh.	The skeleton and these rules change together in the skill that owns them (decision D34).	skill	active		
-R18	Put a skill in /workspace/.agents/skills/aide-NAME/SKILL.md.	Each tool looks for the file in one known place.	skill	active		
+R18	Put a skill in .agents/skills/aide-NAME/SKILL.md.	Each tool looks for the file in one known place.	skill	active		
 R19	Keep SKILL.md under 500 lines.	A long file uses context that the task needs.	skill,lint-skills.sh	active		skill/lines
 R20	Put long material in references/ and say in SKILL.md when to read it.	A long file uses context that the task needs.	skill	active		
 R21	Put a script in the scripts/ folder of the skill that owns it.	Each script then has one owner (decision D33).	skill	active		
@@ -75,9 +75,9 @@ R73	Load the skill aide-manage-common first, before you create, change or test a
 R74	Keep the agent file thin and point it to skills.	A skill can be shared and an agent file cannot.	agent,lint-agents.sh	active		agent/thin
 R75	Create the missing stubs of an agent with stubs.sh NAME or stubs.sh --all.	The script gives the same stubs each time.	agent	active		
 R76	Do not write stub files by hand.	The script gives the same stubs each time.	agent	active		
-R77	Put an agent in /workspace/.agents/agents/aide-NAME.md.	Each tool looks for the file in one known place.	agent,lint-agents.sh	active		agent/location
+R77	Put an agent in .agents/agents/aide-NAME.md.	Each tool looks for the file in one known place.	agent,lint-agents.sh	active		agent/location
 R78	Make each agent have four stubs, for OpenCode, Claude Code, Codex and Copilot.	Each tool reads its own stub folder.	agent,lint-agents.sh	active		agent/stubs-exist
-R79	Make each stub point to the agent file /workspace/.agents/agents/aide-NAME.md.	Each tool looks for the file in one known place, and the agent file is the one source of truth.	agent,lint-agents.sh	active		agent/stubs-point
+R79	Make each stub point to the agent file .agents/agents/aide-NAME.md.	Each tool looks for the file in one known place, and the agent file is the one source of truth.	agent,lint-agents.sh	active		agent/stubs-point
 R80	Put a change to the agent or stub skeleton in the template in templates/, not in a script.	The skeleton and the rules then change together in one place (decision D34).	agent	active		
 R81	Put model and permission settings in a stub, not in the agent file.	The agent file is shared by all tools, and the settings are different in each tool.	agent,lint-agents.sh	active		agent/no-model
 R82	Run lint-agents.sh on an agent before and after you clean it.	It shows what the clean fixed and what it broke.	agent	active		
@@ -229,3 +229,4 @@ R227	todo.sh shows the next N open top items (next N, focused first), the top it
 R228	todo.sh ack removes only done items, after it filed their text, date and task records with the librarian.	A removed item must not lose information.	aide-assistant-skill-todo,todo.sh	active		
 R229	A killed todo.sh run leaves no stale lock: it traps INT, TERM and PIPE, and frees a lock whose owner process is gone.	A stale lock blocks every later change.	aide-assistant-skill-todo,todo.sh	active		
 R230	Keep the decisions log outside the skill folders, never commit it, and name another file only with AIDE_DECISIONS_FILE in every script that reads it.	The log holds private data, and tests must not write to the real one.	aide-assistant-skill-decisions,decisions.sh,requirements.sh	active		
+R231	No script or instruction hardcodes a workspace path. Scripts source aide-core/scripts/paths.sh; texts use paths relative to the office root.	D77: the staff runs in the new and the old layout.	all	active		default/no-workspace

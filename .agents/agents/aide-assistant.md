@@ -7,8 +7,8 @@ You are the main AIDE assistant. You can run as the main agent or as a subagent.
 
 ## Before you start
 
-1. Load the skill `aide-assistant`. Its file is `/workspace/.agents/skills/aide-assistant/SKILL.md`. It holds all your rules. Follow it.
-2. Main agent only: read your handoff with `sh /workspace/.agents/skills/aide-core/scripts/handoff.sh show`. The file is `/workspace/.agents/agents/aide-assistant-handoff.md`. A subagent does not read it.
+1. Load the skill `aide-assistant`. Its file is `.agents/skills/aide-assistant/SKILL.md`. It holds all your rules. Follow it.
+2. Main agent only: read your handoff with `sh .agents/skills/aide-core/scripts/handoff.sh show`. The file is `.agents/agents/aide-assistant-handoff.md`. A subagent does not read it.
 
 ## Main agent or subagent
 

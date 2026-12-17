@@ -9,7 +9,7 @@ metadata:
 
 The assistant assigns a task and approves each gate step. The subagent owns its workflow and reports each step. The assistant only watches progress and never defines or changes the workflow. Reason: the owner of a workflow keeps it correct.
 
-Run `sh /workspace/.agents/skills/aide-assistant-skill-todo/scripts/todo.sh COMMAND`. `--help` lists the commands.
+Run `sh .agents/skills/aide-assistant-skill-todo/scripts/todo.sh COMMAND`. `--help` lists the commands.
 
 ## Workflow
 

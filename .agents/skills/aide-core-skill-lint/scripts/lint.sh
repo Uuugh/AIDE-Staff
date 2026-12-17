@@ -1,7 +1,10 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # lint.sh - one lint frame: the rules come from requirements.sh, the checks from checks/KIND/.
 # Shell: POSIX sh. Needs: awk, find, sed, sort, tr, mktemp. Optional: the ready tools in the check column.
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 REQ=${AIDE_REQUIREMENTS_SH:-$HERE/../../aide-requirements/scripts/requirements.sh}
@@ -16,7 +19,7 @@ A folder FILE means the folder and each file in it that a kind matches.
 A FILE for which no check runs gives "NOCHECK path" and exit 1, never a silent pass.
 Output: "FAIL ID path: message", "PASS ID path" with --verbose, one REVIEW line with the
 applicable rules that have no check, then "checked=N pass=N fail=N review=N".
-  --root DIR    workspace (default /workspace)
+  --root DIR    workspace (default: the office root)
   --checks DIR  check folder (default ../checks)
   --dry-run     print each file, its kinds, targets and checks; run nothing
   --drift       compare the check column with the "# rules:" line of each check script
@@ -179,7 +182,7 @@ drift() {
 }
 
 main() {
-  root=/workspace
+  root=$aide_root
   checks=$HERE/../checks
   verbose=0 dry=0 mode=lint
   while [ $# -gt 0 ]; do

@@ -10,6 +10,6 @@ need_agent
 bad=''
 for s in ".opencode/agents/$base.md" ".claude/agents/$base.md" ".codex/agents/$base.toml" ".github/agents/$base.agent.md"; do
   [ -f "$root/$s" ] || continue
-  grep -qF -- "/.agents/agents/$base.md" "$root/$s" || bad="$bad $s"
+  grep -qF -- ".agents/agents/$base.md" "$root/$s" || bad="$bad $s"
 done
 [ -z "$bad" ] || fail "stub does not point to the agent file:$bad"

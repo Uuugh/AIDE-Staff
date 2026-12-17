@@ -11,7 +11,7 @@ Load `aide-manager-skill-build` first. This level holds only what differs for do
 
 ## Steps
 
-1. List the templates: `sh /workspace/.agents/skills/aide-core/scripts/components.sh`. If it lists none, run `ls` on `aide-core/templates`.
+1. List the templates: `sh .agents/skills/aide-core/scripts/components.sh`. If it lists none, run `ls` on `aide-core/templates`.
 2. Ask for the kind of document, who reads it, and the required sections.
 3. Ask which fields a script fills (double-brace uppercase names) and which a person fills (`TODO:` lines). See the Reports section of `aide-core/SKILL.md` and `report.sh --help`.
 4. Build the template in the skill that owns it. Research reports go in `aide-core/templates/NAME.md`.
@@ -27,5 +27,5 @@ Load `aide-manager-skill-build` first. This level holds only what differs for do
 
 `workflow.txt` in this folder holds the steps of this kind of task.
 
-1. At the start, send workflow.txt unchanged: `todo.sh load TASK --file /workspace/.agents/skills/aide-manager-skill-build-template/workflow.txt`. Reason: the script then compares against the real source file.
+1. At the start, send workflow.txt unchanged: `todo.sh load TASK --file .agents/skills/aide-manager-skill-build-template/workflow.txt`. Reason: the script then compares against the real source file.
 

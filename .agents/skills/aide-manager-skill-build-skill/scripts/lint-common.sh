@@ -1,7 +1,10 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # lint-common.sh - lint the shared rules of the AIDE instruction files.
 # Shell: POSIX sh. Needs: awk, find, sed, sort, tr.
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
 usage() {
   cat <<'EOT'
@@ -30,7 +33,7 @@ STE rules (verbs, tense, vocabulary). Judgment rules stay with the reviewer.
 All checks are WARN only: it never fails.
 One WARN line per finding: file:line and a 60-character excerpt.
 --verbose also prints the number of files and lines compared.
-Default DIR: /workspace.
+Default DIR: the office root.
 Exit: 0 always, 2 usage error.
 EOT
 }
@@ -38,7 +41,7 @@ EOT
 usage_error() { printf 'lint-common.sh: %s\n' "$*" >&2; usage >&2; exit 2; }
 
 main() {
-  root=/workspace
+  root=$aide_root
   thr=0.8
   verbose=0
   while [ $# -gt 0 ]; do

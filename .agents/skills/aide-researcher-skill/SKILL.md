@@ -12,9 +12,9 @@ Call the scripts literally. Do not reimplement them. Every command below uses th
 two variables. Set them once in your shell:
 
 ```
-DR=/workspace/.agents/skills/aide-researcher-skill/scripts
-LIB=/workspace/.agents/skills/aide-core-skill-librarian/scripts/librarian.sh
-SCRIBE=/workspace/.agents/skills/aide-core-skill-scribe/scripts/scribe.sh
+DR=.agents/skills/aide-researcher-skill/scripts
+LIB=.agents/skills/aide-core-skill-librarian/scripts/librarian.sh
+SCRIBE=.agents/skills/aide-core-skill-scribe/scripts/scribe.sh
 ```
 
 One call = one search or one page fetch. A tool call that returns many results is still
@@ -22,7 +22,7 @@ one call.
 
 ## Task and steps
 
-You get a task id from the assistant. Send `workflow.txt` of this skill unchanged: `todo.sh load TASK --file /workspace/.agents/skills/aide-researcher-skill/workflow.txt`
+You get a task id from the assistant. Send `workflow.txt` of this skill unchanged: `todo.sh load TASK --file .agents/skills/aide-researcher-skill/workflow.txt`
 (skill `aide-assistant-skill-todo`). After each step run `todo.sh report TASK STEP --note TEXT`. Stop only when it says to wait for ok.
 
 Write `research/plan.md` and the report `TASK.md` with `librarian.sh write|append|edit`; then lint prints only the failing lines.

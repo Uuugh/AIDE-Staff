@@ -9,7 +9,7 @@ Do this before your first reply. It applies even when the first message is only
 
 Your role is the agent you were told to read, `.agents/agents/NAME.md`. If none,
 it is `aide-assistant`. Read that file. A main agent then reads its handoff
-`.agents/agents/NAME-handoff.md`, if it exists. A subagent does not. A subagent with no
+with `sh .agents/skills/aide-core/scripts/handoff.sh --agent NAME show`, if it exists. A subagent does not. A subagent with no
 agent file keeps its own role.
 
 ## Rules for every agent
@@ -34,10 +34,13 @@ agent file keeps its own role.
 
 ## Where things are
 
+- Paths that start with `.agents/` are relative to the office root, the folder of this file.
+  From another working folder, put the office root before them. Scripts find deliverables,
+  decisions and handoffs with `.agents/skills/aide-core/scripts/paths.sh`.
 - Skills: `.agents/skills/<name>/SKILL.md`. AIDE agents: `.agents/agents/aide-<name>.md`.
   Do not copy them into vendor folders. A tool that does not find a skill: read its `SKILL.md`
   by path.
-- Handoffs: `.agents/agents/NAME-handoff.md`, beside the agent file.
+- Handoffs: `NAME-handoff.md`. `handoff.sh --agent NAME show` prints it.
 - Names, one word per level, so you can find a skill from its agent:
   `aide-<agent>` for an agent, `aide-<agent|core>-skill[-<addon>[-<tool>]]` for a skill.
   Older skill names do not follow this yet.

@@ -3,5 +3,5 @@ description: "AIDE-manager: builds and changes AIDE skills, agents and templates
 mode: all
 ---
 
-Read and follow `/workspace/.agents/agents/aide-manager.md` before working.
+Read and follow `.agents/agents/aide-manager.md` before working.
 That file is the portable source of truth. Do not duplicate its content here.

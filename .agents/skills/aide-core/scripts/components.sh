@@ -1,7 +1,10 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # components.sh - print a Markdown table of all AIDE agents, skills and scripts (AIDE core).
 # Shell: POSIX sh. Needs: awk, basename, grep, sed.
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
 usage() {
   cat <<'EOF'
@@ -13,14 +16,14 @@ Prints a Markdown table: Type | Name | Purpose | Stubs.
   script: DIR/.agents/skills/aide-*/scripts/*.sh, named folder/script.
 Purpose is the first sentence of the description (script: the header comment on
 line 2), at most 89 characters. Stubs is - for skills and scripts.
-Options: --root DIR (default /workspace), --type TYPE (one type only), -h, --help.
+Options: --root DIR (default: the office root), --type TYPE (one type only), -h, --help.
 Exit: 0 ok, 2 usage error.
 EOF
 }
 
 usage_error() { printf 'components.sh: %s\n' "$*" >&2; usage >&2; exit 2; }
 
-root=/workspace
+root=$aide_root
 only=''
 
 while [ $# -gt 0 ]; do

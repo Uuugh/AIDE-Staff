@@ -1,10 +1,13 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # todo.sh - track and gate the workflow steps of a task.
 # Shell: POSIX sh. Needs: awk, sha256sum, mktemp, python3 (page); scribe.sh and opencode (page).
 # Exit codes: 0 ok, 1 refused or runtime failure, 2 usage error.
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
-ROOT=${AIDE_DELIVERABLES_DIR:-/workspace/deliverables}
+ROOT=$aide_deliverables
 OPENCODE=${AIDE_OPENCODE_CMD:-opencode}
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 SCRIBE=$HERE/../../aide-core-skill-scribe/scripts/scribe.sh

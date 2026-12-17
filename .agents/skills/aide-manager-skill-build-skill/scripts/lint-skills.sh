@@ -1,7 +1,10 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # lint-skills.sh - lint aide-* skills.
 # Shell: POSIX sh. Needs: awk, basename, grep, sed, sort, wc, tr. Optional: shellcheck.
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
 usage() {
   cat <<'EOF'
@@ -17,7 +20,7 @@ NAME is a skill folder name (aide-foo) or the short form (foo).
         that SKILL.md names does not exist; a script fails "sh -n" or ShellCheck.
   WARN: TODO-AIDE: markers; ShellCheck not installed.
 Prints only WARN and FAIL lines plus a summary line, unless --verbose is set.
-Default DIR: /workspace.
+Default DIR: the office root.
 Exit: 0 no failures, 1 failures, 2 usage error.
 EOF
 }
@@ -126,7 +129,7 @@ lint_skill() { # dir
 }
 
 main() {
-  root=/workspace
+  root=$aide_root
   while [ $# -gt 0 ]; do
     case $1 in
       -h|--help) usage; return 0 ;;

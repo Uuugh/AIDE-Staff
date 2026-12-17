@@ -1,12 +1,15 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # workflow.sh - gated build workflow of AIDE-manager: one step at a time, state per topic.
 # Shell: POSIX sh. Needs: awk, grep, sed, date; shellcheck for step 5.1.
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 SKILLS=$(CDPATH='' cd -- "$HERE/../.." && pwd)
 WS=$(CDPATH='' cd -- "$SKILLS/../.." && pwd)
-ROOT=${AIDE_DELIVERABLES_DIR:-/workspace/deliverables}
+ROOT=$aide_deliverables
 REQ=$SKILLS/aide-requirements/scripts/requirements.sh
 CORE=$SKILLS/aide-core/scripts
 BUILD=$SKILLS/aide-manager-skill-build/scripts
@@ -25,7 +28,7 @@ Usage:
   workflow.sh status [TOPIC]
 TOPIC: lowercase letters, digits and hyphens. State and artifacts:
   ROOT/aide-manager/DATE-VERB-TOPIC.d/ (a librarian task), or an existing ROOT/TOPIC.d/
-ROOT: \$AIDE_DELIVERABLES_DIR, else /workspace/deliverables (now: $ROOT)
+ROOT: \$AIDE_DELIVERABLES_DIR, else the paths.sh default (now: $ROOT)
 A relative --evidence PATH is read from TOPIC.d first, then from the current folder.
 --approved records that the user said yes. Pass it only after that yes.
 Exit: 0 ok, 1 refused or runtime failure, 2 usage error.
@@ -183,7 +186,7 @@ EOF
     5.4) echo "The script runs lint-all.sh when you run done. Fix each FAIL first." ;;
     5.5) flag=' --approved'; cat <<EOF
 Write the commit message to the evidence file. Show it to the user and wait for a yes.
-  sh $CORE/commit.sh commit --repo /workspace/repo/AIDE-Staff -m "\$(cat $DIR/commit-message.txt)" --approved
+  sh $CORE/commit.sh commit --repo $aide_source -m "\$(cat $DIR/commit-message.txt)" --approved
 Run done after the commit succeeds. For a report to the user, use aide-core-skill-scribe.
 EOF
       ;;

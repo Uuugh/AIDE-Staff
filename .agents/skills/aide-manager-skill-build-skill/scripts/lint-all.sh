@@ -1,7 +1,10 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # lint-all.sh - run lint-skills.sh, lint-agents.sh and lint-common.sh and sum their counts.
 # Shell: POSIX sh. Needs: dirname, mktemp.
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
 usage() {
   cat <<'EOF'
@@ -12,7 +15,7 @@ Prints the WARN and FAIL lines of the three linters, then one line:
 checked=N fail=N warn=N (the sums of the three linters).
 The rules are in the linters (see --help of each). lint-common.sh only warns.
 --verbose is passed to the linters. --strict is accepted and has no extra effect.
-Default DIR: /workspace.
+Default DIR: the office root.
 Exit: 0 no failures, 1 failures, 2 usage error.
 EOF
 }
@@ -58,7 +61,7 @@ run_lint() { # script name; extra args follow
 }
 
 main() {
-  root=/workspace
+  root=$aide_root
   verbose=0
   here=$(dirname -- "$0")
   while [ $# -gt 0 ]; do

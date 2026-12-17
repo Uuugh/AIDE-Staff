@@ -1,12 +1,15 @@
 #!/bin/sh
+# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # librarian.sh - file the deliverables and working records of agent tasks.
 # Shell: POSIX sh. Needs: awk, grep, sed, date, mktemp; python3 for edit; scribe.sh and pandoc for index.
 # Exit codes: 0 ok, 1 refused or runtime failure, 2 usage error.
 set -eu
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 SCRIBE=$HERE/../../aide-core-skill-scribe/scripts/scribe.sh
-ROOT=${AIDE_DELIVERABLES_DIR:-/workspace/deliverables}
+ROOT=$aide_deliverables
 VERBS='create change fix compare research review help'
 DAY='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
 TAB=$(printf '\t')
@@ -31,7 +34,7 @@ VERB: $VERBS
 AGENT, SUBJECT: lowercase letters, digits and hyphens.
 Layout: ROOT/AGENT/DATE-VERB-SUBJECT.html and ROOT/AGENT/DATE-VERB-SUBJECT.d/
 A helper uses the TASK of the owner, so it writes into the owner's folder.
-ROOT: \$AIDE_DELIVERABLES_DIR, else /workspace/deliverables (now: $ROOT)
+ROOT: \$AIDE_DELIVERABLES_DIR, else the paths.sh default (now: $ROOT)
 Text that looks like a secret is refused.
 Exit: 0 ok, 1 refused or runtime failure (run: CMD failed), 2 usage error.
 EOF

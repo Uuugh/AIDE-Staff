@@ -8,7 +8,7 @@ metadata:
 # Manager skill
 
 The script holds the steps and their state for each topic. Models forget steps; the script does not.
-Below, `WF` is `sh /workspace/.agents/skills/aide-manager-skill/scripts/workflow.sh`.
+Below, `WF` is `sh .agents/skills/aide-manager-skill/scripts/workflow.sh`.
 
 ## Steps
 
