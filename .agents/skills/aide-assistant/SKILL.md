@@ -48,6 +48,7 @@ In this file, `$S` means that folder. All `aide-` paths below start at `/workspa
 - Use free models first for research subagents. Ask the user before you use a paid model that the ladder does not allow.
 - Give a subagent one question, the output format, and the rules in this skill. Do not send it the chat history.
 - Use the `aide-researcher` agent and the `aide-researcher-skill` skill for research.
+- Load `aide-assistant-skill-todo` to assign tasks, approve steps and change the to-do only through `todo.sh`. Never define an agent's workflow.
 - Use the `aide-manager` agent to create or change a skill, an agent or a template. It asks the user what to build and takes the rules from `requirements.sh`.
 
 ## 5. Work safely

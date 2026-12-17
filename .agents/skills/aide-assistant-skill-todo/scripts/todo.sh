@@ -1,0 +1,289 @@
+#!/bin/sh
+# todo.sh - track and gate the workflow steps of a task.
+# Shell: POSIX sh. Needs: awk, sha256sum, mktemp, python3 (page); scribe.sh and opencode (page).
+# Exit codes: 0 ok, 1 refused or runtime failure, 2 usage error.
+set -eu
+
+ROOT=${AIDE_DELIVERABLES_DIR:-/workspace/deliverables}
+OPENCODE=${AIDE_OPENCODE_CMD:-opencode}
+HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+SCRIBE=$HERE/../../aide-core-skill-scribe/scripts/scribe.sh
+LIST=staff-todo
+LOCK=''
+TAB=$(printf '\t')
+
+usage() {
+	cat <<USAGE
+Usage: todo.sh [--list NAME] COMMAND
+  assign TASK AGENT                      give a task to an agent
+  load TASK --file WORKFLOWFILE          store the workflow of the task
+  report TASK STEP [--evidence PATH]     agent: the next step is done
+  ok TASK STEP                           assistant: approve a reported step
+  reject TASK STEP --why TEXT            assistant: send a reported step back
+  status [TASK]                          show steps; flag STALE workflows
+  page                                   rebuild the workflow blocks, render and publish
+  list [N] [--open]                      show every numbered line, or line N and below
+  next                                   the focused items, else the first open one
+  add TEXT [--section S]                 new item (default section: "In order")
+  done N | reopen N | edit N TEXT        change one item
+  focus N...                             mark items with the arrow; clears other items
+  remove N --why TEXT                    delete an item; a copy goes to removed.log
+N is a stable id: items are never renumbered, and a removed id is not used again.
+Lines below an item are numbered by position (5.2.1.1); A.. are the agents and skills.
+focus, report, ok, reject, status and load accept these numbers. done and edit take items only.
+A step in WORKFLOWFILE is a line with no indent: "1.1 Title", "2. Title" or "[ ] 1.2 Title".
+State: $ROOT/$LIST.d/tasks. Default list: staff-todo.
+Exit: 0 ok, 1 refused or runtime failure, 2 usage error.
+USAGE
+}
+
+die() { printf 'todo: %s\n' "$*" >&2; exit 1; }
+bad() { printf 'todo: %s\nTry: todo.sh --help\n' "$*" >&2; exit 2; }
+cleanup() { [ -z "$LOCK" ] || rmdir -- "$LOCK" 2>/dev/null || :; }
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+lock() {
+	mkdir -p -- "$DIR" || die "cannot create $DIR"
+	n=0
+	until mkdir -- "$DIR/.lock" 2>/dev/null; do
+		n=$((n + 1))
+		[ "$n" -lt 30 ] || die "locked: $DIR/.lock (remove it if no todo.sh runs)"
+		sleep 1
+	done
+	LOCK=$DIR/.lock
+}
+
+clean() { printf '%s' "$1" | tr '\t\r\n' '   '; }
+
+# resolve TASK [STEP]: accept the dotted numbers of the page. Sets R_TASK and R_STEP.
+resolve() {
+	R_TASK=$1
+	R_STEP=${2:-}
+	[ -f "$DIR/$LIST.md" ] || return 0
+	case $1 in '' | *[!A-Za-z0-9._-]*) return 0 ;; esac
+	r=$(python3 -I "$HERE/todo.py" resolve "$DIR/$LIST.md" "$DIR" "$@") || die "cannot read the list"
+	R_TASK=${r%% *}
+	R_STEP=${r#* }
+}
+
+task_dir() {
+	case $1 in '' | [!A-Za-z0-9]* | *[!A-Za-z0-9._-]*) bad "bad task '$1'" ;; esac
+	T=$DIR/tasks/$1
+}
+
+need_task() { [ -f "$T/agent" ] || die "no such task; run assign first"; }
+need_workflow() { need_task; [ -f "$T/steps" ] || die "no workflow loaded; run load first"; }
+
+sha() { sha256sum <"$1" | cut -d' ' -f1; }
+
+stale() {
+	src=$(cat "$T/source")
+	[ ! -f "$src" ] || [ "$(sha "$src")" != "$(cat "$T/sha")" ]
+}
+
+warn_stale() {
+	! stale || printf 'todo: STALE: the workflow file changed since load: %s\n' "$(cat "$T/source")" >&2
+}
+
+# state_of STEP: print "status<TAB>info" (status: open, waiting, ok, rejected).
+state_of() {
+	S=$1 awk -F'\t' '$1 == ENVIRON["S"] { print $2 "\t" $4; f = 1 } END { if (!f) print "open\t" }' "$T/state"
+}
+
+# set_state STEP STATUS INFO: the title column lets load keep unchanged steps.
+set_state() {
+	S=$1 V=$2 I=$3 awk -F'\t' '
+		FNR == NR { if ($1 == ENVIRON["S"]) title = $2; next }
+		$1 != ENVIRON["S"] { print }
+		END { print ENVIRON["S"] "\t" ENVIRON["V"] "\t" title "\t" ENVIRON["I"] }
+	' "$T/steps" "$T/state" >"$T/state.new"
+	mv -- "$T/state.new" "$T/state"
+}
+
+has_step() { S=$1 awk -F'\t' '$1 == ENVIRON["S"] { f = 1 } END { exit !f }' "$T/steps"; }
+
+next_step() {
+	awk -F'\t' 'FILENAME == ARGV[1] { if ($2 == "ok") done[$1] = 1; next }
+		!($1 in done) { print $1; exit }' "$T/state" "$T/steps"
+}
+
+cmd_assign() {
+	[ $# -eq 2 ] || bad "assign needs TASK AGENT"
+	task_dir "$1"
+	case $2 in '' | *[!A-Za-z0-9._-]*) bad "bad agent '$2'" ;; esac
+	lock
+	if [ -f "$T/agent" ]; then
+		[ "$(cat "$T/agent")" = "$2" ] || die "task $1 belongs to $(cat "$T/agent")"
+	else
+		mkdir -p -- "$T"
+		printf '%s\n' "$2" >"$T/agent"
+		[ ! -f "$DIR/$LIST.md" ] ||
+			python3 -I "$HERE/todo.py" target "$DIR/$LIST.md" "$DIR" "$1" >"$T/target"
+	fi
+	printf 'assigned %s to %s\n' "$1" "$2"
+}
+
+cmd_load() {
+	[ $# -eq 3 ] && [ "$2" = --file ] || bad "load needs TASK --file WORKFLOWFILE"
+	task_dir "$1"
+	[ -f "$3" ] || die "no such file: $3"
+	resolve "$1"
+	set -- "$R_TASK" "$2" "$3"
+	src=$(CDPATH='' cd -- "$(dirname -- "$3")" && pwd)/$(basename -- "$3")
+	lock
+	need_task
+	cp -- "$src" "$T/workflow.new"
+	awk '{
+		sub(/\r$/, ""); gsub(/\t/, " "); sub(/^\[[ xX]\] /, "")
+		if (match($0, /^[0-9]+(\.[0-9]+)+[.)]? +/) || match($0, /^[0-9]+[.)] +/)) {
+			id = substr($0, 1, RLENGTH); title = substr($0, RLENGTH + 1)
+			sub(/ +$/, "", id); sub(/[.)]$/, "", id)
+			if (seen[id]++) { print "todo: step id twice: " id > "/dev/stderr"; bad = 1 }
+			print id "\t" title
+		}
+	} END { exit bad }' "$T/workflow.new" >"$T/steps.new" || die "workflow not loaded"
+	[ -s "$T/steps.new" ] || die "no step lines in $src (see --help)"
+	touch "$T/state"
+	awk -F'\t' 'FILENAME == ARGV[1] { t[$1] = $2; next } ($1 in t) && t[$1] == $3' \
+		"$T/steps.new" "$T/state" >"$T/state.new"
+	mv -- "$T/state.new" "$T/state"
+	mv -- "$T/steps.new" "$T/steps"
+	sha "$T/workflow.new" >"$T/sha"
+	mv -- "$T/workflow.new" "$T/workflow"
+	printf '%s\n' "$src" >"$T/source"
+	tr '\t' ' ' <"$T/steps"
+}
+
+cmd_report() {
+	evidence=''
+	if [ $# -eq 4 ] && [ "$3" = --evidence ]; then
+		[ -e "$4" ] || die "no such evidence: $4"
+		evidence=$(clean "$4")
+	else
+		[ $# -eq 2 ] || bad "report needs TASK STEP [--evidence PATH]"
+	fi
+	resolve "$1" "$2"
+	set -- "$R_TASK" "$R_STEP"
+	task_dir "$1"
+	lock
+	need_workflow
+	has_step "$2" || die "no step $2 in task $1"
+	next=$(next_step)
+	[ -n "$next" ] || die "all steps of task $1 are approved"
+	[ "$2" = "$next" ] || die "refused: next step is $next, and it needs the assistant's ok first"
+	cur=$(state_of "$2")
+	[ "${cur%%"$TAB"*}" != waiting ] || die "refused: step $2 already waits for the assistant's ok"
+	set_state "$2" waiting "$evidence"
+	warn_stale
+	printf 'reported %s %s: stop and wait for ok\n' "$1" "$2"
+}
+
+decide() {
+	resolve "$1" "$2"
+	set -- "$R_TASK" "$R_STEP" "$3" "$4"
+	task_dir "$1"
+	lock
+	need_workflow
+	has_step "$2" || die "no step $2 in task $1"
+	cur=$(state_of "$2")
+	[ "${cur%%"$TAB"*}" = waiting ] || die "refused: step $2 is not waiting (${cur%%"$TAB"*})"
+	set_state "$2" "$3" "$4"
+	warn_stale
+	printf '%s %s %s\n' "$3" "$1" "$2"
+}
+
+cmd_status() {
+	[ $# -le 1 ] || bad "status takes one TASK at most"
+	if [ $# -eq 1 ]; then resolve "$1"; set -- "$R_TASK"; task_dir "$1"; need_task; set -- "$T"; else set -- "$DIR"/tasks/*; fi
+	for T in "$@"; do
+		[ -f "$T/agent" ] || continue
+		if [ ! -f "$T/steps" ]; then
+			printf '%s %s: no workflow loaded\n' "${T##*/}" "$(cat "$T/agent")"
+			continue
+		fi
+		flag=''
+		! stale || flag=' STALE'
+		printf '%s %s%s\n' "${T##*/}" "$(cat "$T/agent")" "$flag"
+		awk -F'\t' 'FILENAME == ARGV[1] { s[$1] = $2; i[$1] = $4; next }
+			{ v = ($1 in s) ? s[$1] : "open"
+			  printf "  [%s] %s %s%s\n", v == "ok" ? "x" : " ", $1, $2,
+			    v == "waiting" ? " (waiting for ok: " i[$1] ")" : v == "rejected" ? " (rejected: " i[$1] ")" : "" }' \
+			"$T/state" "$T/steps"
+	done
+}
+
+# cmd_item COMMAND [ARGS]: read or change the list items, under the lock.
+cmd_item() {
+	md=$DIR/$LIST.md
+	[ -f "$md" ] || die "missing list: $md"
+	c=$1
+	shift
+	lock
+	python3 -I "$HERE/todo.py" "$c" "$md" "$DIR" "$@"
+}
+
+cmd_page() {
+	[ $# -eq 0 ] || bad "page takes no argument"
+	lock
+	md=$DIR/$LIST.md
+	[ -f "$md" ] || die "missing list: $md"
+	[ -f "$DIR/artifact-id" ] || die "missing $DIR/artifact-id"
+	stale_tasks=''
+	for T in "$DIR"/tasks/*; do
+		[ -f "$T/steps" ] || continue
+		! stale || stale_tasks="$stale_tasks ${T##*/}"
+	done
+	# shellcheck disable=SC2086 # task ids hold no spaces or globs
+	python3 -I "$HERE/todo.py" render "$md" "$DIR" $stale_tasks || die "render failed"
+	PANDOC=${PANDOC:-$(command -v pandoc || find /tmp/claude-0 -name pandoc -type f -perm -u+x 2>/dev/null | head -n 1)}
+	export PANDOC
+	AIDE_DELIVERABLES_DIR=$ROOT sh "$SCRIBE" format "$LIST" >/dev/null || die "format failed"
+	AIDE_DELIVERABLES_DIR=$ROOT sh "$SCRIBE" publish "$LIST" >/dev/null || die "publish failed"
+	id=$(cat "$DIR/artifact-id")
+	body=$(python3 -I -c 'import json,sys;print(json.dumps({"files":{"index.html":open(sys.argv[1]).read()},"entry":"index.html"}))' "$DIR/publish/index.html")
+	out=$("$OPENCODE" api patch "/api/experimental/artifacts/$id" --data "$body" 2>/dev/null) || die "page NOT updated"
+	# A test stub (AIDE_OPENCODE_CMD) prints nothing; the real opencode returns the id.
+	if [ -z "${AIDE_OPENCODE_CMD:-}" ]; then
+		case $out in *"\"$id\""*) ;; *) die "page NOT updated" ;; esac
+	fi
+	printf 'page updated\n'
+}
+
+while [ $# -gt 0 ]; do
+	case $1 in
+		-h | --help) usage; exit 0 ;;
+		--list) [ $# -ge 2 ] || bad "--list needs a value"; LIST=$2; shift 2 ;;
+		*) break ;;
+	esac
+done
+case $LIST in '' | -* | *[!a-z0-9-]*) bad "bad list '$LIST'" ;; esac
+DIR=$ROOT/$LIST.d
+[ $# -gt 0 ] || bad "no command"
+cmd=$1
+shift
+case $cmd in
+	assign) cmd_assign "$@" ;;
+	load) cmd_load "$@" ;;
+	report) cmd_report "$@" ;;
+	ok) [ $# -eq 2 ] || bad "ok needs TASK STEP"; decide "$1" "$2" ok '' ;;
+	reject)
+		[ $# -eq 4 ] && [ "$3" = --why ] && [ -n "$4" ] || bad "reject needs TASK STEP --why TEXT"
+		decide "$1" "$2" rejected "$(clean "$4")" ;;
+	status) cmd_status "$@" ;;
+	page) cmd_page "$@" ;;
+	list)
+		[ $# -le 2 ] || bad "list takes [N] [--open]"
+		cmd_item list "$@" ;;
+	next) [ $# -eq 0 ] || bad "next takes no argument"; cmd_item next ;;
+	add)
+		if [ $# -eq 3 ] && [ "$2" = --section ]; then cmd_item add "$1" "$3"
+		else [ $# -eq 1 ] || bad "add needs TEXT [--section S]"; cmd_item add "$1" "In order"; fi ;;
+	done | reopen) [ $# -eq 1 ] || bad "$cmd needs N"; cmd_item "$cmd" "$1" ;;
+	edit) [ $# -eq 2 ] || bad "edit needs N TEXT"; cmd_item edit "$@" ;;
+	focus) [ $# -ge 1 ] || bad "focus needs N..."; cmd_item focus "$@" ;;
+	remove)
+		[ $# -eq 3 ] && [ "$2" = --why ] && [ -n "$3" ] || bad "remove needs N --why TEXT"
+		cmd_item remove "$1" "$3" ;;
+	*) bad "unknown command $cmd" ;;
+esac

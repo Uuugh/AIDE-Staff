@@ -1,0 +1,49 @@
+---
+name: aide-assistant-skill-todo
+description: "Use whenever a subagent works through a workflow, such as aide-manager, and when anyone assigns, reports, approves, rejects or shows progress of such a task or updates the to-do page. Gates each step with scripts/todo.sh."
+metadata:
+  source: local
+---
+
+# AIDE to-do gate
+
+The assistant assigns a task and approves each step. The subagent owns its workflow and reports each step. The assistant only watches progress and never defines or changes the workflow. Reason: the owner of a workflow keeps it correct.
+
+Run `sh /workspace/.agents/skills/aide-assistant-skill-todo/scripts/todo.sh COMMAND`. `--help` lists the commands.
+
+## Workflow
+
+1. Assistant: run `assign <task> <agent>`, then start the subagent with the task id.
+2. Subagent: write your own workflow to a file, run `load <task> --file <file>`, and send the steps to the assistant.
+3. Subagent: do one step, run `report <task> <step> --evidence <path>`, return to the assistant and stop.
+4. Assistant: check the evidence, then run `ok <task> <step>` or `reject <task> <step> --why <text>`.
+5. Subagent: after an ok, do the next step. After a reject, repair the same step and report it again.
+6. Either: run `status <task>`. If it shows the stale flag, the subagent runs `load` again and tells the assistant.
+7. Either: run `page` to update the to-do web page.
+
+## The list
+
+Change the to-do only with the script, never by hand. Reason: the script locks the file and keeps its format.
+
+- `list [--open]` and `next` show the items and what comes next.
+- `add <text> [--section <name>]`, `done <n>`, `reopen <n>`, `edit <n> <text>`, `focus <n>...` and `remove <n> --why <text>` change items.
+- Every line has a number, for example `5.2`. Nested numbers follow the position, so read them again after `page`.
+- Item numbers are stable ids. They are never renumbered or used again, so saved references stay correct.
+
+## Workflow file
+
+- A step is a line with no indent: an id, a space, a title. Examples: `1.1 Interview`, `2. Research`, `[ ] 1.2 Confirm`.
+- An id is digits with optional dots. A single number needs a `.` or `)` after it.
+- All other lines are ignored. Steps run in file order, and each id occurs once.
+- `load` again keeps the state of each step whose id and title did not change.
+
+## Rules
+
+- Only the assistant runs `ok` and `reject`. Reason: a step approved by its own author is not checked.
+- Do not edit the state files. Reason: the script owns them and locks each write.
+- `status` flags a task as stale when the loaded file changed or is gone. Reason: the agent then follows an old workflow.
+- `page` does the work of the old `update.sh`. Do not run both at once. Reason: `update.sh` takes no lock.
+
+## Place in the page
+
+`page` puts the steps under the top-level to-do item with the task number. Else under the line with the agent name, else in a section "Tracked tasks".

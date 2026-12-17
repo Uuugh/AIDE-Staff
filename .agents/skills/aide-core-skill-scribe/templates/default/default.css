@@ -37,3 +37,4 @@ li.collapsed>ul,li.collapsed>ol{display:none}
 body{background:#fff}nav,.theme,.tri{display:none}.wrap{display:block;padding:0}main{border:0;padding:0}
 li.collapsed>ul,li.collapsed>ol{display:block}
 a{color:#000}pre{background:#fff;color:#000;border:1px solid #000}pre,table,.step{break-inside:avoid}}
+li.current>label,li.current>p>label{display:block;border-left:4px solid #58a6ff;background:rgba(88,166,255,.14);color:#2f81f7;font-weight:700;padding:.15rem .4rem;border-radius:3px}

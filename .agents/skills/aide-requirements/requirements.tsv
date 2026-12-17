@@ -208,3 +208,8 @@ R206	The reviewer reviews skills, agents and code against requirements.	Requirem
 R207	The reviewer runs the linter first, then judges only what the linter cannot.	Scripts are exact and cost no model usage.	aide-reviewer,aide-reviewer-skill	active		
 R208	The reviewer reports pass or fail by requirement id, with evidence.	A verdict without id and evidence cannot be verified.	aide-reviewer,aide-reviewer-skill	active		
 R209	The reviewer never fixes or edits what it reviews.	The one who judges must not change the work under review.	aide-reviewer,aide-reviewer-skill	active		
+R210	Run each manager as a subagent, never as the main agent.	The user: the assistant gates the manager's work.	agent,aide-manager	active		
+R211	When given a task, read your own workflow file and send it to the assistant before the first step.	Each manager owns its workflow; a saved copy shows when an agent is on an old one.	agent,aide-manager	active		
+R212	Report each finished step through the todo script, then wait for the assistant's ok before the next step.	The todo script and the assistant are the gate.	agent,aide-manager,aide-assistant-skill-todo	active		
+R213	Track and gate the workflow; do not define it or carry its steps.	The workflow belongs to the manager; the assistant monitors progress.	aide-assistant-skill-todo	active		
+R214	Save each received workflow with its task and flag it when the source file has changed.	An agent on an old workflow must be obvious.	aide-assistant-skill-todo	active		

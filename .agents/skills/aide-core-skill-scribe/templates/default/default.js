@@ -29,6 +29,18 @@
     });
   });
 
+  // Current items: a task whose own text holds the mark \u25B6 is highlighted and its parents open.
+  Array.prototype.forEach.call(document.querySelectorAll('li'), function (li) {
+    var own = li.querySelector(':scope > label, :scope > p > label');
+    if (!own || own.textContent.indexOf('\u25B6') === -1) return;
+    li.classList.add('current');
+    for (var up = li.parentElement && li.parentElement.closest('li'); up; up = up.parentElement.closest('li')) {
+      up.classList.remove('collapsed');
+      var t = up.querySelector(':scope > .tri');
+      if (t) t.setAttribute('aria-expanded', 'true');
+    }
+  });
+
   // 2. Light/dark button at the top of every page. Default: the system setting.
   var KEY = 'aide-theme';
   var saved = null;
