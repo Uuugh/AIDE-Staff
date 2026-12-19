@@ -1,3 +1,4 @@
+# Doc: https://developers.openai.com/codex/subagents. No read-only field exists here: sandbox_mode and permissions are not read from custom agent files, so edits cannot be denied in this stub.
 name = "aide-reviewer"
 description = "Reviews skills, agents and code against the AIDE requirements. Runs the linter first, reports pass or fail by requirement id with evidence, never edits. Use for review, check or audit requests."
 developer_instructions = """
