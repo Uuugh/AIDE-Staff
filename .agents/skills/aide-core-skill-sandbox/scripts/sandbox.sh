@@ -8,6 +8,7 @@ BOX=${AIDE_SANDBOX_DIR:-${AIDE_HOME:-/home/aide}/sandbox}
 usage() {
   cat <<'EOF'
 Usage: sandbox.sh new --job FILE [--code DIR]   write job.md and code/ (replaces the old job)
+       sandbox.sh run                           start the job through the runner and print the result
        sandbox.sh result                        print the exit status and the log
        sandbox.sh --help
 Folder: $AIDE_SANDBOX_DIR, default $AIDE_HOME/sandbox.
@@ -39,7 +40,7 @@ new_job() {
   : > "$BOX/code/fake-dri/card0"
   : > "$BOX/code/fake-dri/renderD128"
   printf '\n\nNo GPU here. To test install.sh, set AIDE_GPU=/home/aide/sandbox/code/fake-dri\n' >> "$BOX/job.md"
-  printf 'Job ready in %s. Ask the user to run: aide-sandbox\n' "$BOX"
+  printf 'Job ready in %s. Run: sandbox.sh run (or the user runs aide-sandbox)\n' "$BOX"
 }
 
 show_result() {
@@ -53,9 +54,37 @@ show_result() {
   tail -n 200 "$BOX/out/result.log"
 }
 
+# Start the job through the runner container: it deletes the file "run" and starts the sandbox.
+run_job() {
+  [ $# -eq 0 ] || usage_error "run takes no argument"
+  { [ -f "$BOX/job.md" ] && [ ! -L "$BOX/job.md" ]; } || die "no job: run sandbox.sh new first"
+  [ ! -e "$BOX/run" ] || die "a start request is already waiting: the runner is not running? The user must run: aide-sandbox"
+  rm -rf -- "$BOX/out"
+  : > "$BOX/run"
+  wait=${SANDBOX_TIMEOUT:-900}
+  i=0
+  while [ -e "$BOX/run" ]; do
+    i=$((i + 1))
+    if [ "$i" -gt 15 ]; then
+      rm -f -- "$BOX/run"
+      die "the runner did not take the request in 30 s. It is not installed or not running. The user must run: aide-sandbox"
+    fi
+    sleep 2
+  done
+  printf 'Runner started the sandbox. Waiting for out/status (up to %s s).\n' "$((wait + 120))"
+  i=0
+  while [ ! -f "$BOX/out/status" ]; do
+    i=$((i + 5))
+    [ "$i" -le "$((wait + 120))" ] || die "no result after $((wait + 120)) s. Look at $BOX/out-runner.log"
+    sleep 5
+  done
+  show_result
+}
+
 case ${1:-} in
   new) shift; new_job "$@" ;;
+  run) shift; run_job "$@" ;;
   result) shift; show_result "$@" ;;
   -h|--help) usage ;;
-  *) usage_error "need new or result" ;;
+  *) usage_error "need new, run or result" ;;
 esac

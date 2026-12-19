@@ -8,15 +8,14 @@ metadata:
 # AIDE sandbox
 
 The sandbox is a second, throwaway AIDE. It runs one agent job in a new container, without your SSH key, projects, config or password.
-You prepare the job and read the results. The user starts it, because you have no docker.
+You prepare the job and start it through the runner container. You have no docker yourself.
 
 ## Steps
 
 1. Run `sh .agents/skills/aide-core-skill-sandbox/scripts/sandbox.sh new --job job.md`. That file holds the prompt for the sandbox agent.
 2. Add the code under test with `--code DIR`. Put a skill at `DIR/.agents/skills/NAME/` so that the sandbox agent finds it.
-3. Ask the user to run `aide-sandbox` on the host.
-4. Run `sandbox.sh result`. It shows the exit status and the log.
-5. To compare two skills, run one job for each. Copy the result away before the next job.
+3. Run `sandbox.sh run`. The runner container starts the sandbox, and the script prints the result. If it says the runner is not running, ask the user to run `aide-sandbox` on the host, then run `sandbox.sh result`.
+4. To compare two skills, run one job for each. Copy the result away before the next job.
 
 ## What a run does
 
