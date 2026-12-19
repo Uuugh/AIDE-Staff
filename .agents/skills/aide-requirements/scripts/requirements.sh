@@ -241,8 +241,10 @@ cmd_check() {
     ids=$(awk -F'\t' 'NR > 1 { print $1 }' "$DECISIONS")
   fi
   have_dec=0; [ -f "$DECISIONS" ] && have_dec=1
-  awk -F'\t' -v have="$have_dec" -v idlist="$ids" '
-    BEGIN { n = split(idlist, x, "\n"); for (i = 1; i <= n; i++) dec[x[i]] = 1; bad = 0 }
+  rule_ids=$(awk -F'\t' 'NR > 1 { print $1 }' "$FILE")
+  awk -F'\t' -v have="$have_dec" -v idlist="$ids" -v rlist="$rule_ids" '
+    BEGIN { n = split(idlist, x, "\n"); for (i = 1; i <= n; i++) dec[x[i]] = 1
+            m = split(rlist, y, "\n"); for (i = 1; i <= m; i++) rid[y[i]] = 1; bad = 0 }
     function err(m) { printf "line %d: %s\n", NR, m; bad = 1 }
     NR == 1 {
       if ($0 == "id\ttext\treason\tapplies_to\tstatus\tretired") cols = 6
@@ -256,6 +258,8 @@ cmd_check() {
       else if ($1 in seen) err("duplicate id " $1)
       seen[$1] = 1
       if ($2 == "") err($1 " has empty text")
+      t = $2 " " $3; gsub(/[^A-Za-z0-9]+/, " ", t); nw = split(t, w, " ")
+      for (i = 1; i <= nw; i++) if (w[i] ~ /^R[0-9]+$/ && !(w[i] in rid)) err($1 " names " w[i] ", which is not a rule")
       if ($4 == "") err($1 " has empty applies_to")
       if ($5 == "active") {
         if ($3 == "") err($1 " is active and has no reason")

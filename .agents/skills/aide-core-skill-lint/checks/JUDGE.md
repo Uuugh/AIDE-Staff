@@ -153,3 +153,4 @@ These active rules have no check script. The reviewer judges them by reading (ai
 - R232	aide-assistant	wording, order or choice of the agent that a file cannot show
 - R233	aide-assistant	needs reading of the text or of the agent or user behaviour; no file shows it
 - R235	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R238	all	needs reading to tell a patch on a symptom from a fix of the cause

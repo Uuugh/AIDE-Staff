@@ -90,14 +90,13 @@ discover() {
 # run_one KIND/NAME FILE: rc 0 pass, 1 fail, 3 not applicable; message in msg
 run_one() {
   name=${1#*/}
-  rc=0
+  rc=0 msg=''
   if [ -f "$checks/$1.sh" ]; then
     msg=$(sh "$checks/$1.sh" "$2" "$root" </dev/null 2>&1) || rc=$?
     case $rc in 0 | 1 | 3) ;; *) msg="check $1 broke (exit $rc)"; rc=1 ;; esac
   elif command -v "$name" >/dev/null 2>&1; then
     if [ ! -f "$2" ]; then rc=3; return 0; fi
-    "$name" "$2" </dev/null >/dev/null 2>&1 || rc=1
-    msg="$name reports findings"
+    "$name" "$2" </dev/null >/dev/null 2>&1 || { rc=1; msg="$name reports findings"; }
   else
     rc=1; msg="check is missing: $1"
   fi
@@ -120,7 +119,12 @@ lint_path() {
       if [ "$dry" = 1 ]; then printf '  %s %s\n' "$id" "$c"; ran=$((ran + 1)); continue; fi
       run_one "$c" "$path"
       case $rc in
-        0) [ "$state" = 1 ] || state=0 ;;
+        0) if [ -n "$msg" ]; then
+             printf '%s\n' "$msg" | sed "s#^#REVIEW $id $rel: #" >> "$tmp/notes"
+             [ "$state" = 1 ] || state=4
+           else
+             case $state in 1 | 4) ;; *) state=0 ;; esac
+           fi ;;
         1) state=1; why="${why:+$why; }$msg" ;;
       esac
     done
@@ -212,6 +216,7 @@ main() {
     return
   fi
   : > "$tmp/review"
+  : > "$tmp/notes"
   checked=0 pass=0 fail=0 explicit=0 ran=0 nocheck=0
   if [ $# -gt 0 ]; then
     for a in "$@"; do
@@ -223,8 +228,10 @@ main() {
     while IFS= read -r a <&3; do lint_path "$a"; done 3< "$tmp/files"
   fi
   review=$(LC_ALL=C sort -u "$tmp/review" | sort -k1.2n | tr '\n' ' ')
+  notes=$(wc -l < "$tmp/notes" | tr -d ' ')
+  [ "$notes" -eq 0 ] || LC_ALL=C sort -u "$tmp/notes"
   [ -z "$review" ] || printf 'REVIEW %s\n' "${review% }"
-  printf 'checked=%s pass=%s fail=%s review=%s\n' "$checked" "$pass" "$fail" "$(printf '%s' "$review" | wc -w | tr -d ' ')"
+  printf 'checked=%s pass=%s fail=%s review=%s\n' "$checked" "$pass" "$fail" "$(( $(printf '%s' "$review" | wc -w | tr -d ' ') + notes ))"
   [ "$fail" -eq 0 ] && [ "$nocheck" -eq 0 ]
 }
 

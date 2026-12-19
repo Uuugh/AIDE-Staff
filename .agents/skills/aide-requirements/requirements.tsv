@@ -72,7 +72,7 @@ R70	When the caller must see long text, give the file path and do not paste the 
 R71	Do not copy skills or agents into vendor folders.	One copy in .agents keeps the files from drifting apart.	skill,agent	active		
 R72	When a tool does not find a skill, read its SKILL.md by path.	Some tools do not search .agents/skills.	skill,agent	active		
 R73	Load the skill aide-manage-common first, before you create, change or test an agent.	The two manage agents share one set of rules.	agent	retired	D72	
-R74	Keep the agent file thin and point it to skills.	A skill can be shared and an agent file cannot.	agent,lint-agents.sh	active		agent/thin
+R74	Keep the agent file thin and point it to skills.	A skill can be shared and an agent file cannot.	agent,lint-agents.sh	retired	D88	
 R75	Create the missing stubs of an agent with stubs.sh NAME or stubs.sh --all.	The script gives the same stubs each time.	agent	active		
 R76	Do not write stub files by hand.	The script gives the same stubs each time.	agent	active		
 R77	Put an agent in .agents/agents/aide-NAME.md.	Each tool looks for the file in one known place.	agent,lint-agents.sh	active		agent/location
@@ -235,3 +235,9 @@ R233	Put every command, run path and piece of code in its own fenced code block 
 R234	Keep the SKILL.md of aide-assistant to 40 lines or fewer: only the core rules the assistant must keep in mind. Put tables, models, naming and other detail in references/ and link each file in one line.	A long core file is not followed (user, 2026-12-19). A short file stays in mind.	aide-assistant	active		skill/core-lines
 R235	A main agent follows the whole aide-assistant skill. A subagent follows the core and references/safety.md, files.md, verify.md and scripts.md.	A subagent does one task and does not keep the session.	all	active		
 R236	The manager never runs todo.sh ok or commit.sh --approved; the assistant approves the gates and makes the commit.	The gates and the commit exist so that someone other than the builder approves.	agent,aide-manager	active		agent/manager-approval
+R237	Do not write a rule with an exception. Change the core of the rule so that it holds in every case.	D88: an exception is a special case that the next reader cannot check; one method keeps the staff small.	skill,agent,lint-common.sh	active		document/exception
+R238	Fix the cause in the core. Do not patch a symptom in one file.	D88: a patch adds a special case and leaves the cause for the next task.	all	active		
+R239	A rule in an agent file must hold for every skill of that agent. A rule that names one skill or one script goes in that skill.	D88: a rule for one skill is a special case for the agent's other skills.	agent,lint-agents.sh	active		agent/rule-scope
+R240	Keep an agent file to 40 lines or fewer. Condense a rule before you add one.	D88: a short file is read in full and checked; the aide-assistant core (R234) uses the same 40-line limit.	agent,lint-agents.sh	active		agent/size
+R241	Write a value with a unit, such as 40 lines, in one place. Point to its rule instead of copying the value.	D88: a copied value drifts when the rule changes.	skill,agent,lint-common.sh	active		document/value-once
+R242	Write a rule as the present state. Do not write its history, such as an old app or a legacy path.	D88: history belongs in the decision log, where a reader can find it.	skill,agent,lint-common.sh	active		document/history

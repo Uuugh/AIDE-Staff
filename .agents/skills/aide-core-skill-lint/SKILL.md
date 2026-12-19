@@ -39,3 +39,11 @@ Make the folder `checks/KIND/` with a `kind.conf`: lines `match GLOB`, `skip GLO
 ## Checks and tests
 
 The check scripts are in checks/ (lint-checks). Run `sh scripts/test-checks.sh` after a change to a check. Rules with no script are listed in checks/JUDGE.md.
+
+## D88 checks
+
+- `document/exception`, `document/value-once` and `document/history` print review lines. They never fail.
+- `agent/rule-scope` fails a Rules bullet that names a skill or a script.
+- `agent/size` fails an agent file over 40 lines.
+- Judgement-only: R238 is in checks/JUDGE.md.
+- Files: `checks/document/exception.sh`, `checks/document/value-once.sh`, `checks/document/history.sh`, `checks/agent/rule-scope.sh`, `checks/agent/size.sh`.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# rules: R74
+# rules: R240
 # f, root and rel are set by setup in lib.sh.
 # shellcheck disable=SC2154
 set -eu
@@ -8,4 +8,4 @@ set -eu
 setup "$@"
 need_agent
 n=$(wc -l < "$f" | tr -d ' ')
-[ "$n" -le 60 ] || fail "agent file has $n lines (keep it under 60)"
+[ "$n" -le 40 ] || fail "agent file has $n lines (limit 40, R240)"

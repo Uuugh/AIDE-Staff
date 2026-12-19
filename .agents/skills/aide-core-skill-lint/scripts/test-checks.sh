@@ -72,4 +72,37 @@ printf -- '---\nname: aide-manager-skill-build-x\ndescription: d\n---\n' > "$t/.
 expect "build skill without workflow.txt" 1 skill/build-workflow "$t/.agents/skills/aide-manager-skill-build-x/SKILL.md"
 mkdir -p "$t/.agents/skills/aide-core/scripts" && printf 'git -C "$5" commit -qam x\n' > "$t/.agents/skills/aide-core/scripts/commit.sh"
 expect "commit without approved commits" 1 commit/gate "$t/.agents/skills/aide-core/scripts/commit.sh" 
+
+# expect_out LABEL CHECK FILE: a REVIEW check prints a line and still passes (rc 0).
+# expect_quiet LABEL CHECK FILE: no line, rc 0.
+expect_out() {
+  rc=0; out=$(sh "$C/$2.sh" "$3" "$t" 2>&1) || rc=$?
+  if [ "$rc" = 0 ] && [ -n "$out" ]; then echo "ok   $1"; else echo "FAIL $1 (rc=$rc, out=$out)"; bad=1; fi
+}
+expect_quiet() {
+  rc=0; out=$(sh "$C/$2.sh" "$3" "$t" 2>&1) || rc=$?
+  if [ "$rc" = 0 ] && [ -z "$out" ]; then echo "ok   $1"; else echo "FAIL $1 (rc=$rc, out=$out)"; bad=1; fi
+}
+mkdir -p "$t/.agents/skills/aide-one" "$t/.agents/skills/aide-two"
+printf -- '---\nname: aide-one\ndescription: d\n---\n# One\n\nKeep 40 lines or fewer.\n' > "$t/.agents/skills/aide-one/SKILL.md"
+printf -- '---\nname: aide-two\ndescription: d\n---\n# Two\n\nKeep 40 lines or fewer.\n' > "$t/.agents/skills/aide-two/SKILL.md"
+mkdir -p "$t/.agents/skills/aide-three" && printf -- '---\nname: aide-three\ndescription: d\n---\n# Three\n\nKeep 7 bullets.\n' > "$t/.agents/skills/aide-three/SKILL.md"
+printf -- '---\nname: aide-d88-exc\ndescription: d\n---\n# E\n\nDo it yourself unless it is small.\n' > "$t/.agents/skills/aide-two/exc.md"
+printf -- '# E\n\nDo it yourself when it is small.\n' > "$t/.agents/skills/aide-two/plain.md"
+printf -- '# H\n\nThe old app was changed to read the file.\n' > "$t/.agents/skills/aide-two/hist.md"
+printf -- '# H\n\nThe app reads the file.\n' > "$t/.agents/skills/aide-two/now.md"
+expect_out "exception word is a review line" document/exception "$t/.agents/skills/aide-two/exc.md"
+expect_quiet "no exception word, no review line" document/exception "$t/.agents/skills/aide-two/plain.md"
+expect_out "history wording is a review line" document/history "$t/.agents/skills/aide-two/hist.md"
+expect_quiet "present wording, no review line" document/history "$t/.agents/skills/aide-two/now.md"
+expect_out "value 40 lines in two files is a review line" document/value-once "$t/.agents/skills/aide-one/SKILL.md"
+expect_quiet "value 7 bullets in one file, no review line" document/value-once "$t/.agents/skills/aide-three/SKILL.md"
+printf -- '---\nname: aide-d88-good\ndescription: d\n---\n# G\n\n## Before you start\n\nLoad `aide-one`.\n\n## Rules\n\n- Work in small steps. Reason: small changes are checked.\n\n## Return\n\nReply in 9 lines.\n' > "$t/.agents/agents/aide-d88-good.md"
+printf -- '---\nname: aide-d88-bad\ndescription: d\n---\n# B\n\n## Rules\n\n- Load aide-one first. Reason: the skill holds it.\n- Never run `todo.sh ok`. Reason: the approver must not approve its own work.\n\n## Return\n' > "$t/.agents/agents/aide-d88-bad.md"
+expect "rule that names no skill or script" 0 agent/rule-scope "$t/.agents/agents/aide-d88-good.md"
+expect "rule that names a skill and a script" 1 agent/rule-scope "$t/.agents/agents/aide-d88-bad.md"
+awk 'BEGIN{print "---"; print "name: aide-d88-long"; print "description: d"; print "---"; print "# L"; for(i=0;i<40;i++) print "line"}' > "$t/.agents/agents/aide-d88-long.md"
+awk 'BEGIN{print "---"; print "name: aide-d88-ok"; print "description: d"; print "---"; for(i=0;i<30;i++) print "line"}' > "$t/.agents/agents/aide-d88-ok.md"
+expect "agent file of 45 lines fails" 1 agent/size "$t/.agents/agents/aide-d88-long.md"
+expect "agent file of 34 lines passes" 0 agent/size "$t/.agents/agents/aide-d88-ok.md"
 exit "$bad"

@@ -14,6 +14,7 @@ Runs lint.sh on each TARGET (file, folder, or a skill or agent name) and prints 
   FAIL ID path: evidence      a check failed
   PASS ID path                a check passed (with --verbose)
   JUDGE ID: rule text         no check exists; the reviewer judges it by hand
+  JUDGE ID path: line N: text a check flags this line; the reviewer judges it (not a fail)
   NOCHECK path                nothing was checked; never report a pass
 Last line: result=fail|incomplete|judge|pass fail=N pass=N judge=N nocheck=N
 The script never changes a file (it has no dry-run: each run is read-only).
@@ -64,11 +65,17 @@ for t in "$@"; do
       "PASS "*) echo "$line"; npass=$((npass + 1)) ;;
       "NOCHECK "*) echo "$line"; nnocheck=$((nnocheck + 1)) ;;
       "REVIEW "*)
-        for id in ${line#REVIEW }; do
-          text=$(sh "$REQ" show "$id" 2>/dev/null | sed -n 's/^text: *//p' | cut -c1-160)
-          echo "JUDGE $id: ${text:-(rule text not found)}"
-          njudge=$((njudge + 1))
-        done ;;
+        rest=${line#REVIEW }
+        case $rest in
+          # A line with evidence (REVIEW ID path: line N: text) comes from a check.
+          *": "*) echo "JUDGE $rest"; njudge=$((njudge + 1)) ;;
+          *)
+            for id in $rest; do
+              text=$(sh "$REQ" show "$id" 2>/dev/null | sed -n 's/^text: *//p' | cut -c1-160)
+              echo "JUDGE $id: ${text:-(rule text not found)}"
+              njudge=$((njudge + 1))
+            done ;;
+        esac ;;
       checked=*) : ;;
       "") : ;;
       *) echo "NOTE $line" ;;
