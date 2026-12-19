@@ -46,7 +46,8 @@ Change the to-do only with the script, never by hand. Reason: the script locks t
 
 - Only the assistant runs `ok` and `reject`. Reason: a step approved by its own author is not checked.
 - Do not remove a lock by hand. Reason: the next run frees a lock whose owner process is gone.
-- Do not edit the state files. Reason: the script owns them and locks each write.
+- Do not edit the store (staff.db) by hand. Reason: the scripts own it, write each change in one transaction and keep the history.
+The store is `$AIDE_STATE_DIR/staff.db` (default `~/.local/state/aide`). `scripts/backup.sh` copies it (keeps 10, `AIDE_BACKUP_DIR`). `scripts/migrate-to-db.py DELIVERABLES` imports the old task files once; it is idempotent and keeps the old files. Reason: one file keeps every task, step and history line.
 - `status` flags a task as stale when the loaded file changed or is gone. Reason: the agent then follows an old workflow.
 - `page` does the work of the old `update.sh`. Do not run both at once. Reason: `update.sh` takes no lock.
 

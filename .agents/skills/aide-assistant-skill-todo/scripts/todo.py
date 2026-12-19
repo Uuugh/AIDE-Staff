@@ -1,6 +1,10 @@
 """Markdown work of todo.sh. Usage: todo.py COMMAND LIST_MD STATE_DIR [ARGS]. Run it with python3 -I."""
 import datetime, glob, os, re, signal, subprocess, sys
 
+# -I drops the script folder from the path, so the store module is found by hand.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import staffdb
+
 WS = os.path.abspath(__file__).rsplit('/.agents/', 1)[0]
 ITEM = re.compile(r'^- \[( |x)\] (\d+)([a-z]?) (▶ )?(.*)$')
 GENERATED = ('## Agents and skills', '## Tracked tasks', '## Skill workflows')
@@ -122,20 +126,9 @@ def read_focus(state):
     return [l.split('\t') for l in open(path).read().splitlines()] if os.path.isfile(path) else []
 
 
-def read_tasks(state):
-    out = []
-    for d in sorted(glob.glob(state + '/tasks/*')):
-        if not os.path.isfile(d + '/steps'):
-            continue
-        rows = lambda n: [l.split('\t') for l in open(d + '/' + n).read().splitlines()]
-        out.append((os.path.basename(d), open(d + '/agent').read().strip(),
-                    rows('steps'), {r[0]: r[1] for r in rows('state')}))
-    return out
-
-
 def current_step(lines, at, m, tasks):
     num = m[2] + m[3]
-    for task, agent, steps, st in tasks:
+    for task, agent, steps, st, _ in tasks:
         if task.split('.')[0] == num or m[5].split()[0] == agent:
             for sid, title in steps:
                 if st.get(sid) != 'ok':
@@ -306,8 +299,7 @@ def generate(s):
 
 def place(lines, task, agent, state):
     """The line a task belongs to: its number and name, else its name, else the agent name."""
-    path = '%s/tasks/%s/target' % (state, task)
-    target = open(path).read().strip() if os.path.isfile(path) else ''
+    target = staffdb.target_of(task)
     hit = numbered(lines, task)
     if hit and (not target or name_of(hit[1][5]) == target):
         return hit[0]
@@ -332,10 +324,8 @@ def add_tasks(text, tasks, stale, state):
     text = '\n'.join(lines) + '\n'
     text = re.sub(r'(?ms)^## Tracked tasks\n.*?(?=^## |\Z)', '', text).rstrip('\n')
     lines, extra, found = number(text.split('\n')), [], {}
-    for task, agent, steps, st in tasks:
+    for task, agent, steps, st, notes in tasks:
         block = ['- Task %s, %s%s' % (task, agent, ' (STALE: workflow file changed)' if task in stale else '')]
-        sf = '%s/tasks/%s/state' % (state, task)
-        notes = {r[0]: r[4] for r in (l.split('\t') for l in open(sf).read().splitlines()) if len(r) > 4}
         for sid, title in steps:
             v = st.get(sid, 'open')
             note = {'waiting': ' (waiting for ok)', 'rejected': ' (rejected)'}.get(v, '')
@@ -363,7 +353,7 @@ def main():
     lines = s.rstrip('\n').split('\n')
     save = lambda: write(md, '\n'.join(lines) + '\n')
     if cmd == 'render':
-        out = add_tasks(generate(s), read_tasks(state), args, state).rstrip('\n').split('\n')
+        out = add_tasks(generate(s), staffdb.read_tasks(), args, state).rstrip('\n').split('\n')
         for num, name in read_focus(state):
             hit = numbered(out, num)
             if hit and name_of(hit[1][5]) == name and not hit[1][4]:
@@ -376,11 +366,10 @@ def main():
         task, step = args[0], args[1] if len(args) > 1 else ''
         full = number(lines)
         hit = numbered(full, task)
-        if not os.path.isdir(state + '/tasks/' + task) and hit and hit[1][5].startswith('Task '):
+        if not staffdb.task_exists(task) and hit and hit[1][5].startswith('Task '):
             task = hit[1][5].split()[1].rstrip(',')
         h = header(full, task)
-        path = state + '/tasks/' + task + '/steps'
-        ids = [l.split('\t')[0] for l in open(path)] if os.path.isfile(path) else []
+        ids = staffdb.step_ids(task)
         if h and step not in ids and step.startswith(h + '.'):
             step = step[len(h) + 1:]
         print(task, step)
@@ -396,7 +385,7 @@ def main():
         else:
             chosen = [x for x in all_items if x[1][4]] or [x for x in all_items if x[1][1] == ' '][:1]
         for i, m, _ in chosen:
-            step = current_step(lines, i, m, read_tasks(state))
+            step = current_step(lines, i, m, staffdb.read_tasks())
             print(show(m, '\n    next step: ' + step if step else ''))
     elif cmd == 'ackshow':
         i, m = done_item(lines, args[0])

@@ -16,6 +16,8 @@ BUILD=$SKILLS/aide-manager-skill-build/scripts
 LINT=$SKILLS/aide-manager-skill-build-skill/scripts/lint-all.sh
 SEARCH=$SKILLS/aide-core-websearch/SKILL.md
 LIB=$SKILLS/aide-core-skill-librarian/scripts/librarian.sh
+STAFF=$SKILLS/aide-assistant-skill-todo/scripts/staffdb.py
+TODO=$SKILLS/aide-assistant-skill-todo/scripts/todo.sh
 STEPS='1.1 1.2 1.3 1.4 2.1 2.2 2.3 3.1 3.2 3.3 3.4 3.5 4.1 4.2 4.3 4.4 5.1 5.2 5.3 5.4 5.5'
 TAB=$(printf '\t')
 
@@ -70,9 +72,19 @@ default_evidence() {
   esac
 }
 
+# rows: the done steps of TOPIC from the staff store: step, time, approved (yes/no), evidence.
+rows() {
+  out=$(python3 -I "$STAFF" wf-rows "$TOPIC") || { echo "workflow.sh: cannot read the staff store" >&2; exit 1; }
+  [ -z "$out" ] || printf '%s\n' "$out"
+}
+
+# wf_has TOPIC: 0 when the store holds a workflow for TOPIC.
+wf_has() { python3 -I "$STAFF" wf-has "$1"; }
+
 current() {
+  done_steps=$(rows)
   for s in $STEPS; do
-    if ! awk -F '\t' -v s="$s" '$1 == s { f = 1 } END { exit !f }' "$STATE"; then
+    if ! printf '%s\n' "$done_steps" | awk -F '\t' -v s="$s" '$1 == s { f = 1 } END { exit !f }'; then
       printf '%s\n' "$s"
       return 0
     fi
@@ -81,7 +93,13 @@ current() {
 }
 
 # Evidence path that a finished step recorded.
-recorded() { awk -F '\t' -v s="$1" '$1 == s { print $4; exit }' "$STATE"; }
+recorded() { rows | awk -F '\t' -v s="$1" '$1 == s { print $4; exit }'; }
+
+# after_write: rebuild the todo page after a change to a workflow, as todo.sh does for its own.
+after_write() {
+  [ -z "${AIDE_TODO_NO_PAGE:-}" ] || return 0
+  sh "$TODO" page >/dev/null || printf 'workflow.sh: page not updated; run todo.sh page to retry\n' >&2
+}
 
 # Host names with 3 or more cited ledger sources that the sources table lacks.
 new_sites() {
@@ -314,10 +332,9 @@ load_topic() {
     [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*)
       if d=$(AIDE_DELIVERABLES_DIR=$ROOT sh "$LIB" path "$TOPIC" 2>/dev/null); then DIR=$d; fi ;;
   esac
-  STATE=$DIR/workflow.tsv
 }
 
-need_state() { [ -f "$STATE" ] || refuse "no workflow for '$TOPIC'. Run: workflow.sh new $TOPIC"; }
+need_state() { wf_has "$TOPIC" || refuse "no workflow for '$TOPIC'. Run: workflow.sh new $TOPIC"; }
 
 finish() {
   step=$1
@@ -335,24 +352,24 @@ finish() {
   fi
   check_step "$step"
   [ "$step" != 5.1 ] || check_step 5.1-scripts
-  printf '%s\t%s\t%s\t%s\n' "$step" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$APPROVED" "$EV" >> "$STATE"
+  python3 -I "$STAFF" wf-add "$TOPIC" "$step" "$( [ "$APPROVED" = yes ] && echo yes || echo no )" "$EV" >/dev/null
   printf 'done %s. Current: %s\n' "$step" "$(current)"
 }
 
 show_status() {
   if [ -z "$TOPIC" ]; then
-    for STATE in "$ROOT"/*.d/workflow.tsv "$ROOT"/*/[0-9][0-9][0-9][0-9]-*.d/workflow.tsv; do
-      [ -f "$STATE" ] || continue
-      t=${STATE%.d/workflow.tsv}
-      printf '%s: %s\n' "${t##*/}" "$(current)"
+    for t in $(python3 -I "$STAFF" wf-topics); do
+      TOPIC=$t
+      printf '%s: %s\n' "$t" "$(current)"
     done
     return 0
   fi
   load_topic
   need_state
+  done_steps=$(rows)
   for s in $STEPS; do
-    awk -F '\t' -v s="$s" -v t="$(title "$s")" '$1 == s { f = 1; a = ($3 == "yes") ? " (approved)" : "" }
-      END { printf "%s %s %s%s\n", (f ? "[x]" : "[ ]"), s, t, a }' "$STATE"
+    printf '%s\n' "$done_steps" | awk -F '\t' -v s="$s" -v t="$(title "$s")" '$1 == s { f = 1; a = ($3 == "yes") ? " (approved)" : "" }
+      END { printf "%s %s %s%s\n", (f ? "[x]" : "[ ]"), s, t, a }'
   done
 }
 
@@ -383,8 +400,9 @@ cmd_run() {
 
 # summary: the return of a build in 12 lines or fewer.
 cmd_summary() {
-  n=0; for s in $STEPS; do
-    awk -F '\t' -v s="$s" '$1 == s { f = 1 } END { exit !f }' "$STATE" && n=$((n + 1))
+  n=0; done_steps=$(rows)
+  for s in $STEPS; do
+    printf '%s\n' "$done_steps" | awk -F '\t' -v s="$s" '$1 == s { f = 1 } END { exit !f }' && n=$((n + 1))
   done
   printf 'Topic %s: %s of %s steps done, current %s\n' "$TOPIC" "$n" "$(echo "$STEPS" | awk "{ print NF }")" "$(current)"
   if [ -s "$DIR/build.txt" ]; then
@@ -441,33 +459,37 @@ main() {
     run) need_state; cmd_run "$@" ;;
     summary) need_state; cmd_summary ;;
     new)
-      [ ! -f "$STATE" ] || refuse "workflow exists: $STATE"
+      if wf_has "$TOPIC"; then refuse "workflow exists: $TOPIC"; fi
       # A new topic becomes a librarian task. A task folder of the librarian for it, an existing
       # TOPIC.d or a full task id is kept: never make a second folder.
       if [ ! -d "$DIR" ]; then
         case $TOPIC in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*)
           refuse "no task folder for '$TOPIC'. Give the subject only, for example: workflow.sh new my-topic" ;; esac
         found=''
-        for STATE in "$ROOT"/aide-manager/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-"$VERB-$TOPIC".d/workflow.tsv; do
-          [ ! -f "$STATE" ] || [ "$(current)" = end ] || refuse "open workflow exists: $STATE"
-        done
         for d in "$ROOT"/aide-manager/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-"$VERB-$TOPIC".d; do
-          [ ! -d "$d" ] || [ -f "$d/workflow.tsv" ] || found=$d
+          [ -d "$d" ] || continue
+          name=${d##*/}; name=${name%.d}
+          if wf_has "$name"; then
+            TOPIC=$name
+            [ "$(current)" = end ] || refuse "open workflow exists: $d"
+          else
+            found=$d
+          fi
         done
         if [ -n "$found" ]; then DIR=$found
         else DIR=$(AIDE_DELIVERABLES_DIR=$ROOT sh "$LIB" new aide-manager "$VERB" "$TOPIC") || refuse "librarian new failed"
         fi
         TOPIC=${DIR##*/}
         TOPIC=${TOPIC%.d}
-        STATE=$DIR/workflow.tsv
       fi
-      : > "$STATE"
-      printf 'created %s\nnext: sh %s/workflow.sh next %s\n' "$DIR" "$HERE" "$TOPIC" ;;
+      python3 -I "$STAFF" wf-new "$TOPIC" >/dev/null
+      printf 'created %s\nnext: sh %s/workflow.sh next %s\n' "$DIR" "$HERE" "$TOPIC"
+      after_write ;;
     next)
       need_state
       cur=$(current)
       if [ "$cur" = end ]; then echo "Topic $TOPIC: all steps are done."; else show_step "$cur"; fi ;;
-    done) need_state; finish "$step" ;;
+    done) need_state; finish "$step"; after_write ;;
   esac
 }
 

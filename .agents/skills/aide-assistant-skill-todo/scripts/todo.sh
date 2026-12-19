@@ -1,7 +1,8 @@
 #!/bin/sh
 # shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # todo.sh - track and gate the workflow steps of a task.
-# Shell: POSIX sh. Needs: awk, sha256sum, mktemp, python3 (page); scribe.sh and opencode (page).
+# Shell: POSIX sh. Needs: python3 (store and page), awk, sha256sum, mktemp; scribe.sh and opencode (page).
+# The tasks live in the staff store (staffdb.py); the list and its focus stay in the list folder.
 # Exit codes: 0 ok, 1 refused or runtime failure, 2 usage error.
 set -eu
 # shellcheck source=/dev/null
@@ -14,7 +15,6 @@ SCRIBE=$HERE/../../aide-core-skill-scribe/scripts/scribe.sh
 LIB=$HERE/../../aide-core-skill-librarian/scripts/librarian.sh
 LIST=staff-todo
 LOCK=''
-TAB=$(printf '\t')
 
 usage() {
 	cat <<USAGE
@@ -46,7 +46,8 @@ focus, report, ok, reject, status and load accept these numbers. done and edit t
 A step in WORKFLOWFILE is a line with no indent: "1.1 Title", "2. Title" or "[ ] 1.2 Title".
 A step line that ends in " [gate]" is a gate: the next report is refused until ok.
 A file with no mark has no gate.
-State: $ROOT/$LIST.d/tasks. Default list: staff-todo.
+State: the staff store, \$AIDE_STATE_DIR/staff.db (tasks, steps, history); the list folder
+$ROOT/$LIST.d holds the list, the focus and the page. Default list: staff-todo.
 A TASK that is a librarian task id also keeps workflow.txt and its events in that folder.
 Exit: 0 ok, 1 refused or runtime failure, 2 usage error.
 USAGE
@@ -104,10 +105,13 @@ resolve() {
 	R_STEP=${r#* }
 }
 
-task_dir() {
+# check_task TASK: a task id is letters, digits, dots, dashes and underscores.
+check_task() {
 	case $1 in '' | [!A-Za-z0-9]* | *[!A-Za-z0-9._-]*) bad "bad task '$1'" ;; esac
-	T=$DIR/tasks/$1
 }
+
+# st ARGS: the task store. Its writes are one transaction each; it prints its own messages.
+st() { python3 -I "$HERE/staffdb.py" "$@"; }
 
 # lib_dir TASK: the folder of a librarian task; fails for any other task.
 lib_dir() {
@@ -121,103 +125,30 @@ record() {
 	AIDE_DELIVERABLES_DIR=$ROOT sh "$LIB" note "$1" "$2" || printf 'todo: not recorded in the task memory\n' >&2
 }
 
-need_task() { [ -f "$T/agent" ] || die "no such task; run assign first"; }
-need_workflow() { need_task; [ -f "$T/steps" ] || die "no workflow loaded; run load first"; }
-
-sha() { sha256sum <"$1" | cut -d' ' -f1; }
-
-stale() {
-	src=$(cat "$T/source")
-	[ ! -f "$src" ] || [ "$(sha "$src")" != "$(cat "$T/sha")" ]
-}
-
-warn_stale() {
-	! stale || printf 'todo: STALE: the workflow file changed since load: %s\n' "$(cat "$T/source")" >&2
-}
-
-# state_of STEP: print "status<TAB>info" (status: open, waiting, ok, rejected).
-state_of() {
-	S=$1 awk -F'\t' '$1 == ENVIRON["S"] { print $2 "\t" $4 "\t" $5; f = 1 } END { if (!f) print "open\t" }' "$T/state"
-}
-
-# note_of STEP: the one-line note of a step, empty if none.
-note_of() {
-	S=$1 awk -F'\t' '$1 == ENVIRON["S"] { print $5 }' "$T/state"
-}
-
-# set_state STEP STATUS INFO NOTE: the title column lets load keep unchanged steps.
-set_state() {
-	S=$1 V=$2 I=$3 N=$4 awk -F'\t' '
-		FNR == NR { if ($1 == ENVIRON["S"]) title = $2; next }
-		$1 != ENVIRON["S"] { print }
-		END { print ENVIRON["S"] "\t" ENVIRON["V"] "\t" title "\t" ENVIRON["I"] "\t" ENVIRON["N"] }
-	' "$T/steps" "$T/state" >"$T/state.new"
-	mv -- "$T/state.new" "$T/state"
-}
-
-has_step() { S=$1 awk -F'\t' '$1 == ENVIRON["S"] { f = 1 } END { exit !f }' "$T/steps"; }
-
-# A task loaded before gate marks has no gates file: every step stays gated until load.
-is_gate() { [ ! -f "$T/gates" ] || grep -qxF -e "$1" "$T/gates"; }
-
-next_step() {
-	awk -F'\t' 'FILENAME == ARGV[1] { if ($2 == "ok") done[$1] = 1; next }
-		!($1 in done) { print $1; exit }' "$T/state" "$T/steps"
-}
-
 cmd_assign() {
 	[ $# -eq 2 ] || bad "assign needs TASK AGENT"
-	task_dir "$1"
+	check_task "$1"
 	case $2 in '' | *[!A-Za-z0-9._-]*) bad "bad agent '$2'" ;; esac
 	lock
-	if [ -f "$T/agent" ]; then
-		[ "$(cat "$T/agent")" = "$2" ] || die "task $1 belongs to $(cat "$T/agent")"
-	else
-		mkdir -p -- "$T"
-		printf '%s\n' "$2" >"$T/agent"
-		[ ! -f "$DIR/$LIST.md" ] ||
-			python3 -I "$HERE/todo.py" target "$DIR/$LIST.md" "$DIR" "$1" >"$T/target"
-	fi
+	target=''
+	[ ! -f "$DIR/$LIST.md" ] || target=$(python3 -I "$HERE/todo.py" target "$DIR/$LIST.md" "$DIR" "$1")
+	st assign "$1" "$2" "$target"
 	printf 'assigned %s to %s\n' "$1" "$2"
 }
 
 cmd_load() {
 	{ [ $# -eq 3 ] && [ "$2" = --file ]; } || bad "load needs TASK --file WORKFLOWFILE"
-	task_dir "$1"
+	check_task "$1"
 	[ -f "$3" ] || die "no such file: $3"
 	resolve "$1"
 	set -- "$R_TASK" "$2" "$3"
 	src=$(CDPATH='' cd -- "$(dirname -- "$3")" && pwd)/$(basename -- "$3")
 	lock
-	need_task
-	cp -- "$src" "$T/workflow.new"
-	: >"$T/gates.new"
-	GATES=$T/gates.new awk '{
-		sub(/\r$/, ""); gsub(/\t/, " "); sub(/^\[[ xX]\] /, "")
-		if (match($0, /^[0-9]+(\.[0-9]+)+[.)]? +/) || match($0, /^[0-9]+[.)] +/)) {
-			id = substr($0, 1, RLENGTH); title = substr($0, RLENGTH + 1)
-			sub(/ +$/, "", id); sub(/[.)]$/, "", id)
-			if (seen[id]++) { print "todo: step id twice: " id > "/dev/stderr"; bad = 1 }
-			sub(/ +$/, "", title)
-			if (sub(/ +\[gate\]$/, "", title)) print id > ENVIRON["GATES"]
-			print id "\t" title
-		}
-	} END { exit bad }' "$T/workflow.new" >"$T/steps.new" || die "workflow not loaded"
-	[ -s "$T/steps.new" ] || die "no step lines in $src (see --help)"
-	touch "$T/state"
-	awk -F'\t' 'FILENAME == ARGV[1] { t[$1] = $2; next } ($1 in t) && t[$1] == $3' \
-		"$T/steps.new" "$T/state" >"$T/state.new"
-	mv -- "$T/state.new" "$T/state"
-	mv -- "$T/steps.new" "$T/steps"
-	mv -- "$T/gates.new" "$T/gates"
-	sha "$T/workflow.new" >"$T/sha"
-	mv -- "$T/workflow.new" "$T/workflow"
-	printf '%s\n' "$src" >"$T/source"
+	st load "$1" "$src"
 	if ld=$(lib_dir "$1"); then
-		[ "$(readlink -f "$src")" = "$(readlink -f "$ld/workflow.txt")" ] || cp -- "$T/workflow" "$ld/workflow.txt"
+		[ "$(readlink -f "$src")" = "$(readlink -f "$ld/workflow.txt")" ] || cp -- "$src" "$ld/workflow.txt"
 		record "$1" "todo load $src"
 	fi
-	tr '\t' ' ' <"$T/steps"
 }
 
 cmd_report() {
@@ -234,68 +165,23 @@ cmd_report() {
 	done
 	[ -n "$note" ] || bad "report needs --note TEXT (one line, at most 80 characters)"
 	[ "${#note}" -le 80 ] || die "note is ${#note} characters; the limit is 80"
-	set -- "$task" "$step"
-	resolve "$1" "$2"
-	set -- "$R_TASK" "$R_STEP"
-	task_dir "$1"
+	resolve "$task" "$step"
 	lock
-	need_workflow
-	has_step "$2" || die "no step $2 in task $1"
-	next=$(next_step)
-	[ -n "$next" ] || die "all steps of task $1 are approved"
-	if [ "$2" != "$next" ]; then
-		cur=$(state_of "$next")
-		[ "${cur%%"$TAB"*}" != waiting ] || die "refused: next step is $next, and it needs the assistant's ok first"
-		die "refused: next step is $next"
-	fi
-	cur=$(state_of "$2")
-	[ "${cur%%"$TAB"*}" != waiting ] || die "refused: step $2 already waits for the assistant's ok"
-	v=ok
-	! is_gate "$2" || v=waiting
-	set_state "$2" "$v" "$evidence" "$note"
-	record "$1" "todo report $2: $note"
-	warn_stale
-	if [ "$v" = waiting ]; then
-		printf 'reported %s %s: stop and wait for ok\n' "$1" "$2"
-	else
-		printf 'done %s %s: continue\n' "$1" "$2"
-	fi
+	st report "$R_TASK" "$R_STEP" "$note" "$evidence"
+	record "$R_TASK" "todo report $R_STEP: $note"
 }
 
+# decide TASK STEP VERDICT WHY: the assistant's ok or reject of a reported step.
 decide() {
 	resolve "$1" "$2"
-	set -- "$R_TASK" "$R_STEP" "$3" "$4"
-	task_dir "$1"
 	lock
-	need_workflow
-	has_step "$2" || die "no step $2 in task $1"
-	cur=$(state_of "$2")
-	[ "${cur%%"$TAB"*}" = waiting ] || die "refused: step $2 is not waiting (${cur%%"$TAB"*})"
-	if [ "$3" = ok ]; then keep=$(note_of "$2"); else keep=''; fi
-	set_state "$2" "$3" "$4" "$keep"
-	record "$1" "todo $3 $2 $4"
-	warn_stale
-	printf '%s %s %s\n' "$3" "$1" "$2"
+	st decide "$R_TASK" "$R_STEP" "$3" "$4"
+	record "$R_TASK" "todo $3 $R_STEP $4"
 }
 
 cmd_status() {
 	[ $# -le 1 ] || bad "status takes one TASK at most"
-	if [ $# -eq 1 ]; then resolve "$1"; set -- "$R_TASK"; task_dir "$1"; need_task; set -- "$T"; else set -- "$DIR"/tasks/*; fi
-	for T in "$@"; do
-		[ -f "$T/agent" ] || continue
-		if [ ! -f "$T/steps" ]; then
-			printf '%s %s: no workflow loaded\n' "${T##*/}" "$(cat "$T/agent")"
-			continue
-		fi
-		flag=''
-		! stale || flag=' STALE'
-		printf '%s %s%s\n' "${T##*/}" "$(cat "$T/agent")" "$flag"
-		awk -F'\t' 'FILENAME == ARGV[1] { s[$1] = $2; i[$1] = $4; n[$1] = $5; next }
-			{ v = ($1 in s) ? s[$1] : "open"
-			  printf "  [%s] %s %s%s\n", v == "ok" ? "x" : " ", $1, $2,
-			    v == "waiting" ? " (waiting for ok: " i[$1] ")" : v == "rejected" ? " (rejected: " i[$1] ")" : (v == "ok" || v == "waiting") && n[$1] != "" ? " - " n[$1] : "" }' \
-			"$T/state" "$T/steps"
-	done
+	if [ $# -eq 1 ]; then resolve "$1"; st status "$R_TASK"; else st status; fi
 }
 
 # cmd_item COMMAND [ARGS]: read or change the list items, under the lock.
@@ -308,7 +194,7 @@ cmd_item() {
 	python3 -I "$HERE/todo.py" "$c" "$md" "$DIR" "$@"
 }
 
-# ack ID...: file each done item with the librarian, then remove it and its task state.
+# ack ID...: file each done item with the librarian, then remove it and file its tasks.
 cmd_ack() {
 	[ $# -ge 1 ] || bad "ack needs ID..."
 	md=$DIR/$LIST.md
@@ -323,19 +209,12 @@ cmd_ack() {
 		case $seen in *" $n "*) continue ;; esac
 		seen="$seen$n "
 		text=$(python3 -I "$HERE/todo.py" ackshow "$md" "$DIR" "$n") || exit 1
-		for T in "$DIR/tasks/$n" "$DIR/tasks/$n".*; do
-			[ -d "$T" ] || continue
+		for t in $(st under "$n"); do
 			text="$text
 
-## Task ${T##*/}"
-			for f in "$T"/*; do
-				[ -f "$f" ] || continue
-				text="$text
+## Task $t
 
-### ${f##*/}
-
-$(sed 's/^/    /' "$f")"
-			done
+$(st dump "$t" | sed 's/^/    /')"
 		done
 		d=$(AIDE_DELIVERABLES_DIR=$ROOT sh "$LIB" new aide-assistant review "todo-ack-$n") || die "item $n not filed; it stays"
 		id=${d##*/}
@@ -345,7 +224,7 @@ $(sed 's/^/    /' "$f")"
 		AIDE_DELIVERABLES_DIR=$ROOT sh "$LIB" close "$id" --result "acknowledged to-do item $n" >/dev/null ||
 			die "item $n not filed; it stays"
 		python3 -I "$HERE/todo.py" drop "$md" "$DIR" "$n" || die "item $n filed as $id but not removed"
-		rm -rf -- "$DIR/tasks/$n" "$DIR/tasks/$n".*
+		for t in $(st under "$n"); do st file "$t"; done
 		printf 'acknowledged %s: filed as %s\n' "$n" "$id"
 	done
 	AIDE_DELIVERABLES_DIR=$ROOT sh "$LIB" index >/dev/null 2>&1 || printf 'todo: librarian index not updated\n' >&2
@@ -357,12 +236,8 @@ cmd_page() {
 	md=$DIR/$LIST.md
 	[ -f "$md" ] || die "missing list: $md"
 	[ -f "$DIR/artifact-id" ] || die "missing $DIR/artifact-id"
-	stale_tasks=''
-	for T in "$DIR"/tasks/*; do
-		[ -f "$T/steps" ] || continue
-		! stale || stale_tasks="$stale_tasks ${T##*/}"
-	done
-	# shellcheck disable=SC2086 # task ids hold no spaces or globs
+	stale_tasks=$(st stale | tr '\n' ' ')
+	# shellcheck disable=SC2086 # the stale ids hold no spaces or globs
 	python3 -I "$HERE/todo.py" render "$md" "$DIR" $stale_tasks || die "render failed"
 	# The refresh script sits beside the page: scribe includes LIST.js in this page only.
 	cp -- "$HERE/page-refresh.js" "$DIR/$LIST.js" || die "cannot write $DIR/$LIST.js"

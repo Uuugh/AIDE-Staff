@@ -28,6 +28,6 @@ The script also does repeated work for you:
 - Take the step text from `WF next`, not from memory. Reason: the script is the one source.
 - Pass `--approved` only after the user said yes to what you showed. Reason: the script records approval and cannot check it.
 - Do not run `librarian.sh new` for a topic. Reason: `WF new` makes the task folder, and a second call makes a second folder.
-- Do not write `workflow.tsv` by hand. Reason: it would hide a skipped step.
+- Do not write the store (staff.db) by hand. Reason: it would hide a skipped step.
 
 At the build step, load `aide-manager-skill-build`.

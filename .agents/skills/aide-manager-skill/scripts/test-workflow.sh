@@ -15,6 +15,12 @@ t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 AIDE_DELIVERABLES_DIR=$t/d
 export AIDE_DELIVERABLES_DIR
+# The store is a scratch file too; the page is not rebuilt in tests.
+AIDE_STATE_DIR=$t/state
+export AIDE_STATE_DIR
+AIDE_TODO_NO_PAGE=1
+export AIDE_TODO_NO_PAGE
+STAFF=$HERE/../../aide-assistant-skill-todo/scripts/staffdb.py
 mkdir -p "$t/d"
 bad=0
 
@@ -72,7 +78,7 @@ n=$(sh "$HERE/workflow.sh" summary "$id" | wc -l | tr -d ' ')
 [ "$n" -le 12 ] || { echo "FAIL summary has $n lines"; bad=1; }
 
 # skip needs a yes, and a scribe report must be named for its task (steps 2.2)
-for s in 1.3 1.4 2.1; do printf '%s\t2020-01-01T00:00:00Z\tno\tx\n' "$s" >> "$t/d/aide-manager/$id.d/workflow.tsv"; done
+for s in 1.3 1.4 2.1; do python3 -I "$STAFF" wf-add "$id" "$s" no x; done
 d=$t/d/aide-manager/$id.d
 printf 'SKIPPED: no web\n' > "$d/skip.md"
 expect "2.2 skip needs a yes" 1 'needs the user' 'done' "$id" 2.2 --evidence "$d/skip.md"
@@ -95,13 +101,13 @@ if [ "$rc" = 0 ] && grep -qx 'new.txt' "$d/build.txt"; then echo "ok   files wri
 else echo "FAIL files: $out"; bad=1; fi
 
 # 4.3: a TODO-AIDE marker is refused in a built file but not in a template
-for s in 2.3 3.1 3.2 3.3 3.4 3.5 4.1 4.2; do printf '%s\t2020-01-01T00:00:00Z\tno\tx\n' "$s" >> "$d/workflow.tsv"; done
+for s in 2.3 3.1 3.2 3.3 3.4 3.5 4.1 4.2; do python3 -I "$STAFF" wf-add "$id" "$s" no x; done
 mkdir -p "$t/w/templates"
 mk=TODO-AIDE
 printf '%s: x\n' "$mk" > "$t/w/templates/a.md"; printf '%s: x\n' "$mk" > "$t/w/b.md"
 printf '%s\n' "$t/w/templates/a.md" > "$d/build.txt"
 expect "4.3 allows a marker in a template" 0 'Current: 4.4' 'done' "$id" 4.3
-sed -i '$d' "$d/workflow.tsv"
+python3 -I -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute("DELETE FROM step WHERE task_id=? AND kind=? AND path=?", (sys.argv[2], "build", "4.3")); c.commit()' "$t/state/staff.db" "$id"
 printf '%s\n' "$t/w/b.md" > "$d/build.txt"
 expect "4.3 refuses a marker in a built file" 1 'marker TODO-AIDE left' 'done' "$id" 4.3
 
