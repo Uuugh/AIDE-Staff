@@ -38,20 +38,19 @@ Load `aide-manager-skill` first: it gives the steps of the workflow. This level 
 
 The task of the caller sets the scope. If it limits your checks, run only those and say which you skipped.
 
-1. Check each script that you wrote or changed: `sh -n FILE`, then `shellcheck -s sh FILE`, then a test with bad input.
+1. Check each script that you wrote or changed: `sh -n FILE`, then `shellcheck -s sh FILE`. Put its tests in a `test-NAME.sh` in the same `scripts/` folder, with bad input, and run it. Reason: a test file repeats the check after each change.
 2. Run `sh .agents/skills/aide-manager-skill-build-skill/scripts/lint-all.sh` before and after a change. Fix each FAIL, and each WARN in the files that you changed.
 3. Write 2 or 3 realistic test prompts in a scratch file. Give its path to the user or the calling agent.
 4. Do not run the eval loop, the eval viewer or the description optimizer unless the user approves. These tools use many model calls.
 
 ## Return
 
-Reply in 12 lines or fewer. Give the paths that you made or changed, the checks and their results, what is not verified, and the open questions.
+Reply in 12 lines or fewer; `workflow.sh summary TOPIC` prints a start. Give the paths that you made or changed, the checks and their results, what is not verified, and the open questions.
 
 ## Workflow file
 
-When the steps of a build level change, change its `workflow.txt` in the same task. Reason: no script compares the two.
+Each level has a `workflow.txt` in its folder. It holds the steps of that kind of task.
 
-`workflow.txt` in this folder holds the steps of this kind of task.
-
-1. At the start, send workflow.txt unchanged: `todo.sh load TASK --file .agents/skills/aide-manager-skill-build/workflow.txt`. Reason: the script then compares against the real source file.
-
+1. At the start, send the file of your level unchanged: `todo.sh load TASK --file .agents/skills/LEVEL/workflow.txt`. Reason: the script then compares against the real source file.
+2. Mark only these steps as `[gate]`: the approval of the requirements, the start of the build and the return before the commit. Reason: each gate stops the builder, so a gate on every step makes the build slow.
+3. When the steps of a level change, change its `workflow.txt` in the same task. Reason: no script compares the two.

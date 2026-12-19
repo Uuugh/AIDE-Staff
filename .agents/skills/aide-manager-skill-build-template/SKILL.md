@@ -22,10 +22,3 @@ Load `aide-manager-skill-build` first. This level holds only what differs for do
 ## Rules
 
 - Extend or change an existing template instead of a second one for the same kind. Reason: two templates for one kind of document drift apart.
-
-## Workflow file
-
-`workflow.txt` in this folder holds the steps of this kind of task.
-
-1. At the start, send workflow.txt unchanged: `todo.sh load TASK --file .agents/skills/aide-manager-skill-build-template/workflow.txt`. Reason: the script then compares against the real source file.
-

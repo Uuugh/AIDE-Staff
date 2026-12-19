@@ -26,6 +26,10 @@ Usage:
   workflow.sh next TOPIC      print only the current step and its commands
   workflow.sh done TOPIC STEP [--evidence PATH] [--approved]
   workflow.sh status [TOPIC]
+  workflow.sh files TOPIC [--dry-run]   write the changed files of the repo to the evidence file of step 4.3
+  workflow.sh run TOPIC [--dry-run] -- CMD...  run CMD in a new scratch folder; save the output to run.log of step 5.2
+  workflow.sh summary TOPIC   print the return: files, requirement ids, lint result, skips (12 lines or fewer)
+new: TOPIC may start with a verb (change-foo); a task folder that the librarian made for it is kept.
 TOPIC: lowercase letters, digits and hyphens. State and artifacts:
   ROOT/aide-manager/DATE-VERB-TOPIC.d/ (a librarian task), or an existing ROOT/TOPIC.d/
 ROOT: \$AIDE_DELIVERABLES_DIR, else the paths.sh default (now: $ROOT)
@@ -83,6 +87,7 @@ recorded() { awk -F '\t' -v s="$1" '$1 == s { print $4; exit }' "$STATE"; }
 new_sites() {
   rep=$(recorded 2.2)
   led=$(dirname -- "$rep")/ledger.tsv
+  [ -f "$led" ] || return 0   # a skipped search has no ledger
   table=$(awk '/^## /{ on = 0 } /[Ss]ources by topic/{ on = 1 } on && /^\|/' "$SEARCH" | tr '[:upper:]' '[:lower:]')
   body=$(awk '/^## Sources/{ exit } { print }' "$rep")
   while IFS="$TAB" read -r id url _; do
@@ -95,6 +100,15 @@ new_sites() {
   done
 }
 
+# Text of a step that needs the user's yes.
+yes_route() {
+  cat <<EOF
+Ask the user with the question tool. If the caller told you not to ask, or you cannot, run
+  todo.sh report TASK STEP --note "needs the user's yes: WHAT"
+and wait for the assistant's ok. Pass --approved only after that yes.
+EOF
+}
+
 show_step() {
   s=$1
   printf 'Topic %s, step %s: %s\n' "$TOPIC" "$s" "$(title "$s")"
@@ -104,20 +118,22 @@ show_step() {
     1.1) cat <<EOF
 Ask one question at a time until the purpose is clear. Build each with:
   sh $CORE/ask.sh --help
-A subagent cannot ask: return the question to the caller and stop.
+Ask the user yourself. If the caller says no interview, decide from the task and the requirements,
+and write each assumption to the evidence file (marked ASSUMPTION:).
 Write the questions and answers to the evidence file.
 EOF
       ;;
     1.2) flag=' --approved'; cat <<EOF
 Write the requirements and the names (the user's words) briefly to the evidence file.
 Show it to the user and wait for a yes. Never assume the yes.
+$(yes_route)
 EOF
       ;;
     1.3) cat <<EOF
-For each requirement run (skip one that exists):
-  sh $REQ list --for skill      (or --for agent)
-  sh $REQ add --text T --reason R --applies-to A
-Write every requirement id that applies to this topic to the evidence file (R1 R2 ...).
+1. Read the rules: sh $REQ list --for skill      (or --for agent)
+2. Add a rule only when the list has none like it:
+   sh $REQ add --text T --reason R --applies-to A     (it prints the new id)
+3. Write each id that applies to this topic, old and new, to the evidence file (R1 R2 ...).
 EOF
       ;;
     1.4) echo "The script runs requirements.sh check when you run done." ;;
@@ -127,11 +143,13 @@ Read $DIR/components.md. Also search other scripts, skills and earlier reports i
 Write what exists and what you can reuse to the evidence file.
 EOF
       ;;
-    2.2) echo "To skip, the user must say yes: start the evidence file with 'SKIPPED: reason' and add --approved."
-      cat <<EOF
+    2.2) cat <<EOF
+To skip, the user must say yes: start the evidence file with 'SKIPPED: reason' and add --approved.
+$(yes_route)
 Load aide-researcher-skill (sources table: aide-core-websearch). Use this run folder:
   RUN=$DIR/research
 Finish its report.md. The script lints it (problems=0) when you run done.
+A report made with scribe.sh is the file $DIR/$TOPIC.md: pass it with --evidence.
 EOF
       ;;
     2.3) sites=$(new_sites)
@@ -144,7 +162,8 @@ EOF
     3.2) echo "Test each candidate against each requirement. Name every id of step 1.3 in the evidence file." ;;
     3.3) cat <<EOF
 Run the comparator and grader of anthropic-skill-creator. Write the result to the evidence file.
-They cost model calls. To skip, ask the user, start the file with "SKIPPED: reason" and add --approved.
+They cost model calls. To skip, start the file with "SKIPPED: reason" and add --approved.
+$(yes_route)
 EOF
       ;;
     3.4) cat <<EOF
@@ -158,6 +177,7 @@ EOF
 Write 2 or 3 test prompts. Run them without the new skill or change.
 Evidence file: one "PROMPT: ..." line each, what happened, then "RESULT: fail" or "RESULT: pass".
 On pass, do not build. Tell the user. Add --approved only if the user wants it built anyway.
+$(yes_route)
 EOF
       ;;
     4.1) echo "The script runs preflight.sh --require shellcheck when you run done." ;;
@@ -166,7 +186,9 @@ EOF
     4.3) cat <<EOF
 Load aide-manager-skill-build, then its level for your kind: -build-skill, -build-agent or -build-template.
   sh $BUILD/scaffold.sh skill|agent NAME "DESCRIPTION"
-Keep the license notices of copied work. List each built file, one path per line, in the evidence file.
+Keep the license notices of copied work.
+List each built file, one path per line, in the evidence file. The script can do it:
+  sh $HERE/workflow.sh files $TOPIC
 EOF
       ;;
     4.4) echo "Name the result (NAME of step 3.4) in the OWNER file of step 3.4. The script checks it." ;;
@@ -177,17 +199,25 @@ Add a line ROUNDTRIP: with the checksums before and after, or none, with why.
 The script runs sh -n and shellcheck on each built .sh file when you run done.
 EOF
       ;;
-    5.2) echo "Run the component in a new scratch folder. Save the output to the evidence file." ;;
+    5.2) cat <<EOF
+Run the component in a new scratch folder. The script saves the output and the exit code:
+  sh $HERE/workflow.sh run $TOPIC -- COMMAND...
+The evidence file must end with the line "exit: 0".
+EOF
+      ;;
     5.3) cat <<EOF
 Run the evals, improve, test again. Write the results to the evidence file.
-The eval loop needs the user's yes. To skip, start the file with "SKIPPED: reason" and add --approved.
+The eval loop needs the user's yes (R67). To skip, start the file with "SKIPPED: reason" and add --approved.
+$(yes_route)
 EOF
       ;;
     5.4) echo "The script runs lint-all.sh when you run done. Fix each FAIL first." ;;
     5.5) flag=' --approved'; cat <<EOF
-Write the commit message to the evidence file. Show it to the user and wait for a yes.
+Write the commit message to the evidence file. The manager never runs commit.sh --approved or
+todo.sh ok: the assistant shows the message to the user and commits. A caller that commits itself runs:
   sh $CORE/commit.sh commit --repo $aide_source -m "\$(cat $DIR/commit-message.txt)" --approved
-Run done after the commit succeeds. For a report to the user, use aide-core-skill-scribe.
+Run done when the assistant says the commit is made. For the return, run:
+  sh $HERE/workflow.sh summary $TOPIC
 EOF
       ;;
   esac
@@ -221,6 +251,8 @@ skip_needs_yes() {
   fi
 }
 
+mark=AIDE
+
 check_step() {
   case $1 in
     1.2) [ "$APPROVED" = yes ] || refuse "step 1.2 needs the user's approval (--approved)" ;;
@@ -231,8 +263,8 @@ check_step() {
     1.4) sh "$REQ" check || refuse "requirements.sh check failed" ;;
     2.2) if head -n 1 "$EV" | grep -q '^SKIPPED:'; then skip_needs_yes
       elif head -n 1 "$EV" | grep -q '^<!-- kind: '; then
-        name=${EV##*/}
-        sh "$CORE/../../aide-core-skill-scribe/scripts/scribe.sh" lint "${name%.md}" ||
+        [ "$EV" = "$DIR/$TOPIC.md" ] || refuse "a scribe report must be $DIR/$TOPIC.md (scribe.sh finds a report by its task)"
+        AIDE_DELIVERABLES_DIR=$ROOT sh "$CORE/../../aide-core-skill-scribe/scripts/scribe.sh" lint "$TOPIC" ||
           refuse "the research report does not pass scribe.sh lint"
       else sh "$CORE/report.sh" lint "$EV" --template research --dir "$(dirname -- "$EV")" ||
         refuse "the research report does not pass report.sh lint"
@@ -255,7 +287,8 @@ check_step() {
         [ -n "$f" ] || continue
         p=$(abs_path "$f")
         [ -f "$p" ] || refuse "built file is missing: $f"
-        if grep -q 'TODO-AIDE:' "$p"; then refuse "TODO-AIDE marker left in $f"; fi
+        case $f in */templates/*) continue ;; esac   # a template keeps its markers on purpose; the marker is split so that this file does not hold it
+        if grep -q "TODO-${mark}:" "$p"; then refuse "marker TODO-$mark left in $f"; fi
       done < "$EV" ;;
     4.4) own=$(recorded 3.4)
       o=$(abs_path "$(field OWNER "$own")"); n=$(field NAME "$own")
@@ -267,7 +300,9 @@ check_step() {
         sh -n "$p" || refuse "sh -n failed: $f"
         case $(head -n 1 "$p") in *bash*) sh_=bash ;; *) sh_='sh' ;; esac; shellcheck -s "$sh_" "$p" || refuse "shellcheck failed: $f"
       done < "$(recorded 4.3)" ;;
-    5.4) sh "$LINT" --root "${AIDE_LINT_ROOT:-$WS}" || refuse "lint-all.sh has a FAIL" ;;
+    5.2) [ "$(tail -n 1 "$EV")" = 'exit: 0' ] || refuse "$EV must end with 'exit: 0' (make it with: workflow.sh run)" ;;
+    5.4) out=$(sh "$LINT" --root "${AIDE_LINT_ROOT:-$WS}") || { printf '%s\n' "$out" | tail -n 5; refuse "lint-all.sh has a FAIL"; }
+      printf '%s\n' "$out" | tail -n 1 > "$DIR/lint.txt" ;;
     5.5) [ "$APPROVED" = yes ] || refuse "step 5.5 needs the user's approval of the commit message (--approved)" ;;
   esac
 }
@@ -321,12 +356,58 @@ show_status() {
   done
 }
 
+# files: the changed and new files of the repo, one path per line (evidence of step 4.3).
+cmd_files() {
+  list=$(git -C "${AIDE_FILES_REPO:-$WS}" status --porcelain --untracked-files=all 2>/dev/null |
+    awk '{ if ($1 ~ /^D/ || $2 ~ /^D/) next; p = substr($0, 4); sub(/.* -> /, "", p); print p }') ||
+    refuse "git status failed in $WS"
+  [ -n "$list" ] || refuse "no changed file in $WS"
+  if [ "$DRY" = yes ]; then printf '%s\n' "$list"; return 0; fi
+  printf '%s\n' "$list" > "$DIR/build.txt"
+  printf 'wrote %s (%s files)\n' "$DIR/build.txt" "$(printf '%s\n' "$list" | wc -l | tr -d ' ')"
+}
+
+# run: CMD in a new scratch folder; command, output and exit code go to run.log (evidence of step 5.2).
+cmd_run() {
+  [ $# -gt 0 ] || usage_error "run needs a command after --"
+  if [ "$DRY" = yes ]; then printf 'would run in a new scratch folder: %s\n' "$*"; return 0; fi
+  scratch=$(mktemp -d "${TMPDIR:-/tmp}/workflow-run.XXXXXX") || refuse "mktemp failed"
+  printf '$ %s\n' "$*" > "$DIR/run.log"
+  rc=0
+  (cd "$scratch" && "$@") >> "$DIR/run.log" 2>&1 || rc=$?
+  rm -rf -- "$scratch"
+  printf 'exit: %s\n' "$rc" >> "$DIR/run.log"
+  tail -n 5 "$DIR/run.log"
+  [ "$rc" = 0 ] || refuse "the command failed; see $DIR/run.log"
+}
+
+# summary: the return of a build in 12 lines or fewer.
+cmd_summary() {
+  n=0; for s in $STEPS; do
+    awk -F '\t' -v s="$s" '$1 == s { f = 1 } END { exit !f }' "$STATE" && n=$((n + 1))
+  done
+  printf 'Topic %s: %s of %s steps done, current %s\n' "$TOPIC" "$n" "$(echo "$STEPS" | awk "{ print NF }")" "$(current)"
+  if [ -s "$DIR/build.txt" ]; then
+    total=$(wc -l < "$DIR/build.txt" | tr -d ' ')
+    printf 'Files (%s):\n' "$total"; head -n 5 "$DIR/build.txt" | sed 's/^/  /'
+    [ "$total" -le 5 ] || printf '  and %s more: %s\n' "$((total - 5))" "$DIR/build.txt"
+  fi
+  [ ! -s "$DIR/ids.txt" ] || printf 'Requirements: %s\n' "$(ids_in "$DIR/ids.txt" | tr '\n' ' ')"
+  [ ! -s "$DIR/lint.txt" ] || printf 'Lint: %s\n' "$(cat "$DIR/lint.txt")"
+  for f in "$DIR"/*.md; do
+    [ -f "$f" ] && head -n 1 "$f" | grep -q '^SKIPPED:' && printf 'Skipped: %s\n' "${f##*/}"
+  done
+  return 0
+}
+
 main() {
-  cmd=''; TOPIC=''; step=''; GIVEN=''; APPROVED=no; VERB=create
+  cmd=''; TOPIC=''; step=''; GIVEN=''; APPROVED=no; VERB=create; DRY=no
   while [ $# -gt 0 ]; do
     case $1 in
       -h | --help) usage; return 0 ;;
       --approved) APPROVED=yes ;;
+      --dry-run) DRY=yes ;;
+      --) shift; break ;;
       --verb) [ $# -ge 2 ] || usage_error "missing value for --verb"; VERB=$2; shift ;;
       --evidence) [ $# -ge 2 ] || usage_error "missing value for --evidence"; GIVEN=$2; shift ;;
       --evidence=*) GIVEN=${1#*=} ;;
@@ -343,19 +424,39 @@ main() {
   case $cmd in
     new | next) { [ -n "$TOPIC" ] && [ -z "$step" ]; } || usage_error "$cmd needs one TOPIC" ;;
     done) [ -n "$step" ] || usage_error "done needs TOPIC and STEP" ;;
+    files | summary) { [ -n "$TOPIC" ] && [ -z "$step" ]; } || usage_error "$cmd needs one TOPIC" ;;
+    run) [ -n "$TOPIC" ] || usage_error "run needs TOPIC and -- COMMAND" ;;
     status) [ -z "$step" ] || usage_error "status takes one TOPIC at most"; show_status; return 0 ;;
     *) usage_error "command must be new, next, done or status" ;;
   esac
+  if [ "$cmd" = new ]; then
+    # A topic that already holds the verb: change-foo is verb change, topic foo.
+    for v in create change fix compare research review help; do
+      case $TOPIC in "$v"-*) VERB=$v; TOPIC=${TOPIC#"$v"-}; break ;; esac
+    done
+  fi
   load_topic
   case $cmd in
+    files) need_state; cmd_files ;;
+    run) need_state; cmd_run "$@" ;;
+    summary) need_state; cmd_summary ;;
     new)
       [ ! -f "$STATE" ] || refuse "workflow exists: $STATE"
-      # A new topic becomes a librarian task; an existing TOPIC.d or task folder is kept.
+      # A new topic becomes a librarian task. A task folder of the librarian for it, an existing
+      # TOPIC.d or a full task id is kept: never make a second folder.
       if [ ! -d "$DIR" ]; then
+        case $TOPIC in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*)
+          refuse "no task folder for '$TOPIC'. Give the subject only, for example: workflow.sh new my-topic" ;; esac
+        found=''
         for STATE in "$ROOT"/aide-manager/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-"$VERB-$TOPIC".d/workflow.tsv; do
           [ ! -f "$STATE" ] || [ "$(current)" = end ] || refuse "open workflow exists: $STATE"
         done
-        DIR=$(AIDE_DELIVERABLES_DIR=$ROOT sh "$LIB" new aide-manager "$VERB" "$TOPIC") || refuse "librarian new failed"
+        for d in "$ROOT"/aide-manager/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-"$VERB-$TOPIC".d; do
+          [ ! -d "$d" ] || [ -f "$d/workflow.tsv" ] || found=$d
+        done
+        if [ -n "$found" ]; then DIR=$found
+        else DIR=$(AIDE_DELIVERABLES_DIR=$ROOT sh "$LIB" new aide-manager "$VERB" "$TOPIC") || refuse "librarian new failed"
+        fi
         TOPIC=${DIR##*/}
         TOPIC=${TOPIC%.d}
         STATE=$DIR/workflow.tsv

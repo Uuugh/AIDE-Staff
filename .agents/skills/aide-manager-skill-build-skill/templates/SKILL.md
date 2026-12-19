@@ -15,4 +15,4 @@ TODO-AIDE: write one paragraph. Say what the skill does and why its rules matter
 
 ## Rules
 
-- TODO-AIDE: write a rule and the reason for it.
+- TODO-AIDE: write a rule. Reason: write the reason for it.
