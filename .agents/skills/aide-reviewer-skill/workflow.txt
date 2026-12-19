@@ -1,0 +1,9 @@
+Workflow of aide-reviewer-skill. Source: its SKILL.md.
+1. Name the target and its path
+2. Run review.sh on the target
+3. Copy each FAIL line with id and evidence
+4. Report each NOCHECK as not reviewed
+5. Judge each JUDGE rule that applies, with evidence
+6. Mark the other JUDGE rules not applicable
+7. Write the report
+8. Return the report and offer no fix
