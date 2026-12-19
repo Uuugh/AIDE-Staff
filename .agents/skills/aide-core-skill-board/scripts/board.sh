@@ -150,9 +150,9 @@ json_string() {
 # only the caller sees stdout and stderr is dropped.
 api() { # METHOD PATH BODYFILE
   if command -v timeout >/dev/null 2>&1; then
-    timeout 60 "$OPENCODE" api "$1" "$2" --data "$(cat "$3")" 2>/dev/null
+    timeout 60 "$OPENCODE" api "$1" "$2" -H "x-opencode-directory:$aide_root" --data "$(cat "$3")" 2>/dev/null
   else
-    "$OPENCODE" api "$1" "$2" --data "$(cat "$3")" 2>/dev/null
+    "$OPENCODE" api "$1" "$2" -H "x-opencode-directory:$aide_root" --data "$(cat "$3")" 2>/dev/null
   fi
 }
 

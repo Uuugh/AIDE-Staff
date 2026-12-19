@@ -372,7 +372,7 @@ cmd_page() {
 	AIDE_DELIVERABLES_DIR=$ROOT sh "$SCRIBE" publish "$LIST" >/dev/null || die "publish failed"
 	id=$(cat "$DIR/artifact-id")
 	body=$(python3 -I -c 'import json,sys;print(json.dumps({"files":{"index.html":open(sys.argv[1]).read()},"entry":"index.html"}))' "$DIR/publish/index.html")
-	out=$("$OPENCODE" api patch "/api/experimental/artifacts/$id" --data "$body" 2>/dev/null) || die "page NOT updated"
+	out=$("$OPENCODE" api patch "/api/experimental/artifacts/$id" -H "x-opencode-directory:$aide_root" --data "$body" 2>/dev/null) || die "page NOT updated"
 	# A test stub (AIDE_OPENCODE_CMD) prints nothing; the real opencode returns the id.
 	if [ -z "${AIDE_OPENCODE_CMD:-}" ]; then
 		case $out in *"\"$id\""*) ;; *) die "page NOT updated" ;; esac
