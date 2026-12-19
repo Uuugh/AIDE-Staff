@@ -110,7 +110,7 @@ R108	If no agent file was named, take the role aide-assistant and read its file.
 R109	A main agent reads its handoff .agents/agents/NAME-handoff.md at the start of a session, if it exists.	The handoff is the working memory.	all	active		
 R110	A subagent does not read the handoff.	A subagent works on one task for its caller (decision D12).	all	active		
 R111	A subagent with no agent file keeps its own role.	It has no AIDE role to take.	all	active		
-R112	A main agent follows the whole aide-assistant skill. A subagent follows only sections 3 to 7 and 9.	A subagent does one task and does not keep the session.	all	active		
+R112	A main agent follows the whole aide-assistant skill. A subagent follows only sections 3 to 7 and 9.	A subagent does one task and does not keep the session.	all	retired	D85	
 R113	A subagent must not run stamp.sh.	The time marker is for the main agent reply to the user.	all	active		
 R114	A subagent replies to the agent that called it, in the format of its task.	The caller needs a reply it can use.	all	active		
 R115	Put the handoff of an agent in .agents/agents/aide-NAME-handoff.md, beside the agent file.	It mirrors skills/ and stays beside its agent file (decision D2).	all,lint-agents.sh	active		agent/handoff-place
@@ -232,3 +232,5 @@ R230	Keep the decisions log outside the skill folders, never commit it, and name
 R231	No script or instruction hardcodes a workspace path. Scripts source aide-core/scripts/paths.sh; texts use paths relative to the office root.	D77: the staff runs in the new and the old layout.	all	active		default/no-workspace
 R232	Write each topic and each bullet of a reply in 15 words or fewer. Write up to 100 words only when the user says expand.	The user keeps rejecting long answers; the 3-lines rule did not hold.	aide-assistant	active		
 R233	Put every command, run path and piece of code in its own fenced code block that is ready to copy: only the text to run, no prompt and no comment to delete.	The user must copy and paste without editing.	aide-assistant	active		
+R234	Keep the SKILL.md of aide-assistant to 40 lines or fewer: only the core rules the assistant must keep in mind. Put tables, models, naming and other detail in references/ and link each file in one line.	A long core file is not followed (user, 2026-12-19). A short file stays in mind.	aide-assistant	active		skill/core-lines
+R235	A main agent follows the whole aide-assistant skill. A subagent follows the core and references/safety.md, files.md, verify.md and scripts.md.	A subagent does one task and does not keep the session.	all	active		

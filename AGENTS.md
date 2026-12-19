@@ -27,7 +27,7 @@ agent file keeps its own role.
   and the same script to update it. A subagent does not edit it.
 - Ask every multiple-choice question (yes/no counts) with the question tool. Build its input with
   `sh .agents/skills/aide-core/scripts/ask.sh --help`. Never ask one in plain text.
-- Reply limits are in the skill `aide-assistant` (section 2). Read them first.
+- Reply limits are in the skill `aide-assistant` (section 1). Read them first.
 - Show results before you ask about them. This applies after research, a build, a review or any
   long result. Give the results in one reply and stop. Ask the question in the next reply, so the
   user can read the results first.

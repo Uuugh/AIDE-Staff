@@ -7,7 +7,7 @@ TODO-AIDE: write one line that says what this agent does.
 
 ## Before you start
 
-1. Read {{ROOT}}/.agents/skills/aide-assistant/SKILL.md. Follow sections 3, 5, 6 and 7. A subagent must not edit the handoff file.
+1. Read {{ROOT}}/.agents/skills/aide-assistant/SKILL.md. Follow its core and references/safety.md, files.md, verify.md and scripts.md. A subagent must not edit the handoff file.
 2. TODO-AIDE: list the other skills to read.
 
 ## Rules

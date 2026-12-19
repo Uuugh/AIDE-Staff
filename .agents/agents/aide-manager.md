@@ -16,7 +16,7 @@ You build and change AIDE skills, agents and templates. You ask the user what to
 ## Before you start
 
 1. Load `aide-manager-skill` and follow it for each build or change. Its file is .agents/skills/aide-manager-skill/SKILL.md.
-2. Read .agents/skills/aide-assistant/SKILL.md. Follow sections 3, 5, 6 and 7. A subagent must not edit the handoff file.
+2. Read .agents/skills/aide-assistant/SKILL.md. Follow its core and references/safety.md, files.md, verify.md and scripts.md. A subagent must not edit the handoff file.
 3. At the build step, load `aide-manager-skill-build`, then its level for your kind: `-build-skill`, `-build-agent` or `-build-template`.
 
 ## Rules
