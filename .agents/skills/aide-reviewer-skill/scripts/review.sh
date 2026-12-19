@@ -10,7 +10,7 @@ REQ=$HERE/../../aide-requirements/scripts/requirements.sh
 usage() {
   cat <<'EOF'
 Usage: review.sh [--root DIR] [--verbose] TARGET...
-Runs lint.sh on each TARGET (file or folder) and prints one line per finding:
+Runs lint.sh on each TARGET (file, folder, or a skill or agent name) and prints one line per finding:
   FAIL ID path: evidence      a check failed
   PASS ID path                a check passed (with --verbose)
   JUDGE ID: rule text         no check exists; the reviewer judges it by hand
@@ -40,7 +40,17 @@ done
 if [ ! -f "$LINT" ] || [ ! -f "$REQ" ]; then echo "review: linter or requirements.sh not found" >&2; exit 1; fi
 
 nfail=0 npass=0 njudge=0 nnocheck=0
+HERE_ROOT=$(cd "$(dirname "$0")/../../../.." && pwd)
 for t in "$@"; do
+  # A bare name (aide-help) is a skill folder or an agent file of this staff.
+  case $t in
+    */*) ;;
+    *) if [ ! -e "$t" ]; then
+         for c in "$HERE_ROOT/.agents/skills/$t" "$HERE_ROOT/.agents/agents/$t.md"; do
+           if [ -e "$c" ]; then t=$c; break; fi
+         done
+       fi ;;
+  esac
   if [ ! -e "$t" ] && { [ -z "$ROOT" ] || [ ! -e "$ROOT/$t" ]; }; then
     echo "NOCHECK $t: no such file or folder"
     nnocheck=$((nnocheck + 1))
