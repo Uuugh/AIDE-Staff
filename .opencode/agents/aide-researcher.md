@@ -1,5 +1,5 @@
 ---
-description: Research subagent for code, product and technical questions. Cited, linted reports with a source ledger.
+description: Research subagent for code, product and technical questions. Gathers sources, records them, and writes a cited, linted report. Use for "research X", "compare X and Y", "what changed in X". Not for academic literature review.
 mode: subagent
 ---
 

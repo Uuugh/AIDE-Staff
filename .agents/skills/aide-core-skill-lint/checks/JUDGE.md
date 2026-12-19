@@ -1,0 +1,155 @@
+# Judgement rules
+
+These active rules have no check script. The reviewer judges them by reading (aide-reviewer-skill). Format: id, applies_to, why no script.
+
+- R1	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R2	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R3	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R5	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R6	all	wording, order or choice of the agent that a file cannot show
+- R8	all	wording, order or choice of the agent that a file cannot show
+- R9	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R11	all	wording, order or choice of the agent that a file cannot show
+- R14	skill	wording, order or choice of the agent that a file cannot show
+- R15	skill,lint-skills.sh	wording, order or choice of the agent that a file cannot show
+- R17	skill	needs reading of the text or of the agent or user behaviour; no file shows it
+- R18	skill	needs reading of the text or of the agent or user behaviour; no file shows it
+- R20	skill	needs reading of the text or of the agent or user behaviour; no file shows it
+- R21	skill	needs reading of the text or of the agent or user behaviour; no file shows it
+- R22	skill	needs reading of the text or of the agent or user behaviour; no file shows it
+- R23	skill	needs reading of the text or of the agent or user behaviour; no file shows it
+- R24	skill	needs reading of the text or of the agent or user behaviour; no file shows it
+- R25	skill	needs reading of the text or of the agent or user behaviour; no file shows it
+- R26	skill	needs reading of the text or of the agent or user behaviour; no file shows it
+- R27	skill	needs reading of the text or of the agent or user behaviour; no file shows it
+- R28	skill	needs reading of the text or of the agent or user behaviour; no file shows it
+- R29	skill,agent	wording, order or choice of the agent that a file cannot show
+- R30	skill,agent	wording, order or choice of the agent that a file cannot show
+- R31	skill,agent	wording, order or choice of the agent that a file cannot show
+- R32	skill,agent	wording, order or choice of the agent that a file cannot show
+- R33	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R45	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R46	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R47	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R48	skill,agent	wording, order or choice of the agent that a file cannot show
+- R51	skill,agent	wording, order or choice of the agent that a file cannot show
+- R54	skill,agent	wording, order or choice of the agent that a file cannot show
+- R55	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R56	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R58	skill,agent	wording, order or choice of the agent that a file cannot show
+- R59	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R60	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R61	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R62	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R64	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R65	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R66	skill,agent	wording, order or choice of the agent that a file cannot show
+- R67	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R68	skill,agent	wording, order or choice of the agent that a file cannot show
+- R69	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R70	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R71	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R72	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R75	agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R76	agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R80	agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R82	agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R83	agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R84	agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R85	agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R86	agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R87	agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R88	agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R89	agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R101	agent,stubs.sh	needs reading of the text or of the agent or user behaviour; no file shows it
+- R105	agent	wording, order or choice of the agent that a file cannot show
+- R106	agent,stubs.sh	wording, order or choice of the agent that a file cannot show
+- R107	all	wording, order or choice of the agent that a file cannot show
+- R108	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R109	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R110	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R111	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R113	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R114	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R120	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R121	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R122	all	wording, order or choice of the agent that a file cannot show
+- R123	all	wording, order or choice of the agent that a file cannot show
+- R126	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R128	all	wording, order or choice of the agent that a file cannot show
+- R129	all	wording, order or choice of the agent that a file cannot show
+- R130	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R131	all,commit.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R132	all	wording, order or choice of the agent that a file cannot show
+- R138	all,AGENTS.md	wording, order or choice of the agent that a file cannot show
+- R139	aide-core-skill-scribe,scribe.sh	wording, order or choice of the agent that a file cannot show
+- R140	aide-core-skill-scribe,scribe.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R141	aide-core-skill-scribe,scribe.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R142	aide-core-skill-scribe,scribe.sh	wording, order or choice of the agent that a file cannot show
+- R143	aide-core-skill-scribe,scribe.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R144	aide-core-skill-scribe,scribe.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R145	aide-core-skill-scribe,scribe.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R154	aide-core-skill-scribe,scribe.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R156	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R159	all,scribe.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R160	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R161	all	wording, order or choice of the agent that a file cannot show
+- R162	board.sh	wording, order or choice of the agent that a file cannot show
+- R166	board.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R167	board.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R168	aide-core-skill-board	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R169	aide-core-skill-scribe	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R170	aide-core-skill-scribe	wording, order or choice of the agent that a file cannot show
+- R171	all,AGENTS.md	needs reading of the text or of the agent or user behaviour; no file shows it
+- R172	skill,agent,lint-skills.sh,lint-agents.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R173	board.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R174	board.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R175	board.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R176	board.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R177	skill,agent,aide-manager-skill,workflow.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R178	skill,agent,aide-manager-skill	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R179	skill,agent,aide-manager-skill,workflow.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R180	skill,agent,aide-manager-skill,workflow.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R181	skill,agent,aide-manager-skill,workflow.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R182	skill,agent,aide-manager-skill,workflow.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R183	skill,agent,aide-manager-skill,workflow.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R184	skill,agent,aide-manager-skill,workflow.sh	wording, order or choice of the agent that a file cannot show
+- R185	skill,agent,aide-manager-skill,workflow.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R186	skill,agent,aide-manager-skill,workflow.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R187	skill,agent,aide-manager-skill,workflow.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R190	aide-core-skill-lint,lint.sh	wording, order or choice of the agent that a file cannot show
+- R193	aide-core-skill-lint,lint.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R194	aide-core-skill-lint,lint.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R195	skill,agent,aide-manager-skill	wording, order or choice of the agent that a file cannot show
+- R197	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R198	aide-manager-skill-build,aide-manager-skill-build-skill,aide-manager-skill-build-agent,aide-manager-skill-build-template	wording, order or choice of the agent that a file cannot show
+- R199	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
+- R201	all	wording, order or choice of the agent that a file cannot show
+- R202	skill,agent	wording, order or choice of the agent that a file cannot show
+- R203	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R204	all	wording, order or choice of the agent that a file cannot show
+- R205	aide-reviewer,aide-reviewer-skill	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R206	aide-reviewer,aide-reviewer-skill	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R207	aide-reviewer,aide-reviewer-skill	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R208	aide-reviewer,aide-reviewer-skill	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R209	aide-reviewer,aide-reviewer-skill	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R210	agent,aide-manager	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R211	agent,aide-manager	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R213	aide-assistant-skill-todo	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R214	aide-assistant-skill-todo	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R215	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R216	aide-core-skill-librarian,librarian.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R219	all	wording, order or choice of the agent that a file cannot show
+- R220	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R221	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R222	all	needs reading of the text or of the agent or user behaviour; no file shows it
+- R223	skill,agent,aide-assistant-skill-todo	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R224	agent,aide-manager,aide-assistant-skill-todo	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R225	aide-researcher-skill,aide-researcher,scribe.sh	wording, order or choice of the agent that a file cannot show
+- R226	aide-assistant-skill-todo,todo.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R227	aide-assistant-skill-todo,todo.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R228	aide-assistant-skill-todo,todo.sh	judged by reading the tool or workflow behaviour; a script check is not yet written
+- R230	aide-assistant-skill-decisions,decisions.sh,requirements.sh	wording, order or choice of the agent that a file cannot show
+- R232	aide-assistant	wording, order or choice of the agent that a file cannot show
+- R233	aide-assistant	needs reading of the text or of the agent or user behaviour; no file shows it
+- R235	all	needs reading of the text or of the agent or user behaviour; no file shows it

@@ -35,3 +35,7 @@ Make the folder `checks/KIND/` with a `kind.conf`: lines `match GLOB`, `skip GLO
 - Keep the rule text in the requirements file only. Reason: a copy in a check would drift.
 - Give each check script its rule ids. Reason: `--drift` compares them with the check column.
 - Do not remove an old linter until both give the same results. Reason: a removal without proof could lose a check.
+
+## Checks and tests
+
+The check scripts are in checks/ (lint-checks). Run `sh scripts/test-checks.sh` after a change to a check. Rules with no script are listed in checks/JUDGE.md.

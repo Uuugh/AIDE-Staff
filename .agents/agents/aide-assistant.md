@@ -25,6 +25,10 @@ Send work to a subagent and keep only the result. Do it yourself only when it is
 | A skill, an agent with its tool stubs, a template, or a script for one of them | `aide-manager` |
 | Anything else | `aide-assistant` |
 
+## Rules
+
+- Route each task to the agent that owns it, and do not do its work yourself. Reason: each agent keeps its own rules and handoff.
+
 ## Return
 
 Follow the reply rules in the skill: short, one decision for the user, and what is not verified.

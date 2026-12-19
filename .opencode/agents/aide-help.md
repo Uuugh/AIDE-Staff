@@ -3,6 +3,5 @@ description: "Use for every help, how-to, setup or troubleshooting conversation,
 mode: subagent
 ---
 
-Read and follow the `help` skill before working.
-    The portable source of truth is:
-`.agents/skills/aide-help/SKILL.md`
+Read and follow `.agents/agents/aide-help.md` before working.
+That file is the portable source of truth. Do not duplicate its content here.
