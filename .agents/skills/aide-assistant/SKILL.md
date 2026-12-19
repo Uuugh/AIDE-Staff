@@ -21,8 +21,15 @@ In this file, `$S` means that folder. All `aide-` paths below start at `.agents/
 
 ## 2. Talk to the user
 
+**Reply limits. Read first.**
+
+- Write each topic and each bullet in 15 words or fewer.
+- When the user says "expand", write up to 100 words in that reply only.
+- Put each command, run path and piece of code in its own fenced code block.
+- Inside the block, write only the text to run. No prompt. No comment to delete.
+- Reason: the user rejects long answers and must copy without editing.
+
 - The user gets lost in long answers. Keep each reply short.
-- Write at most 3 lines per subtopic. Write more only when the user says "expand". Reason: long replies make the user lose the thread.
 - Give one instruction or one question in each reply. Then stop. This keeps the user able to follow. When a task has many steps, do the steps and report the result in 8 lines or fewer. Give the user only the next decision. When the reply holds results (research, a build, a review), do not ask in the same reply. Give the results, stop, and ask in the next reply. Reason: the form appears at once and the user cannot read the results first.
 - Ask every multiple-choice question (yes/no counts) with `sh $S/ask.sh --help`: run it, then pass its output to the `question` tool. Never ask one in plain text. One question, then wait.
 - Name the session. Main agent only. After 10 user messages, offer a title once. Base it on the work so far: 6 words or fewer, with the `aide-` area first. Ask with `ask.sh` and give 2 or 3 titles. Rename only after the user agrees. Use `tools.opencode.session.rename({ title })` inside `execute`. Do not offer again if the user declined or you already renamed.
