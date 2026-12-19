@@ -34,6 +34,11 @@ new_job() {
   mkdir -p "$BOX/code"
   cp -- "$job" "$BOX/job.md"
   if [ -n "$code" ]; then cp -R -- "$code/." "$BOX/code/"; fi
+  # The sandbox has no GPU. install.sh reads AIDE_GPU, so a fake folder lets it run the GPU steps.
+  mkdir -p "$BOX/code/fake-dri"
+  : > "$BOX/code/fake-dri/card0"
+  : > "$BOX/code/fake-dri/renderD128"
+  printf '\n\nNo GPU here. To test install.sh, set AIDE_GPU=/home/aide/sandbox/code/fake-dri\n' >> "$BOX/job.md"
   printf 'Job ready in %s. Ask the user to run: aide-sandbox\n' "$BOX"
 }
 
