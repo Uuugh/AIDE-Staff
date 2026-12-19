@@ -27,6 +27,10 @@ Shared rules for choosing a model within quota limits and for reading usage. Kee
 A reading older than 10 minutes is stale: read it again. If percent left goes UP, the window reset.
 The status can be wrong (it said `ok` for an exhausted Copilot allowance). A failed run beats a good reading.
 
+## Log and estimate
+
+`scripts/usage.sh` logs before/after readings per run and estimates the cost per point, a trend and a projection. Details in `usage-script.md`. The log is `usage.log` in the state folder, not in git.
+
 ## Rules
 
 - A successful run is the only real test that a model works.
@@ -37,3 +41,4 @@ The status can be wrong (it said `ok` for an exhausted Copilot allowance). A fai
 
 - `usage-ladder.md`: ordered model fallback list and its status notes.
 - `usage-errors.md`: known usage errors, what they mean, what to do.
+- `scripts/usage.sh` and `usage-script.md`: the usage log, estimate, trend and projection.
