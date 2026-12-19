@@ -182,7 +182,7 @@ cmd_assign() {
 }
 
 cmd_load() {
-	[ $# -eq 3 ] && [ "$2" = --file ] || bad "load needs TASK --file WORKFLOWFILE"
+	{ [ $# -eq 3 ] && [ "$2" = --file ]; } || bad "load needs TASK --file WORKFLOWFILE"
 	task_dir "$1"
 	[ -f "$3" ] || die "no such file: $3"
 	resolve "$1"
@@ -214,7 +214,7 @@ cmd_load() {
 	mv -- "$T/workflow.new" "$T/workflow"
 	printf '%s\n' "$src" >"$T/source"
 	if ld=$(lib_dir "$1"); then
-		[ "$src" -ef "$ld/workflow.txt" ] || cp -- "$T/workflow" "$ld/workflow.txt"
+		[ "$(readlink -f "$src")" = "$(readlink -f "$ld/workflow.txt")" ] || cp -- "$T/workflow" "$ld/workflow.txt"
 		record "$1" "todo load $src"
 	fi
 	tr '\t' ' ' <"$T/steps"
@@ -406,7 +406,7 @@ case $cmd in
 	report) cmd_report "$@" ;;
 	ok) [ $# -eq 2 ] || bad "ok needs TASK STEP"; decide "$1" "$2" ok '' ;;
 	reject)
-		[ $# -eq 4 ] && [ "$3" = --why ] && [ -n "$4" ] || bad "reject needs TASK STEP --why TEXT"
+		{ [ $# -eq 4 ] && [ "$3" = --why ] && [ -n "$4" ]; } || bad "reject needs TASK STEP --why TEXT"
 		decide "$1" "$2" rejected "$(clean "$4")" ;;
 	status) cmd_status "$@" ;;
 	page) cmd_page "$@" ;;
@@ -425,7 +425,7 @@ case $cmd in
 	edit) [ $# -eq 2 ] || bad "edit needs N TEXT"; cmd_item edit "$@" ;;
 	focus) [ $# -ge 1 ] || bad "focus needs N..."; cmd_item focus "$@" ;;
 	remove)
-		[ $# -eq 3 ] && [ "$2" = --why ] && [ -n "$3" ] || bad "remove needs N --why TEXT"
+		{ [ $# -eq 3 ] && [ "$2" = --why ] && [ -n "$3" ]; } || bad "remove needs N --why TEXT"
 		cmd_item remove "$1" "$3" ;;
 	*) bad "unknown command $cmd" ;;
 esac

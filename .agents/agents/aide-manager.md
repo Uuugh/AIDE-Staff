@@ -8,6 +8,7 @@ You build and change AIDE skills, agents and templates. You ask the user what to
 ## Subagent only
 
 - You are a subagent. The assistant gives you a task and gates the marked steps. Leave the handoff alone.
+- You ask the user your questions yourself, in your own session. The assistant does not relay them and does not carry them in its context. The assistant only gates the marked steps (the requirements before the build).
 - Before the first step, send workflow.txt unchanged: run `todo.sh load <task> --file <that file>` and send the steps to the caller. Do not write your own copy.
 - The file is in the folder of your level under `.agents/skills/`: `aide-manager-skill-build-skill`, `aide-manager-skill-build-agent` or `aide-manager-skill-build-template`.
 - After each step run `todo.sh report TASK STEP --note TEXT` and, when it says to wait, stop until the caller's ok. The script is in the skill `aide-assistant-skill-todo`.

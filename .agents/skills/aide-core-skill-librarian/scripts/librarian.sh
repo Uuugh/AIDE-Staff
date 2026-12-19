@@ -123,14 +123,14 @@ cmd_new() {
 }
 
 cmd_note() {
-	[ $# -eq 2 ] && [ -n "$2" ] || bad "note needs TASK TEXT"
+	{ [ $# -eq 2 ] && [ -n "$2" ]; } || bad "note needs TASK TEXT"
 	load_task "$1"
 	refuse_secret "$2"
 	remember "note: $(one_line "$2")"
 }
 
 cmd_run() {
-	[ $# -ge 3 ] && [ "$2" = -- ] || bad "run needs TASK -- CMD..."
+	{ [ $# -ge 3 ] && [ "$2" = -- ]; } || bad "run needs TASK -- CMD..."
 	load_task "$1"
 	shift 2
 	line=$(one_line "$*")
@@ -209,7 +209,7 @@ cmd_put() {
 }
 
 cmd_edit() {
-	[ $# -eq 6 ] && [ "$3" = --old ] && [ "$5" = --new ] && [ -n "$4" ] || bad "edit needs TASK NAME --old S --new S"
+	{ [ $# -eq 6 ] && [ "$3" = --old ] && [ "$5" = --new ] && [ -n "$4" ]; } || bad "edit needs TASK NAME --old S --new S"
 	load_task "$1"
 	file_in "$2"
 	[ -f "$F" ] || die "no such file: $2"
@@ -228,7 +228,7 @@ open(path, "wb").write(text[:i] + new + text[i + len(old):])
 }
 
 cmd_close() {
-	[ $# -eq 3 ] && [ "$2" = --result ] && [ -n "$3" ] || bad "close needs TASK --result TEXT"
+	{ [ $# -eq 3 ] && [ "$2" = --result ] && [ -n "$3" ]; } || bad "close needs TASK --result TEXT"
 	load_task "$1"
 	refuse_secret "$3"
 	[ -z "$(result_of "$D")" ] || die "task $ID is already closed"
@@ -241,7 +241,7 @@ cmd_close() {
 }
 
 cmd_find() {
-	[ $# -eq 1 ] && [ -n "$1" ] || bad "find needs WORD"
+	{ [ $# -eq 1 ] && [ -n "$1" ]; } || bad "find needs WORD"
 	w=$1
 	out=$(tasks | while IFS= read -r d; do
 		printf '%s\n' "${d##*/}" | grep -qiF -e "$w" && printf '%s\n' "$d"

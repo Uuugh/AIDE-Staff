@@ -271,7 +271,7 @@ cmd_send() {
     printf 'From: %s\nTo: %s\nDate: %s\nSubject: %s\n\n' \
       "$from" "$to" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$subject"
     if [ -n "$file" ]; then
-      [ -f "$file" ] && [ -r "$file" ] || die "cannot read file: $file"
+      { [ -f "$file" ] && [ -r "$file" ]; } || die "cannot read file: $file"
       cat -- "$file"
     else
       [ ! -t 0 ] || usage_error "send needs --file or text on stdin"
@@ -328,7 +328,7 @@ show() { # FILE ID
 # MODE is peek or read.
 cmd_show() {
   mode=$1; shift
-  [ $# -ge 1 ] && [ $# -le 2 ] || usage_error "$mode needs ROLE and an optional ID"
+  { [ $# -ge 1 ] && [ $# -le 2 ]; } || usage_error "$mode needs ROLE and an optional ID"
   role=$1
   check_role "$role"
   if [ $# -eq 2 ]; then

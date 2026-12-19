@@ -17,7 +17,7 @@ new_file() {
   local slug="${1:-}"
   shift || true
   local title="$*"
-  [ -n "$slug" ] && [ -n "$title" ] || usage
+  { [ -n "$slug" ] && [ -n "$title" ]; } || usage
   [[ "$slug" =~ ^[a-z0-9]+([a-z0-9-]*[a-z0-9])?$ ]] || {
     echo "invalid slug: $slug" >&2
     exit 2
@@ -66,13 +66,13 @@ EOF
 
 format_file() {
   local file="${1:-}"
-  [ -n "$file" ] && [ -f "$file" ] || usage
+  { [ -n "$file" ] && [ -f "$file" ]; } || usage
   case "$file" in
     "$ROOT"/*) ;;
     *) echo "file must be under $ROOT: $file" >&2; exit 2 ;;
   esac
   local formatted=0
-  grep -q '<div id="toc">' "$file" && formatted=1 || true
+  if grep -q '<div id="toc">' "$file"; then formatted=1; fi
   scrub_formatted "$file"
   if [ "$formatted" -eq 1 ]; then
     rebuild_formatted_toc "$file"
@@ -85,7 +85,7 @@ format_file() {
 
 check_file() {
   local file="${1:-}"
-  [ -n "$file" ] && [ -f "$file" ] || usage
+  { [ -n "$file" ] && [ -f "$file" ]; } || usage
   case "$file" in
     "$ROOT"/*) ;;
     *) echo "file must be under $ROOT: $file" >&2; exit 2 ;;

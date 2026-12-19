@@ -157,7 +157,7 @@ cmd_retire() {
 
 cmd_retarget() {
   aide_need_writable "$FILE"
-  [ $# -eq 4 ] && [ "$3" = --decision ] || usage_error "use: retarget OLD NEW --decision Dn"
+  { [ $# -eq 4 ] && [ "$3" = --decision ]; } || usage_error "use: retarget OLD NEW --decision Dn"
   old=$1; new=$2; dec=$4
   case $old in ''|*[!A-Za-z0-9._-]*) usage_error "bad target: $old" ;; esac
   case $new in ''|*[!A-Za-z0-9._,-]*|,*|*,|*,,*) usage_error "bad target: $new" ;; esac
@@ -206,7 +206,7 @@ cmd_setcheck() {
 cmd_checks() {
   target=''
   if [ $# -gt 0 ]; then
-    [ $# -eq 2 ] && [ "$1" = --for ] || usage_error "use: checks [--for T[,T]]"
+    { [ $# -eq 2 ] && [ "$1" = --for ]; } || usage_error "use: checks [--for T[,T]]"
     target=$2
   fi
   need_file

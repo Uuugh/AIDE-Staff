@@ -128,7 +128,7 @@ has_upstream() { g rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null
 cmd_status() {
   parse_opts "$@"
   [ "$NPOS" -eq 0 ] || usage_error "unexpected argument for status"
-  [ "$HAVE_M" -eq 0 ] && [ "$DRY" -eq 0 ] || usage_error "status takes only --repo"
+  { [ "$HAVE_M" -eq 0 ] && [ "$DRY" -eq 0 ]; } || usage_error "status takes only --repo"
   [ -n "$REPOS" ] || REPOS=$DEFAULT_REPOS
   need_cmds git
   set -f; IFS=$NL
@@ -314,7 +314,7 @@ cmd_commit() {
       would "verify: ls-remote hash equals local HEAD"
       continue
     fi
-    [ -n "$(g config user.name || true)" ] && [ -n "$(g config user.email || true)" ] \
+    { [ -n "$(g config user.name || true)" ] && [ -n "$(g config user.email || true)" ]; } \
       || die "no global git identity (user.name, user.email)"
     step commit "git commit -m ..."
     g commit -q -m "$MSG" || die "commit failed in $REPO"

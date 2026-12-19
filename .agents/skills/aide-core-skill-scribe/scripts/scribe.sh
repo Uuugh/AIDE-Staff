@@ -207,7 +207,10 @@ cmd_new() {
 	fi
 	[ -n "$title" ] || title=$(printf '%s' "$topic" | tr '-' ' ')
 	base=$(base_of "$topic")
-	if [ -n "$task" ] && { [ ! -d "$base/$topic.d" ] || [ ! "$task" -ef "$base/$topic.d" ]; }; then
+	same=0
+	if [ -d "$task" ] && [ -d "$base/$topic.d" ] &&
+		[ "$(cd "$task" && pwd -P)" = "$(cd "$base/$topic.d" && pwd -P)" ]; then same=1; fi
+	if [ -n "$task" ] && [ "$same" -eq 0 ]; then
 		die "$task is not a task folder under $ROOT"
 	fi
 	# A new topic (no task, no flat folder) gets its folder from the librarian.

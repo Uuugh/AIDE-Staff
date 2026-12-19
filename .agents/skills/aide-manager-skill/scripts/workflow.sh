@@ -296,7 +296,7 @@ finish() {
       /*) ;;
       *) if [ -e "$DIR/$EV" ] || [ ! -e "$EV" ]; then EV=$DIR/$EV; else EV=$PWD/$EV; fi ;;
     esac
-    [ -f "$EV" ] && [ -s "$EV" ] || refuse "evidence is missing or empty: $EV"
+    { [ -f "$EV" ] && [ -s "$EV" ]; } || refuse "evidence is missing or empty: $EV"
   fi
   check_step "$step"
   [ "$step" != 5.1 ] || check_step 5.1-scripts
@@ -341,7 +341,7 @@ main() {
     shift
   done
   case $cmd in
-    new | next) [ -n "$TOPIC" ] && [ -z "$step" ] || usage_error "$cmd needs one TOPIC" ;;
+    new | next) { [ -n "$TOPIC" ] && [ -z "$step" ]; } || usage_error "$cmd needs one TOPIC" ;;
     done) [ -n "$step" ] || usage_error "done needs TOPIC and STEP" ;;
     status) [ -z "$step" ] || usage_error "status takes one TOPIC at most"; show_status; return 0 ;;
     *) usage_error "command must be new, next, done or status" ;;
