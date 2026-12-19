@@ -27,6 +27,12 @@ Shared rules for choosing a model within quota limits and for reading usage. Kee
 A reading older than 10 minutes is stale: read it again. If percent left goes UP, the window reset.
 The status can be wrong (it said `ok` for an exhausted Copilot allowance). A failed run beats a good reading.
 
+## Read quota_status
+
+1. Inside `execute` call `tools.quota_status({})`; read the lines `anthropic.five_hour` and `anthropic.weekly` ("N% left").
+2. Run `bash .agents/skills/aide-manage-usage/scripts/reading.sh now FIVE_LEFT WEEK_LEFT [POINTS]`; it prints one line (used %, ok/caution 70/ask 85, job estimate). Never read `usage.log`.
+3. Around a helper: `reading.sh before TASK L5 LW`, then `reading.sh after TASK L5 LW [POINTS]` prints the cost in points.
+
 ## Log and estimate
 
 `scripts/usage.sh` logs before/after readings per run and estimates the cost per point, a trend and a projection. Details in `usage-script.md`. The log is `usage.log` in the state folder, not in git.
@@ -41,4 +47,5 @@ The status can be wrong (it said `ok` for an exhausted Copilot allowance). A fai
 
 - `usage-ladder.md`: ordered model fallback list and its status notes.
 - `usage-errors.md`: known usage errors, what they mean, what to do.
+- `scripts/reading.sh`: the one-line front for quota_status numbers (now, before, after).
 - `scripts/usage.sh` and `usage-script.md`: the usage log, estimate, trend and projection.

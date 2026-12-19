@@ -53,3 +53,7 @@ Change the to-do only with the script, never by hand. Reason: the script locks t
 ## Place in the page
 
 `page` puts the steps under the top-level to-do item with the task number. Else under the line with the agent name, else in a section "Tracked tasks".
+
+## Helper health
+
+`bash .agents/skills/aide-assistant-skill-todo/scripts/helpers.sh [--all]` lists running helper sessions (id, agent, state, idle minutes) and flags STALL after 10 minutes without a message. It reads the OpenCode database read-only. Run it while helpers work.
