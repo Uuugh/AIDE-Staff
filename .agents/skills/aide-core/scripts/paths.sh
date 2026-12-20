@@ -11,7 +11,7 @@ aide_root=${AIDE_OFFICE:-$(CDPATH='' cd -- "$(dirname -- "$0")/../../../.." && p
 
 if [ -n "${AIDE_DELIVERABLES_DIR:-}" ]; then aide_deliverables=$AIDE_DELIVERABLES_DIR
 elif [ -d "$HOME/projects/deliverables" ]; then aide_deliverables=$HOME/projects/deliverables
-elif [ -d "$aide_old/deliverables" ] || [ ! -d "$HOME/projects" ]; then aide_deliverables=$aide_old/deliverables
+elif [ -d "$aide_old/deliverables" ] || [ ! -d "$HOME/projects" ]; then aide_deliverables=$HOME/projects/deliverables
 else aide_deliverables=$HOME/projects/deliverables
 fi
 
@@ -46,20 +46,15 @@ fi
 
 # Git clones where changes are committed, one per line.
 aide_sources() {
-  aide_found=''
-  for aide_base in "$HOME/projects" "$aide_old/repo"; do
-    for aide_name in AIDE-Staff AIDE; do
-      [ -d "$aide_base/$aide_name/.git" ] || continue
-      printf '%s\n' "$aide_base/$aide_name"
-      aide_found=1
-    done
-    [ -z "$aide_found" ] || return 0
+  for aide_name in AIDE-Staff AIDE; do
+    [ -d "$HOME/projects/$aide_name/.git" ] || continue
+    printf '%s\n' "$HOME/projects/$aide_name"
   done
 }
 
 # The AIDE-Staff clone, where staff files are edited.
 aide_source=$HOME/projects/AIDE-Staff
-[ -d "$aide_source" ] || [ ! -d "$aide_old/repo/AIDE-Staff" ] || aide_source=$aide_old/repo/AIDE-Staff
+[ -d "$aide_source" ] || [ ! -d "$HOME/projects/AIDE-Staff" ] || aide_source=$HOME/projects/AIDE-Staff
 
 # aide_need_writable PATH: stop when PATH, or its nearest existing parent, is read-only.
 aide_need_writable() {
