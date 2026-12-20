@@ -12,15 +12,21 @@ Shared rules for choosing a model within quota limits and for reading usage. Kee
 ## Pick a model
 
 1. Read `usage-ladder.md` (editable; the user owns it).
-2. Launch gate. For Claude, first run this snippet inside `execute` (it returns only the two quota lines):
+2. Launch gate. For Claude, first run this snippet inside `execute`. It returns only the two windows, each with its "N% left" value (`left`) and its `resets` field as ISO text (`resets`, UTC):
 
    ```
-   const s = await tools.quota_status({});
-   return String(s).split("\n").filter(l => l.includes("anthropic.five_hour") || l.includes("anthropic.weekly"));
+   const s = String(await tools.quota_status({}));
+   const row = (id) => {
+     const l = s.split("\n").find(x => x.includes(id + ":"));
+     return l ? { left: l.match(/(\d+(?:\.\d+)?)% left/)?.[1], resets: l.match(/resets (\S+)/)?.[1] } : null;
+   };
+   return { five_hour: row("anthropic.five_hour"), weekly: row("anthropic.weekly") };
    ```
 
-   Take the "N% left" numbers from those lines, then run
-   `sh .agents/skills/aide-manage-usage/scripts/launch-check.sh claude L5 LW [TASK]`.
+   Take `left` and `resets` from both windows, then run
+   `sh .agents/skills/aide-manage-usage/scripts/launch-check.sh claude L5 LW R5 RW [TASK]`
+   (R5 = five_hour `resets`, RW = weekly `resets`). The output then also shows when each window resets.
+   Without the reset times, the form `claude L5 LW [TASK]` still works.
    For Gemini run `sh .agents/skills/aide-manage-usage/scripts/launch-check.sh gemini MODEL` (no quota snippet).
    It prints ONE line with the verdict: allow, caution or ask. Launch only on allow or caution. On ask (exit 1), ask the user first.
    The quota reading is a hint, not a guarantee: a provider can show `ok` and still fail at run time.

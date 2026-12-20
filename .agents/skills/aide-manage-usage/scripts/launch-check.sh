@@ -1,6 +1,8 @@
 #!/bin/sh
 # launch-check.sh - one verdict before a launch: ALLOW, CAUTION or ASK. Prints ONE line.
 #   launch-check.sh claude L5 LW [TASK]   L5, LW = "N% left" of anthropic.five_hour and anthropic.weekly.
+#   launch-check.sh claude L5 LW R5 RW [TASK]   R5, RW = the "resets" ISO text of the same two rows
+#                                         (e.g. 2026-12-20T17:40:00.000Z). Adds the reset times to the line.
 #                                         Calls reading.sh now; with TASK also reading.sh before TASK,
 #                                         but only when the launch is allowed (ALLOW or CAUTION).
 #   launch-check.sh gemini MODEL          counts today's launches of MODEL in the usage log and
@@ -19,8 +21,19 @@ ladder=$dir/../usage-ladder.md
 reading=$dir/reading.sh
 
 die() { printf 'launch-check.sh: %s\n' "$*" >&2; exit 2; }
-usage_msg() { printf 'usage: launch-check.sh claude L5 LW [TASK] | launch-check.sh gemini MODEL\n' >&2; exit 2; }
+usage_msg() { printf 'usage: launch-check.sh claude L5 LW [R5 RW] [TASK] | launch-check.sh gemini MODEL\n' >&2; exit 2; }
 isnum() { awk -v x="$1" 'BEGIN{ exit !(x ~ /^[0-9]+(\.[0-9]+)?$/ && x + 0 <= 100) }'; }
+iso_ok() { # ISO text like 2026-12-20T17:40:00.000Z (UTC, Z suffix) -> 0 if it is a real time
+  case $1 in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9]Z) ;;
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]Z) ;;
+    *) return 1 ;;
+  esac
+  date -u -d "$1" > /dev/null 2>&1
+}
+hhmm() { date -u -d "$1" '+%H:%M'; }   # ISO text -> HH:MM (UTC)
+dow() { date -u -d "$1" '+%a'; }       # ISO text -> Mon..Sun (UTC)
 ok_task() { case $1 in ''|*[!A-Za-z0-9._-]*) return 1 ;; *) return 0 ;; esac; }
 used() { awk -v l="$1" 'BEGIN{ printf "%g", 100 - l }'; }
 claude_verdict() { # used5h usedweek -> ALLOW|CAUTION|ASK
@@ -51,14 +64,28 @@ log_launch() { # MODEL -> one line per allowed launch, read by count_today
 
 case "${1:-}" in
   claude)
-    [ $# -eq 3 ] || [ $# -eq 4 ] || usage_msg
+    # Forms (counted after "claude"): L5 LW | L5 LW TASK | L5 LW R5 RW | L5 LW R5 RW TASK
+    if [ $# -eq 5 ] || [ $# -eq 6 ]; then
+      has_reset=1; r5=$4; rw=$5; task=${6:-}
+    elif [ $# -eq 3 ] || [ $# -eq 4 ]; then
+      has_reset=0; r5=''; rw=''; task=${4:-}
+    else
+      usage_msg
+    fi
     isnum "$2" || die "L5 must be a number from 0 to 100, got '$2'"
     isnum "$3" || die "LW must be a number from 0 to 100, got '$3'"
-    if [ $# -eq 4 ]; then ok_task "$4" || die "TASK must be letters, digits, . _ -"; fi
+    if [ "$has_reset" -eq 1 ]; then
+      iso_ok "$r5" || die "R5 must be ISO UTC text like 2026-12-20T17:40:00.000Z, got '$r5'"
+      iso_ok "$rw" || die "RW must be ISO UTC text like 2026-12-23T22:00:00.000Z, got '$rw'"
+    fi
+    if [ $# -eq 4 ] || [ $# -eq 6 ]; then ok_task "$task" || die "TASK must be letters, digits, . _ -"; fi
     if ! line=$(sh "$reading" now "$2" "$3"); then exit 2; fi
+    if [ "$has_reset" -eq 1 ]; then
+      line="$line; 5h resets $(hhmm "$r5") UTC, week resets $(dow "$rw") $(hhmm "$rw") UTC"
+    fi
     verdict=$(claude_verdict "$(used "$2")" "$(used "$3")")
-    if [ "$verdict" != ASK ] && [ $# -eq 4 ]; then
-      sh "$reading" before "$4" "$2" "$3" > /dev/null || exit 2
+    if [ "$verdict" != ASK ] && [ -n "$task" ]; then
+      sh "$reading" before "$task" "$2" "$3" > /dev/null || exit 2
     fi
     printf '%s claude: %s\n' "$verdict" "$line"
     [ "$verdict" != ASK ] || exit 1
