@@ -12,9 +12,19 @@ Shared rules for choosing a model within quota limits and for reading usage. Kee
 ## Pick a model
 
 1. Read `usage-ladder.md` (editable; the user owns it).
-2. Optionally call `quota_status` inside `execute` for a rough view of remaining quota.
-   It is a hint, not a guarantee: a provider can show `ok` and still fail at run time.
-3. Take the first ladder entry that is not marked unusable. Launch the work on it.
+2. Launch gate. For Claude, first run this snippet inside `execute` (it returns only the two quota lines):
+
+   ```
+   const s = await tools.quota_status({});
+   return String(s).split("\n").filter(l => l.includes("anthropic.five_hour") || l.includes("anthropic.weekly"));
+   ```
+
+   Take the "N% left" numbers from those lines, then run
+   `sh .agents/skills/aide-manage-usage/scripts/launch-check.sh claude L5 LW [TASK]`.
+   For Gemini run `sh .agents/skills/aide-manage-usage/scripts/launch-check.sh gemini MODEL` (no quota snippet).
+   It prints ONE line with the verdict: allow, caution or ask. Launch only on allow or caution. On ask (exit 1), ask the user first.
+   The quota reading is a hint, not a guarantee: a provider can show `ok` and still fail at run time.
+3. Take the first ladder entry that is not marked unusable and that passes step 2. Launch the work on it.
 4. If the run fails, look the error up in `usage-errors.md` (for tool errors, `aide-core/errors.md`), mark the entry in `usage-ladder.md`
    (with the date and the error), and move to the next entry.
 5. Look model IDs up with the `models` tool. Never guess an ID.
@@ -48,5 +58,6 @@ The status can be wrong (it said `ok` for an exhausted Copilot allowance). A fai
 
 - `usage-ladder.md`: ordered model fallback list and its status notes.
 - `usage-errors.md`: known usage errors, what they mean, what to do.
+- `scripts/launch-check.sh`: the launch gate (allow, caution, ask) for Claude quota and Gemini daily launches.
 - `scripts/reading.sh`: the one-line front for quota_status numbers (now, before, after).
 - `scripts/usage.sh` and `usage-script.md`: the usage log, estimate, trend and projection.
