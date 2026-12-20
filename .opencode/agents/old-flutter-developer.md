@@ -5,4 +5,4 @@ mode: subagent
 
 Read and follow the `flutter-developer` skill before working.
 The portable source of truth is:
-`/workspace/.agents/skills/old-flutter-developer/SKILL.md`
+`/home/aide/staff/.agents/skills/old-flutter-developer/SKILL.md`

@@ -5,4 +5,4 @@ mode: subagent
 
 Read and follow the `scrum-master` skill before working.
 The portable source of truth is:
-`/workspace/.agents/skills/old-scrum-master/SKILL.md`
+`/home/aide/staff/.agents/skills/old-scrum-master/SKILL.md`

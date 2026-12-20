@@ -5,4 +5,4 @@ mode: subagent
 
 Read and follow the `code-reviewer` skill before working.
 The portable source of truth is:
-`/workspace/.agents/skills/old-code-reviewer/SKILL.md`
+`/home/aide/staff/.agents/skills/old-code-reviewer/SKILL.md`
