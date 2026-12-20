@@ -11,6 +11,31 @@ The assistant assigns a task and approves each gate step. The subagent owns its 
 
 Run `sh .agents/skills/aide-assistant-skill-todo/scripts/todo.sh COMMAND`. `--help` lists the commands.
 
+## Subagent
+
+A subagent reports its own step and reads status. It never gates.
+- `report TASK STEP --note TEXT [--evidence PATH]`
+- `status TASK`
+
+## Assistant
+
+The assistant gates steps with ok and reject.
+- `assign`
+- `load`
+- `ok`
+- `reject`
+- `page`
+- `next`
+- `list`
+- `add`
+- `done`
+- `reopen`
+- `edit`
+- `focus`
+- `remove`
+- `ack`
+- `status`
+
 ## Workflow
 
 1. Assistant: run `assign <task> <agent>`, then start the subagent with the task id.
@@ -44,6 +69,7 @@ Change the to-do only with the script, never by hand. Reason: the script locks t
 
 ## Rules
 
+- Each command is logged with the task and the evidence path. A subagent that runs ok or reject is breaking its workflow; report it. Reason: the skill is the boundary; the log is the record.
 - Only the assistant runs `ok` and `reject`. Reason: a step approved by its own author is not checked.
 - Do not remove a lock by hand. Reason: the next run frees a lock whose owner process is gone.
 - Do not edit the store (staff.db) by hand. Reason: the scripts own it, write each change in one transaction and keep the history.
@@ -57,4 +83,4 @@ The store is `$AIDE_STATE_DIR/staff.db` (default `~/.local/state/aide`). `script
 
 ## Helper health
 
-`bash .agents/skills/aide-assistant-skill-todo/scripts/helpers.sh [--all]` lists running helper sessions (id, agent, state, idle minutes) and flags STALL after 10 minutes without a message. It reads the OpenCode database read-only. Run it while helpers work.
+`bash .agents/skills/aide-assistant-skill-todo/scripts/helpers.sh [--all]` lists running helper sessions (id, agent, state, idle minutes) and flags stall after 10 minutes without a message. It reads the OpenCode database read-only. Run it while helpers work.
