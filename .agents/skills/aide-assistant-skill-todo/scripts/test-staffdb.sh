@@ -137,5 +137,45 @@ tasks=$(count_rows "SELECT COUNT(*) FROM task WHERE id LIKE 'a-%' OR id LIKE 'b-
 if [ "$rc1" = 0 ] && [ "$rc2" = 0 ] && [ "$tasks" = 80 ]; then echo "ok   two writers: 80 tasks, no error"
 else echo "FAIL two writers (rc $rc1 $rc2, tasks $tasks)"; bad=1; fi
 
+# ---- the list: one-time import, then the file is written from list_item ----
+l=$t/list
+mkdir -p "$l/d/staff-todo.d"
+cat > "$l/d/staff-todo.d/staff-todo.md" <<'LIST'
+<!-- kind: default -->
+# Test to-do
+
+Updated 2026-01-01.
+
+## In order
+
+- [x] 1 First item
+
+    - [x] 1.1 Step one
+    - [ ] 1.2 Step two
+
+- [ ] 2 ▶ Second item
+
+## Other
+
+- [ ] A1 Third item
+
+    - Task 2026-01-01-x, aide-manager
+        - [ ] 1 Hidden step
+LIST
+# shellcheck disable=SC2317 # lst is called through expect
+lst() { env AIDE_DELIVERABLES_DIR="$l/d" AIDE_STATE_DIR="$l/state" sh "$TODO" "$@"; }
+expect "list import counts" 0 'rows 5, task-block lines 1' lst import-list
+n=$(python3 -I -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("SELECT COUNT(*) FROM list_item").fetchone()[0])' "$l/state/staff.db")
+if [ "$n" = 5 ]; then echo "ok   list import stores 5 rows"; else echo "FAIL list rows $n"; bad=1; fi
+if grep -q '^Updated 2026-01-01' "$l/d/staff-todo.d/staff-todo.md" && grep -q '^## Other' "$l/d/staff-todo.d/staff-todo.md"; then echo "ok   list file is written from the store"
+else echo "FAIL list file after import"; bad=1; fi
+expect "list shows the focus mark" 0 '2 ▶ Second item' lst list
+expect "list done 2" 0 '\[x\] 2 ▶ Second item' lst "done" 2
+if grep -q '^- \[x\] 2 ▶ Second item' "$l/d/staff-todo.d/staff-todo.md"; then echo "ok   done is written to the file"
+else echo "FAIL done not in the file"; bad=1; fi
+expect "list add 3" 0 'added 3' lst add "Fourth item"
+expect "list remove 3" 0 'removed 3' lst remove 3 --why "test"
+expect "list add after remove keeps the id" 0 'added 4' lst add "Fifth item"
+
 [ "$bad" = 0 ] && echo "all staff store tests pass"
 exit "$bad"

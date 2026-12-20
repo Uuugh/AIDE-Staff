@@ -35,6 +35,7 @@ Usage: todo.sh [--list NAME] COMMAND
                                          first. No COUNT: the focused items, else the first open one
   ack ID...                              done items only: file text, date and task records with the
                                          librarian, then remove them from the list
+  import-list                            one time: the list file's rows go into the store (list_item)
   add TEXT [--section S]                 new item (default section: "In order")
   done N | reopen N | edit N TEXT        change one item
   focus N...                             mark items with the arrow; clears other items
@@ -47,7 +48,7 @@ A step in WORKFLOWFILE is a line with no indent: "1.1 Title", "2. Title" or "[ ]
 A step line that ends in " [gate]" is a gate: the next report is refused until ok.
 A file with no mark has no gate.
 State: the staff store, \$AIDE_STATE_DIR/staff.db (tasks, steps, history); the list folder
-$ROOT/$LIST.d holds the list, the focus and the page. Default list: staff-todo.
+$ROOT/$LIST.d holds the list file (written from the store), the focus and the page. Default list: staff-todo.
 A TASK that is a librarian task id also keeps workflow.txt and its events in that folder.
 Exit: 0 ok, 1 refused or runtime failure, 2 usage error.
 USAGE
@@ -98,7 +99,6 @@ clean() { printf '%s' "$1" | tr '\t\r\n' '   '; }
 resolve() {
 	R_TASK=$1
 	R_STEP=${2:-}
-	[ -f "$DIR/$LIST.md" ] || return 0
 	case $1 in '' | *[!A-Za-z0-9._-]*) return 0 ;; esac
 	r=$(python3 -I "$HERE/todo.py" resolve "$DIR/$LIST.md" "$DIR" "$@") || die "cannot read the list"
 	R_TASK=${r%% *}
@@ -130,8 +130,7 @@ cmd_assign() {
 	check_task "$1"
 	case $2 in '' | *[!A-Za-z0-9._-]*) bad "bad agent '$2'" ;; esac
 	lock
-	target=''
-	[ ! -f "$DIR/$LIST.md" ] || target=$(python3 -I "$HERE/todo.py" target "$DIR/$LIST.md" "$DIR" "$1")
+	target=$(python3 -I "$HERE/todo.py" target "$DIR/$LIST.md" "$DIR" "$1")
 	st assign "$1" "$2" "$target"
 	printf 'assigned %s to %s\n' "$1" "$2"
 }
@@ -186,19 +185,16 @@ cmd_status() {
 
 # cmd_item COMMAND [ARGS]: read or change the list items, under the lock.
 cmd_item() {
-	md=$DIR/$LIST.md
-	[ -f "$md" ] || die "missing list: $md"
 	c=$1
 	shift
 	lock
-	python3 -I "$HERE/todo.py" "$c" "$md" "$DIR" "$@"
+	python3 -I "$HERE/todo.py" "$c" "$DIR/$LIST.md" "$DIR" "$@"
 }
 
 # ack ID...: file each done item with the librarian, then remove it and file its tasks.
 cmd_ack() {
 	[ $# -ge 1 ] || bad "ack needs ID..."
 	md=$DIR/$LIST.md
-	[ -f "$md" ] || die "missing list: $md"
 	lock
 	# Check every id before the first change.
 	for n in "$@"; do
@@ -234,7 +230,6 @@ cmd_page() {
 	[ $# -eq 0 ] || bad "page takes no argument"
 	lock
 	md=$DIR/$LIST.md
-	[ -f "$md" ] || die "missing list: $md"
 	[ -f "$DIR/artifact-id" ] || die "missing $DIR/artifact-id"
 	stale_tasks=$(st stale | tr '\n' ' ')
 	# shellcheck disable=SC2086 # the stale ids hold no spaces or globs
@@ -255,12 +250,32 @@ cmd_page() {
 	printf 'page updated\n'
 }
 
+# dashboard: rebuild the store dashboard from the same store and update its artifact.
+# A failure is one warning; it never stops the change. The artifact takes the generated HTML.
+dashboard() {
+	folder=$ROOT/store-dashboard.d
+	script=${AIDE_DASHBOARD_PY:-/home/aide/projects/AIDE-Office/store/make-dashboard.py}
+	dir=${AIDE_DASHBOARD_DIR:-/home/aide/staff}
+	id=$(cat "$folder/artifact-id" 2>/dev/null) || id=''
+	if [ -z "$id" ] || ! python3 -I "$script" "$folder" >/dev/null; then
+		printf 'todo: dashboard not updated (no artifact id, or make-dashboard failed)\n' >&2
+		return 0
+	fi
+	body=$(python3 -I -c 'import json,sys;print(json.dumps({"files":{"dashboard.html":open(sys.argv[1],encoding="utf-8").read()},"entry":"dashboard.html"}))' "$folder/dashboard.html") || body=''
+	if [ -z "$body" ] || ! "$OPENCODE" api patch "/api/experimental/artifacts/$id" -H "x-opencode-directory:$dir" --data "$body" >/dev/null 2>&1; then
+		printf 'todo: dashboard not updated; the artifact was not changed\n' >&2
+		return 0
+	fi
+	printf 'dashboard updated\n'
+}
+
 # after_change: rebuild the page after a change to the list or a task. A child run takes
 # its own lock, so the lock of this run is released first. A failure is one warning.
 after_change() {
 	unlock
 	[ -z "${AIDE_TODO_NO_PAGE:-}" ] || return 0
 	sh "$HERE/todo.sh" --list "$LIST" page || printf 'todo: page not updated; run page to retry\n' >&2
+	dashboard
 }
 
 while [ $# -gt 0 ]; do
@@ -285,6 +300,10 @@ case $cmd in
 		decide "$1" "$2" rejected "$(clean "$4")" ;;
 	status) cmd_status "$@" ;;
 	page) cmd_page "$@" ;;
+	import-list)
+		[ $# -eq 0 ] || bad "import-list takes no argument"
+		lock
+		python3 -I "$HERE/todo.py" import-list "$DIR/$LIST.md" "$DIR" ;;
 	list)
 		[ $# -le 4 ] || bad "list takes [-L DEPTH] [ID] [--open]"
 		cmd_item list "$@" ;;

@@ -48,7 +48,9 @@ The assistant gates steps with ok and reject.
 
 ## The list
 
-Change the to-do only with the script, never by hand. Reason: the script locks the file and keeps its format.
+Change the to-do only with the script, never by hand. Reason: the script locks the list and keeps its format.
+
+The list is the table `list_item` in the staff store (order, text, section, done). `staff-todo.md` is an output: every change writes it from the table, and the task blocks come from the task store. `todo.sh import-list` was the one-time import from the file; do not run it again. Reason: the table is the one source; the file only shows it.
 
 - `list` shows the top items, open and done. `list -L 2` shows two levels, `list -L 1 5` one level under item 5, and `list 5` all of it. `--open` hides done lines.
 - `next 3` shows the next three open top items, focused ones first. `next` alone shows the focused items, else the first open one.

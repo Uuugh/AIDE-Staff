@@ -86,6 +86,86 @@ def clean(text):
     return text
 
 
+# ---- the list lives in list_item (staff.db); the markdown file is written from it ----
+
+def rows_text(state, rows):
+    """The list as markdown from the rows: the head (state/head.md), then one line per row.
+    The indent comes from the id: 4 spaces per dot. Task blocks are not rows (see rows_of)."""
+    body, section, prev = [], None, 0
+    for rid, text, sec, done in rows:
+        indent = 4 * rid.count('.')
+        if sec != section:
+            if body and body[-1] != '':
+                body.append('')
+            if sec:
+                body.append('## ' + sec)
+            section = sec
+        elif body and body[-1] != '' and (indent == 0 or prev == 0):
+            # A blank line around a top-level item: the generator replaces a workflow block only
+            # when a blank line comes before it (the layout of the page).
+            body.append('')
+        body.append('%s- [%s] %s %s' % (' ' * indent, 'x' if done else ' ', rid, text))
+        prev = indent
+    head = head_text(state).rstrip('\n')
+    return (head + '\n\n' if head else '') + '\n'.join(body) + '\n'
+
+
+def head_text(state):
+    path = state + '/head.md'
+    return open(path).read() if os.path.isfile(path) else ''
+
+
+def rows_of(lines):
+    """(rows, skipped): the list_item rows of the list lines, and the checkbox lines of the task
+    blocks that were skipped. A task block (Task line and what is nested under it) is made from the
+    task store on every view, so it is not stored twice."""
+    rows, skipped, section, i = [], 0, '', 0
+    while i < len(lines):
+        l = lines[i]
+        if l.startswith('## '):
+            section = l[3:].strip()
+        elif re.match(TASK, l):
+            end = block_end(lines, i)
+            skipped += sum(1 for x in lines[i + 1:end] if re.match(r' *- \[[ x]\] ', x))
+            i = end
+            continue
+        m = LINE.match(l)
+        if m and m[2] and m[3]:
+            rows.append((m[3], (m[4] or '') + m[5], section, m[2] == '[x] '))
+        i += 1
+    return rows, skipped
+
+
+def view(state):
+    """The list as the page shows it: the rows from list_item, with the task blocks of open tasks."""
+    base = rows_text(state, staffdb.list_rows())
+    return add_tasks(base, staffdb.read_tasks(), staffdb.stale_ids(), state)
+
+
+def commit(md, state, text):
+    """Store the rows of the list text in list_item, then write the text to the list file.
+    The file is an output: the next view comes from list_item."""
+    staffdb.list_save(rows_of(text.rstrip('\n').split('\n'))[0])
+    write(md, text)
+
+
+def import_list(md, state):
+    """One-time import: the rows of the list file go into list_item; its head goes to head.md
+    (only when there is none). Then the file is written from the store."""
+    lines = open(md).read().rstrip('\n').split('\n')
+    first = next((i for i, l in enumerate(lines) if l.startswith('## ')), len(lines))
+    head = '\n'.join(lines[:first]).rstrip('\n')
+    if head and not os.path.isfile(state + '/head.md'):
+        write(state + '/head.md', head + '\n')
+    rows, skipped = rows_of(lines)
+    boxes = sum(1 for l in lines if re.match(r' *- \[[ x]\] ', l))
+    for msg in staffdb.list_save(rows):
+        print(msg)
+    commit(md, state, view(state))
+    print('checkbox lines %d: rows %d, task-block lines %d (made from the task store)'
+          % (boxes, len(rows), skipped))
+
+
 def items(lines):
     """(line index, match, section) of each user item; generated sections hold none."""
     section = ''
@@ -349,16 +429,18 @@ def add_tasks(text, tasks, stale, state):
 def main():
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     cmd, md, state, *args = sys.argv[1:]
-    s = open(md).read()
-    lines = s.rstrip('\n').split('\n')
-    save = lambda: write(md, '\n'.join(lines) + '\n')
+    if cmd == 'import-list':
+        return import_list(md, state)
+    lines = view(state).rstrip('\n').split('\n')
+    save = lambda: commit(md, state, '\n'.join(lines) + '\n')
     if cmd == 'render':
-        out = add_tasks(generate(s), staffdb.read_tasks(), args, state).rstrip('\n').split('\n')
+        base = rows_text(state, staffdb.list_rows())
+        out = add_tasks(generate(base), staffdb.read_tasks(), args, state).rstrip('\n').split('\n')
         for num, name in read_focus(state):
             hit = numbered(out, num)
             if hit and name_of(hit[1][5]) == name and not hit[1][4]:
                 out[hit[0]] = out[hit[0]].replace(' %s ' % num, ' %s ▶ ' % num, 1)
-        write(md, '\n'.join(out) + '\n')
+        commit(md, state, '\n'.join(out) + '\n')
     elif cmd == 'target':
         hit = numbered(number(lines), args[0])
         print(name_of(hit[1][5]) if hit else '')

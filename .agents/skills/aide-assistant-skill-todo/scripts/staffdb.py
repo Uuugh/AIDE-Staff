@@ -45,6 +45,14 @@ CREATE TRIGGER IF NOT EXISTS history_no_update BEFORE UPDATE ON history
 BEGIN SELECT RAISE(ABORT, 'history is append only'); END;
 CREATE TRIGGER IF NOT EXISTS history_no_delete BEFORE DELETE ON history
 BEGIN SELECT RAISE(ABORT, 'history is append only'); END;
+CREATE TABLE IF NOT EXISTS list_item (
+  id TEXT PRIMARY KEY,
+  pos INTEGER NOT NULL,
+  text TEXT NOT NULL DEFAULT '',
+  section TEXT NOT NULL DEFAULT '',
+  done INTEGER NOT NULL DEFAULT 0,
+  updated TEXT NOT NULL DEFAULT ''
+);
 """
 
 STEP_ID = re.compile(r'^([0-9]+(?:\.[0-9]+)+[.)]?|[0-9]+[.)]) +')
@@ -336,6 +344,44 @@ def wf_rows(c, topic):
 
 def wf_topics(c):
     return [r['id'] for r in c.execute("SELECT id FROM task WHERE flow = 'build' ORDER BY id")]
+
+
+# ---- the to-do list order, imported from the list file by import-list.py ----
+
+def list_import(c, items):
+    """Make list_item hold exactly items: (id, text, section, done), in file order.
+    Rows whose values did not change keep their stamp, so a second import changes nothing."""
+    wanted = {}
+    for pos, (iid, text, section, done) in enumerate(items, 1):
+        if iid in wanted:
+            raise Refuse('list item id twice: %s' % iid)
+        wanted[iid] = (pos, text, section, 1 if done else 0)
+    have = {r['id']: r for r in c.execute('SELECT * FROM list_item').fetchall()}
+    gone = [i for i in have if i not in wanted]
+    for i in gone:
+        c.execute('DELETE FROM list_item WHERE id = ?', (i,))
+    stamp, changed = now(), 0
+    for iid, (pos, text, section, done) in wanted.items():
+        old = have.get(iid)
+        if old is not None and (old['pos'], old['text'], old['section'], old['done']) == (pos, text, section, done):
+            continue
+        c.execute('INSERT OR REPLACE INTO list_item (id, pos, text, section, done, updated) '
+                  'VALUES (?, ?, ?, ?, ?, ?)', (iid, pos, text, section, done, stamp))
+        changed += 1
+    return ['list: %d items, %d changed, %d removed' % (len(wanted), changed, len(gone))]
+
+
+def list_rows():
+    """(id, text, section, done) of each list item, in list order."""
+    def fn(c):
+        return [(r['id'], r['text'], r['section'], r['done'])
+                for r in c.execute('SELECT * FROM list_item ORDER BY pos').fetchall()]
+    return read(fn)
+
+
+def list_save(items):
+    """Replace the list with items (see list_import); one transaction."""
+    return run(list_import, items)
 
 
 # ---- read helpers for todo.py ----
