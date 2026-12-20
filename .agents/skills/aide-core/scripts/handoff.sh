@@ -157,6 +157,11 @@ main() {
       printf 'created: %s\n' "$file"
       ;;
     show)
+      # A pending merge pointer from the installer comes first, so the first agent sees it.
+      if [ -f "$aide_state/aide-merge-handoff.md" ]; then
+        cat -- "$aide_state/aide-merge-handoff.md"
+        printf '\n---\n'
+      fi
       [ -f "$file" ] || die "file not found: $file (run init first)"
       cat -- "$file"
       ;;
