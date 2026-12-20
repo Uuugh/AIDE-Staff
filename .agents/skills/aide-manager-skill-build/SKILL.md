@@ -15,7 +15,7 @@ Load `aide-manager-skill` first: it gives the steps of the workflow. This level 
 2. Read `.agents/skills/aide-assistant/SKILL.md`.
 3. Read `.agents/skills/aide-core/SKILL.md` for the error table and the shared scripts. Read `.agents/skills/aide-manage-usage/SKILL.md` for the model ladder.
 4. Run `sh .agents/skills/aide-requirements/scripts/requirements.sh list --for KIND` (`skill` or `agent`) and read all of it.
-5. If you will write or change a script, load `aide-bash-script-writing`. Then run `sh .agents/skills/aide-core/scripts/preflight.sh --require shellcheck`.
+5. If you will write or change a script, load `aide-coder-skill-bash`. Then run `sh .agents/skills/aide-core/scripts/preflight.sh --require shellcheck`.
 6. Load the level for your kind: `aide-manager-skill-build-skill`, `-build-agent` or `-build-template`.
 
 ## Build rules

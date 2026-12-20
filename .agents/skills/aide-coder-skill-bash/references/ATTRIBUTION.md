@@ -25,6 +25,6 @@ notices were inspected in the fetched repository roots. This skill contains new,
 condensed wording and examples informed by those sources; it does not redistribute
 their generator or agent metadata.
 
-The merged `aide-bash-script-writing` skill is a **local synthesis** authored for this workspace; neither upstream project is represented as its author.
+The merged `aide-coder-skill-bash` skill is a **local synthesis** authored for this workspace; neither upstream project is represented as its author.
 
 The full MIT license texts of both sources are in THIRD-PARTY-LICENSES.md at the repository root.

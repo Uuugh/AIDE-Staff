@@ -1,9 +1,9 @@
 # Third-party licenses
 
 AIDE-staff is licensed under the PolyForm Shield License 1.0.0 (see [LICENSE](LICENSE)).
-The skill `aide-bash-script-writing` is informed by the two MIT-licensed projects below.
+The skill `aide-coder-skill-bash` is informed by the two MIT-licensed projects below.
 Their license texts are kept here, as MIT requires. See
-`.agents/skills/aide-bash-script-writing/references/ATTRIBUTION.md` for what was used.
+`.agents/skills/aide-coder-skill-bash/references/ATTRIBUTION.md` for what was used.
 
 ## saizul/bash-shell-skills
 

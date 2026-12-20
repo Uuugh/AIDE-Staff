@@ -54,7 +54,7 @@ R52	Write sentences of 25 words or fewer.	It is the STE limit for a sentence.	sk
 R53	In prose and titles write AIDE and AIDE-NAME, for example AIDE-manage-skill.	The project name is spelled the same way in all text.	skill,agent,lint-common.sh	active		document/aide-word
 R54	Keep file names, folder names, paths, name: fields and ids in lowercase aide-.	The tools find a component by its exact name.	skill,agent	active		
 R55	Put repeated, mechanical work in a script.	A script gives the same result each time.	skill,agent	active		
-R56	Load the skill aide-bash-script-writing before you write or change a script.	It gives safe shell practice.	skill,agent	active		
+R56	Load the skill aide-coder-skill-bash before you write or change a script.	It gives safe shell practice.	skill,agent	active		
 R57	Write each script in POSIX sh.	A POSIX sh script runs in each shell that the tools use.	skill,agent,skill-script	active		skill-script/posix
 R58	Keep the output of a script short.	Long output uses context that the task needs.	skill,agent	active		
 R59	Put a script that many skills use in aide-core/scripts/.	One shared copy replaces many copies that drift apart.	skill,agent	active		

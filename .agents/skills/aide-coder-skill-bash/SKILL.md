@@ -1,5 +1,5 @@
 ---
-name: aide-bash-script-writing
+name: aide-coder-skill-bash
 description: Write or review Bash and POSIX shell scripts safely. Use this skill whenever a user asks to create, scaffold, refactor, debug, or review a shell script, CLI wrapper, installer, deployment, backup, maintenance job, CI shell block, Makefile recipe, or shell pipeline. Decide first whether shell is appropriate, then apply safe parsing, quoting, validation, traps, temporary-file, dry-run, idempotency, portability, and verification practices.
 license: MIT
 compatibility: Bash 3.2+ or POSIX sh; bash/sh and ShellCheck are required for a clean verification.

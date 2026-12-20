@@ -4,7 +4,7 @@ Workflow of aide-manager-skill-build-agent. Source: its SKILL.md and, in order, 
 3. Read aide-assistant/SKILL.md
 4. Read aide-core/SKILL.md and aide-manage-usage/SKILL.md
 5. Read the requirements for your kind with requirements.sh
-6. Scripts: load aide-bash-script-writing and run preflight.sh
+6. Scripts: load aide-coder-skill-bash and run preflight.sh
 7. Ask for name, purpose, caller, mode, tools and limits [gate]
 8. Scaffold the agent with scaffold.sh [gate]
 9. Add missing stubs with stubs.sh

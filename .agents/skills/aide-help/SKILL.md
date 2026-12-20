@@ -30,7 +30,7 @@ Without being asked, you MUST start a subagent for each web search, each web pag
 
 - For Bash or POSIX shell writing, scaffolding, review, debugging, installers,
   deployment scripts, backup scripts, CI shell blocks, Makefile recipes, or
-  shell pipelines, load and follow `aide-bash-script-writing`.
+  shell pipelines, load and follow `aide-coder-skill-bash`.
 - Let the specialized skill handle shell implementation and verification.
   Keep `help` focused on the overall request, evidence, and deliverable flow.
 
