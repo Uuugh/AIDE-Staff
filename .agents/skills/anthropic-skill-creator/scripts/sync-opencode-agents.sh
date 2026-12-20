@@ -21,7 +21,7 @@ mode=check
 case "${1:-}" in
   "") ;;
   --check) mode=check ;;
-  --write) mode=write ;;
+  --write) mode="write" ;;
   -h|--help)
     usage
     exit 0
