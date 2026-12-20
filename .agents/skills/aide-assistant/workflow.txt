@@ -1,11 +1,9 @@
 1. Restate the request in one line
-2. Agree: the user says yes [gate]
+2. Check usage: run the usage launch gate for the model before any helper starts
 3. Add the task to the to-do and focus it
-4. Check usage
-5. Show the flow and the current usage before starting a helper [gate]
-6. Assign and launch the helper
-7. Gate the helper's steps
-8. Verify the result yourself
-9. Show the result
-10. Commit: the user approves the message [gate]
-11. The user acknowledges: off the list, files archived [gate]
+4. Assign the work to its agent (aide-researcher, aide-manager or aide-reviewer), or do it yourself if it is one small command
+5. Launch the helper on the model the gate allowed (ALLOW or CAUTION only)
+6. Gate the helper's reported steps and verify each one yourself
+7. Show the result in one reply
+8. Commit on the task branch and push; merge to main when the task is done
+9. The user acknowledges: the task comes off the list and its files are archived [gate]
