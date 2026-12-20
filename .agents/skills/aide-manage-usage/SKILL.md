@@ -61,3 +61,13 @@ The status can be wrong (it said `ok` for an exhausted Copilot allowance). A fai
 - `scripts/launch-check.sh`: the launch gate (allow, caution, ask) for Claude quota and Gemini daily launches.
 - `scripts/reading.sh`: the one-line front for quota_status numbers (now, before, after).
 - `scripts/usage.sh` and `usage-script.md`: the usage log, estimate, trend and projection.
+
+## openusage
+
+openusage v0.26.3 is installed as a pinned binary in the image. The pin is the version setting in the image Dockerfile.
+Its author is Jan Baraniewski, under the MIT license; see the third-party licence file.
+Never run "openusage hub". It listens on every network interface.
+Never turn on browser cookie reading. Cookies are the user's logged-in sessions.
+Its update check contacts GitHub from our address, so we check for updates by hand.
+Compare "openusage --version" with https://github.com/janekbaraniewski/openusage/releases/latest, or wait for the Renovate pull request.
+A new version needs its sha256 checked against checksums.txt before the pin changes.
