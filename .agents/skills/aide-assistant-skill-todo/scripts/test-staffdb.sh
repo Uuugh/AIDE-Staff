@@ -137,6 +137,31 @@ tasks=$(count_rows "SELECT COUNT(*) FROM task WHERE id LIKE 'a-%' OR id LIKE 'b-
 if [ "$rc1" = 0 ] && [ "$rc2" = 0 ] && [ "$tasks" = 80 ]; then echo "ok   two writers: 80 tasks, no error"
 else echo "FAIL two writers (rc $rc1 $rc2, tasks $tasks)"; bad=1; fi
 
+# ---- usage: a reading, a run start, a run end (cost and estimate), an estimate ----
+expect "usage reading before" 0 '^1$' python3 -I "$STAFF" reading-add anthropic five_hour 60 2026-12-20T17:40:00Z test
+expect "usage reading after" 0 '^2$' python3 -I "$STAFF" reading-add anthropic five_hour 50 2026-12-20T17:40:00Z test
+expect "usage reading bad pct" 1 'from 0 to 100' python3 -I "$STAFF" reading-add anthropic five_hour 150 '' test
+expect "usage reading bad args" 2 'usage' python3 -I "$STAFF" reading-add anthropic five_hour
+expect "usage run start" 0 '^1$' python3 -I "$STAFF" run-start usage-test claude-test build M 1
+expect "usage run start, missing reading" 1 'no usage reading' python3 -I "$STAFF" run-start usage-test claude-test build M 99
+expect "usage run end with cost" 0 'run 1 cost_pct=10.00' python3 -I "$STAFF" run-end 1 2
+expect "usage run end writes the estimate" 0 'estimate build M claude-test: n=1 mean_pct=10.00 low_conf=yes' python3 -I "$STAFF" estimate build M claude-test
+expect "usage run end twice refused" 1 'already ended' python3 -I "$STAFF" run-end 1 2
+expect "usage estimate of no runs" 0 'n=0 mean_pct=none low_conf=yes' python3 -I "$STAFF" estimate build S claude-test
+expect "usage estimate bad args" 2 'usage' python3 -I "$STAFF" estimate build M
+if [ "$(count_rows 'SELECT COUNT(*) FROM usage_estimate')" = 2 ]; then echo "ok   usage estimate rows stored"
+else echo "FAIL usage estimate rows"; bad=1; fi
+
+# ---- launch: the gate line must allow the launch and name the model; a refusal writes nothing ----
+GATE_OK="ALLOW gemini google/gemini-3.8-flash: 0 of 20 daily launches used today"
+expect "launch with a matching ALLOW passes" 0 "launch $T 1.3: google/gemini-3.8-flash" sh "$TODO" launch "$T" 1.3 --model google/gemini-3.8-flash --gate "$GATE_OK"
+if [ "$(count_rows "SELECT COUNT(*) FROM history WHERE event = 'launch' AND text = '$GATE_OK'")" = 1 ]; then echo "ok   launch writes a history row"
+else echo "FAIL launch history row missing"; bad=1; fi
+expect "launch with an ASK line refuses" 1 'says ASK' sh "$TODO" launch "$T" 1.3 --model google/gemini-3.8-flash --gate "ASK gemini google/gemini-3.8-flash: 20 of 20 daily launches used today"
+expect "launch with a mismatched model refuses" 1 'not google/gemini-3.8-flash-lite' sh "$TODO" launch "$T" 1.3 --model google/gemini-3.8-flash-lite --gate "$GATE_OK"
+if [ "$(count_rows "SELECT COUNT(*) FROM history WHERE event = 'launch'")" = 1 ]; then echo "ok   refused launches write no history"
+else echo "FAIL refused launch wrote history"; bad=1; fi
+
 # ---- the list: one-time import, then the file is written from list_item ----
 l=$t/list
 mkdir -p "$l/d/staff-todo.d"

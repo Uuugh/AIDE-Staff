@@ -6,7 +6,7 @@ The history table is append only: triggers refuse UPDATE and DELETE.
 Step kinds: 'todo' (todo.sh: open, waiting, ok, rejected) and 'build' (workflow.sh: done).
 Exit: 0 ok, 1 refused or runtime failure, 2 usage error.
 """
-import datetime, hashlib, os, re, signal, sqlite3, sys
+import datetime, hashlib, math, os, re, signal, sqlite3, statistics, sys
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS task (
@@ -53,6 +53,37 @@ CREATE TABLE IF NOT EXISTS list_item (
   done INTEGER NOT NULL DEFAULT 0,
   updated TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS usage_reading (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  window TEXT NOT NULL,
+  pct_left REAL NOT NULL,
+  resets_at TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS usage_run (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id TEXT NOT NULL,
+  model TEXT NOT NULL,
+  task_type TEXT NOT NULL,
+  size TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  ended_at TEXT,
+  before_id INTEGER NOT NULL REFERENCES usage_reading(id),
+  after_id INTEGER REFERENCES usage_reading(id),
+  cost_pct REAL
+);
+CREATE TABLE IF NOT EXISTS usage_estimate (
+  type TEXT NOT NULL,
+  size TEXT NOT NULL,
+  model TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  mean_pct REAL,
+  low_conf INTEGER NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (type, size, model)
+);
 """
 
 STEP_ID = re.compile(r'^([0-9]+(?:\.[0-9]+)+[.)]?|[0-9]+[.)]) +')
@@ -60,6 +91,9 @@ USAGE = """usage: staffdb.py COMMAND ARGS (todo.sh and workflow.sh call it; see 
   assign TASK AGENT TARGET | agent TASK | load TASK FILE | report TASK STEP NOTE EVIDENCE
   decide TASK STEP ok|rejected WHY | status [TASK] | stale | file TASK | dump TASK | under N
   wf-new TOPIC | wf-has TOPIC | wf-rows TOPIC | wf-add TOPIC STEP yes|no EVIDENCE | wf-topics
+  reading-add PROVIDER WINDOW PCT_LEFT RESETS_AT SOURCE | run-start TASK MODEL TYPE SIZE BEFORE_READING_ID
+  run-end RUN_ID AFTER_READING_ID | estimate TYPE SIZE MODEL
+  launch TASK STEP MODEL GATE_LINE
   backup DIR"""
 
 
@@ -384,6 +418,154 @@ def list_save(items):
     return run(list_import, items)
 
 
+# ---- usage: quota readings, the cost of a run between two readings, and the estimate per type ----
+
+def parse_id(text, name):
+    try:
+        v = int(text)
+    except ValueError:
+        raise Refuse('%s must be a whole number: %r' % (name, text))
+    if v <= 0:
+        raise Refuse('%s must be above 0: %s' % (name, text))
+    return v
+
+
+def parse_pct(text):
+    try:
+        v = float(text)
+    except ValueError:
+        raise Refuse('PCT_LEFT must be a number: %r' % text)
+    if not math.isfinite(v) or v < 0 or v > 100:
+        raise Refuse('PCT_LEFT must be from 0 to 100: %s' % text)
+    return v
+
+
+def reading_row(c, rid):
+    row = c.execute('SELECT * FROM usage_reading WHERE id = ?', (rid,)).fetchone()
+    if row is None:
+        raise Refuse('no usage reading %s' % rid)
+    return row
+
+
+def reading_add(c, provider, window, pct, resets_at, source):
+    if not provider or not window or not source:
+        raise Refuse('PROVIDER, WINDOW and SOURCE must not be empty')
+    cur = c.execute('INSERT INTO usage_reading (at, provider, window, pct_left, resets_at, source) '
+                    'VALUES (?, ?, ?, ?, ?, ?)', (now(), provider, window, parse_pct(pct), resets_at, source))
+    return [str(cur.lastrowid)]
+
+
+def run_start(c, task, model, rtype, size, before):
+    if not task or not model or not rtype or not size:
+        raise Refuse('TASK, MODEL, TYPE and SIZE must not be empty')
+    rid = parse_id(before, 'BEFORE_READING_ID')
+    reading_row(c, rid)
+    cur = c.execute('INSERT INTO usage_run (task_id, model, task_type, size, started_at, before_id) '
+                    'VALUES (?, ?, ?, ?, ?, ?)', (task, model, rtype, size, now(), rid))
+    return [str(cur.lastrowid)]
+
+
+def run_end(c, run_id, after):
+    rid = parse_id(run_id, 'RUN_ID')
+    run_r = c.execute('SELECT * FROM usage_run WHERE id = ?', (rid,)).fetchone()
+    if run_r is None:
+        raise Refuse('no usage run %s' % rid)
+    if run_r['ended_at'] is not None:
+        raise Refuse('usage run %s already ended' % rid)
+    aid = parse_id(after, 'AFTER_READING_ID')
+    if aid <= run_r['before_id']:
+        raise Refuse('after reading %s is not after the before reading %s' % (aid, run_r['before_id']))
+    before = reading_row(c, run_r['before_id'])
+    later = reading_row(c, aid)
+    if (later['provider'], later['window']) != (before['provider'], before['window']):
+        raise Refuse('after reading is for %s %s, not %s %s' % (later['provider'], later['window'],
+                                                             before['provider'], before['window']))
+    # A reset (the reading went up) leaves the cost unknown: NULL, not a negative number.
+    cost = None if later['pct_left'] > before['pct_left'] else before['pct_left'] - later['pct_left']
+    c.execute('UPDATE usage_run SET ended_at = ?, after_id = ?, cost_pct = ? WHERE id = ?',
+              (now(), aid, cost, rid))
+    cost_txt = 'NULL (reset)' if cost is None else '%.2f' % cost
+    return ['run %s cost_pct=%s' % (rid, cost_txt)] + estimate_of(c, run_r['task_type'], run_r['size'], run_r['model'])
+
+
+def drop_outliers(vals):
+    """Drop each value more than one standard deviation from the mean of the others. Needs 3+ values."""
+    if len(vals) < 3:
+        return list(vals)
+    kept = []
+    for i, v in enumerate(vals):
+        others = vals[:i] + vals[i + 1:]
+        if abs(v - statistics.mean(others)) <= statistics.pstdev(others):
+            kept.append(v)
+    return kept
+
+
+def trend_of(vals):
+    last = vals[-3:]
+    if len(last) < 2:
+        return 'n/a'
+    way = 'up' if last[-1] > last[0] else 'down' if last[-1] < last[0] else 'flat'
+    return '%s (%s)' % (' -> '.join('%.2f' % v for v in last), way)
+
+
+def estimate_of(c, rtype, size, model):
+    """Recompute and store the estimate for one type, size and model; return its line."""
+    vals = [r['cost_pct'] for r in c.execute(
+        'SELECT cost_pct FROM usage_run WHERE task_type = ? AND size = ? AND model = ? '
+        'AND cost_pct IS NOT NULL ORDER BY id', (rtype, size, model))]
+    kept = drop_outliers(vals)
+    n = len(kept)
+    mean = statistics.mean(kept) if n else None
+    low = 1 if n < 3 else 0
+    stamp = now()
+    c.execute('INSERT OR REPLACE INTO usage_estimate (type, size, model, n, mean_pct, low_conf, updated_at) '
+              'VALUES (?, ?, ?, ?, ?, ?, ?)', (rtype, size, model, n, mean, low, stamp))
+    return ['estimate %s %s %s: n=%d mean_pct=%s low_conf=%s trend=%s computed=%s' % (
+        rtype, size, model, n, '%.2f' % mean if mean is not None else 'none', 'yes' if low else 'no',
+        trend_of(vals), stamp)]
+
+
+def gate_model(line):
+    """The model a gate line names: the word after gemini or claude, without a trailing colon or #effort.
+    launch-check prints the model only for gemini; the claude line's word after claude is not a model."""
+    words = line.split()
+    for i, w in enumerate(words[:-1]):
+        if w.rstrip(':') in ('gemini', 'claude'):
+            return re.sub(r'[:#].*$', '', words[i + 1])
+    return ''
+
+
+def launch(c, task, step, model, gate):
+    """Record a launch of step: refused unless the gate line allows it and names model."""
+    if not model or not gate:
+        raise Refuse('launch refused: MODEL and the gate line must not be empty')
+    need_task(c, task)
+    step_of(c, task, step)
+    if gate.startswith('ASK'):
+        raise Refuse('launch refused: the gate says ASK')
+    want = re.sub(r'#.*$', '', model)
+    words = gate.split()
+    kind = words[1].rstrip(':') if len(words) > 1 else ''
+    if kind == 'claude':
+        # Claude's quota is per account, so one claude verdict covers every claude-agent model.
+        if not want.startswith('claude-agent/'):
+            raise Refuse('launch refused: a claude gate line does not cover %s' % want)
+    else:
+        got = gate_model(gate)
+        if not got:
+            raise Refuse('launch refused: the gate line names no model')
+        if got != want:
+            raise Refuse('launch refused: the gate line names %s, not %s' % (got, want))
+    log(c, task, 'todo', 'launch', gate)
+    return ['launch %s %s: %s' % (task, step, want)]
+
+
+def estimate_cmd(c, rtype, size, model):
+    if not rtype or not size or not model:
+        raise Refuse('TYPE, SIZE and MODEL must not be empty')
+    return estimate_of(c, rtype, size, model)
+
+
 # ---- read helpers for todo.py ----
 
 def read_tasks():
@@ -440,7 +622,7 @@ def main(argv):
         sys.stderr.write(USAGE + '\n')
         return 2
     cmd, a, n = argv[0], argv[1:], len(argv) - 1
-    prefix = 'refused: ' if cmd.startswith('wf-') else 'todo: '
+    prefix = 'refused: ' if cmd.startswith('wf-') else 'usage: ' if cmd.startswith(('reading-', 'run-', 'estimate')) else 'todo: '
     try:
         if cmd == 'assign' and n == 3:
             out = run(assign, a[0], a[1], a[2])
@@ -475,6 +657,16 @@ def main(argv):
             out = run(wf_add, a[0], a[1], a[2], a[3])
         elif cmd == 'wf-topics' and n == 0:
             out = read(wf_topics)
+        elif cmd == 'reading-add' and n == 5:
+            out = run(reading_add, a[0], a[1], a[2], a[3], a[4])
+        elif cmd == 'run-start' and n == 5:
+            out = run(run_start, a[0], a[1], a[2], a[3], a[4])
+        elif cmd == 'run-end' and n == 2:
+            out = run(run_end, a[0], a[1])
+        elif cmd == 'estimate' and n == 3:
+            out = run(estimate_cmd, a[0], a[1], a[2])
+        elif cmd == 'launch' and n == 4:
+            out = run(launch, a[0], a[1], a[2], a[3])
         elif cmd == 'backup' and n == 1:
             out = read(backup, a[0])
         else:

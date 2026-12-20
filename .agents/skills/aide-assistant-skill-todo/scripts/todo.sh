@@ -26,6 +26,7 @@ Usage: todo.sh [--list NAME] COMMAND
   ok TASK STEP                           assistant: approve a reported step
   reject TASK STEP --why TEXT            assistant: send a reported step back
   status [TASK]                          show steps; flag STALE workflows
+  launch TASK STEP --model M --gate LINE record a launch; refused unless the gate line allows it and names M
   page                                   rebuild the workflow blocks, render and publish
                                          (run by every change above too; AIDE_TODO_NO_PAGE=1 skips it)
   list [--open]                          show the top items, open and done
@@ -178,6 +179,14 @@ decide() {
 	record "$R_TASK" "todo $3 $R_STEP $4"
 }
 
+# launch TASK STEP --model MODEL --gate LINE: record a launch. Refused (exit 1) unless the gate line allows it and names MODEL.
+cmd_launch() {
+	{ [ $# -eq 6 ] && [ "$3" = --model ] && [ "$5" = --gate ]; } || bad "launch needs TASK STEP --model MODEL --gate LINE"
+	resolve "$1" "$2"
+	lock
+	st launch "$R_TASK" "$R_STEP" "$4" "$(clean "$6")"
+}
+
 cmd_status() {
 	[ $# -le 1 ] || bad "status takes one TASK at most"
 	if [ $# -eq 1 ]; then resolve "$1"; st status "$R_TASK"; else st status; fi
@@ -299,6 +308,7 @@ case $cmd in
 		{ [ $# -eq 4 ] && [ "$3" = --why ] && [ -n "$4" ]; } || bad "reject needs TASK STEP --why TEXT"
 		decide "$1" "$2" rejected "$(clean "$4")" ;;
 	status) cmd_status "$@" ;;
+	launch) cmd_launch "$@" ;;
 	page) cmd_page "$@" ;;
 	import-list)
 		[ $# -eq 0 ] || bad "import-list takes no argument"
