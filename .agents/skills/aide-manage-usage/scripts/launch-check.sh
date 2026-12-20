@@ -51,7 +51,8 @@ daily_limit() { # MODEL -> the RPD number of the ladder row that names MODEL (em
 }
 count_today() { # MODEL -> number of Gemini launches logged today for MODEL (suffix #effort ignored)
   [ -f "$gemini_log" ] || { echo 0; return 0; }
-  awk -F'|' -v d="$(date +%Y-%m-%d)" -v m="$1" '
+  # Gemini's daily limit resets at midnight Pacific time, per project (aistudio rate-limit docs, read 2026-12-15).
+  awk -F'|' -v d="$(TZ=America/Los_Angeles date +%Y-%m-%d)" -v m="$1" '
     /^#/ || NF < 2 { next }
     { id = $2; sub(/#.*/, "", id) }
     index($1, d) == 1 && id == m { n++ }
