@@ -1,17 +1,13 @@
 #!/bin/sh
 # paths.sh - the one place that resolves AIDE locations. Source it; do not run it.
 # Shell: POSIX sh. The caller must be a script in SKILLS/NAME/scripts/ of the office.
-# Order per location: the AIDE_* variable, the new layout under HOME, the old layout.
+# Order per location: the AIDE_* variable, then the layout under HOME.
 # shellcheck shell=sh disable=SC2034
-
-aide_old=/workspace
 
 # The office root: the folder that holds AGENTS.md and .agents, found from the caller.
 aide_root=${AIDE_OFFICE:-$(CDPATH='' cd -- "$(dirname -- "$0")/../../../.." && pwd)}
 
 if [ -n "${AIDE_DELIVERABLES_DIR:-}" ]; then aide_deliverables=$AIDE_DELIVERABLES_DIR
-elif [ -d "$HOME/projects/deliverables" ]; then aide_deliverables=$HOME/projects/deliverables
-elif [ -d "$aide_old/deliverables" ] || [ ! -d "$HOME/projects" ]; then aide_deliverables=$HOME/projects/deliverables
 else aide_deliverables=$HOME/projects/deliverables
 fi
 
