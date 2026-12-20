@@ -27,4 +27,4 @@ their generator or agent metadata.
 
 The merged `aide-coder-skill-bash` skill is a **local synthesis** authored for this workspace; neither upstream project is represented as its author.
 
-The full MIT license texts of both sources are in THIRD-PARTY-LICENSES.md at the repository root.
+The full MIT license texts of both sources are in third-party-licenses.md at the repository root.

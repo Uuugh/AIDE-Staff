@@ -22,7 +22,7 @@ The helper accepts the same arguments as `flutter test`, for example `scripts/te
 
 Moved word for word from `AGENTS.md` on 2026-12-14.
 
-- Use null-safe Dart and prefer final fields and immutable models where practical.
-- Separate domain logic, state management, and UI according to the existing architecture.
-- Keep widgets small and rebuild cost conscious.
-- Do not commit generated platform artifacts or secrets unless the repository already expects them.
+- Use null-safe Dart and prefer final fields and immutable models where practical. Reason: type safety prevents runtime errors and immutable state simplifies reasoning.
+- Separate domain logic, state management, and UI according to the existing architecture. Reason: clear separation of concerns keeps the codebase maintainable.
+- Keep widgets small and rebuild cost conscious. Reason: small widgets improve rendering performance and testability.
+- Do not commit generated platform artifacts or secrets unless the repository already expects them. Reason: generated files bloat the repository and secrets must not be leaked.

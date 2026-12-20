@@ -61,7 +61,7 @@ Use OpenSERP when:
 - Exa is unavailable or a self-hosted fallback is preferred.
 
 OpenSERP is not a browser-automation replacement. It can inherit upstream
-engine rate limits, blocking, or CAPTCHA challenges.
+engine rate limits, blocking, or captcha challenges.
 
 ## Sources by topic
 

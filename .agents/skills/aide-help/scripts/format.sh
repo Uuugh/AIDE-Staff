@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 # Format a problem file in place. SKILL.md defines the Markdown source that this script converts.
 # Usage: bash format.sh FILE.md [STEP | STEP:fail ...]
 #   STEP marks that step done. STEP:fail marks it done but failed. STEP.1 marks one part of a step.
@@ -180,7 +180,7 @@ END {
       incode = 1; desc = ""; nh = 0
       continue
     }
-    if (s ~ /^- \[[ xX!]\] [0-9]+[a-z]*[.:]? /) {
+    if (s ~ /^- \[( |x|X|!)\] [0-9]+[a-z]*[.:]? /) {
       endtable()
       c3 = substr(s, 4, 1)
       box = (c3 == " ") ? "☐" : ((c3 == "!") ? "☒" : "☑")

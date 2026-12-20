@@ -12,7 +12,7 @@ Scribe keeps each document as markdown in one topic folder and renders it to one
 ## Steps
 
 1. Run `sh scripts/scribe.sh kinds`. Pick the kind that the user asked for.
-2. Run `sh scripts/scribe.sh new TOPIC --as KIND`. It prints the path of the markdown file in a librarian folder. From now on TOPIC is that file name without `.md`.
+2. Run `sh scripts/scribe.sh new TOPIC --as kind`. It prints the path of the markdown file in a librarian folder. From now on topic is that file name without `.md`.
 3. Replace each `TODO:` line in that file. Keep line 1 and the `##` headings. Write it with `librarian.sh write|append|edit`; then lint prints only the failing lines.
 4. Run `sh scripts/scribe.sh lint TOPIC`. Fix each line that it prints.
 5. Run `sh scripts/scribe.sh format TOPIC`. Give the user the path that it prints.

@@ -31,7 +31,7 @@ Shared rules for choosing a model within quota limits and for reading usage. Kee
    It prints ONE line with the verdict: allow, caution or ask. Launch only on allow or caution. On ask (exit 1), ask the user first.
    The quota reading is a hint, not a guarantee: a provider can show `ok` and still fail at run time.
 3. Take the first ladder entry that is not marked unusable and that passes step 2. Launch the work on it.
-4. If the run fails, look the error up in `usage-errors.md` (for tool errors, `aide-core/errors.md`), mark the entry in `usage-ladder.md`
+4. If the run fails, look the error up in `usage-errors.md` (for tool errors, `aide-core/errors.md`). Mark the entry in `usage-ladder.md`
    (with the date and the error), and move to the next entry.
 5. Look model IDs up with the `models` tool. Never guess an ID.
 6. Use the `low` effort variant by default. Go higher only when the task needs it.
@@ -39,7 +39,7 @@ Shared rules for choosing a model within quota limits and for reading usage. Kee
 
 ## Check usage
 
-`quota_status` reports percent LEFT. Caution at 70% used (30% left): tell the user in one line and prefer cheaper models. Warning at 85% used (15% left): ask before you start new large work.
+`quota_status` reports percent left. Caution at 70% used (30% left): tell the user in one line and prefer cheaper models. Warning at 85% used (15% left): ask before you start new large work.
 A reading older than 10 minutes is stale: read it again. If percent left goes UP, the window reset.
 The status can be wrong (it said `ok` for an exhausted Copilot allowance). A failed run beats a good reading.
 
@@ -56,9 +56,9 @@ The status can be wrong (it said `ok` for an exhausted Copilot allowance). A fai
 
 ## Rules
 
-- A successful run is the only real test that a model works.
-- Do not retry the same failing model repeatedly. Move down the ladder.
-- Ask the user before using a paid model that the ladder does not already allow.
+- A successful run is the only real test that a model works. Reason: API availability and behavior can drift without live testing.
+- Do not retry the same failing model repeatedly. Move down the ladder. Reason: repeated failures waste time and token budget.
+- Ask the user before using a paid model that the ladder does not already allow. Reason: cost management requires user consent for unapproved expenses.
 
 ## Files
 

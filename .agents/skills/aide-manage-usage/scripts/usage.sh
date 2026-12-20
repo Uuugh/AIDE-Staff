@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Usage log and estimate. See README.md in this folder.
 #   usage.sh <model> <session_before> <session_after> <week_before> <week_after> [points] [note]
 #   usage.sh estimate [model]
@@ -61,7 +61,7 @@ est() {
   }' "$1"
 }
 
-isnum() { [[ "$1" =~ ^[0-9]+(\.[0-9]+)?$ ]]; }
+isnum() { printf '%s\n' "$1" | grep -Eq '^[0-9]+(\.[0-9]+)?$'; }
 pct() { # percent 0-100, or ? or - (unknown -> ?); prints nothing and fails when invalid
   case "$1" in '?'|'-') echo '?'; return 0;; esac
   isnum "$1" && awk -v x="$1" 'BEGIN{ exit !(x + 0 <= 100) }' && echo "$1"
@@ -79,9 +79,14 @@ case "$1" in
     [ -f "$log" ] || { echo "No log at $log"; exit 1; }
     m=${2:-Sonnet 5.5}; n=$(est "$log" "$m" count); [ "$n" -gt 0 ] || { echo "No rows for $m"; exit 1; }
     echo "Model $m: estimate after each row (session | week, % per story point)"
-    for ((k = 1; k <= n; k++)); do
+    # Only the first of the last three rows (f) and the last row (n) are needed for the trends.
+    f=1; if [ "$n" -gt 3 ]; then f=$((n - 2)); fi
+    k=1
+    while [ "$k" -le "$n" ]; do
       e=$(est "$log" "$m" brief "$k"); echo "  row $k  ${e%|*} | ${e#*|}"
-      sess[k]=${e%|*}; wk[k]=${e#*|}
+      if [ "$k" -eq "$f" ]; then fs=${e%|*}; fw=${e#*|}; fi
+      if [ "$k" -eq "$n" ]; then ns=${e%|*}; nw=${e#*|}; fi
+      k=$((k + 1))
     done
     verdict() { # three estimates -> rising, falling, flat or unknown
       awk -v a="$1" -v b="$2" -v c="$3" 'BEGIN{
@@ -89,10 +94,9 @@ case "$1" in
         d = c - a; t = 0.05 * a; if (d < 0) d = -d
         if (d <= t) print "flat"; else if (c > a) print "rising"; else print "falling" }'
     }
-    f=$((n > 3 ? n - 2 : 1)); [ "$n" -ge 2 ] || f=1
-    echo "Session trend (last up to 3 estimates, flat within 5%): $(verdict "${sess[f]}" "${sess[f]}" "${sess[n]}")"
-    echo "Week trend: $(verdict "${wk[f]}" "${wk[f]}" "${wk[n]}")"
-    echo "Latest estimate: session ${sess[n]}, week ${wk[n]} per story point" ;;
+    echo "Session trend (last up to 3 estimates, flat within 5%): $(verdict "$fs" "$fs" "$ns")"
+    echo "Week trend: $(verdict "$fw" "$fw" "$nw")"
+    echo "Latest estimate: session $ns, week $nw per story point" ;;
   project)
     [ $# -eq 4 ] || [ $# -eq 5 ] || { echo "usage: usage.sh project <model> <points> <session_now> [week_now]"; exit 1; }
     [ -n "$2" ] || { echo "model must not be empty"; exit 1; }
@@ -115,10 +119,11 @@ case "$1" in
   ''|-h|--help) sed -n '2,7p' "$0"; exit 1 ;;
   *)
     [ $# -ge 5 ] || { echo "usage: usage.sh <model> <session_before> <session_after> <week_before> <week_after> [points] [note]"; exit 1; }
-    model=$1; note=${7//|/\/}
+    model=$1; note=$(printf '%s' "$7" | tr '|' '/')
     [ -n "$model" ] || { echo "model must not be empty"; exit 1; }
     for k in 2 3 4 5; do
-      v=$(pct "${!k}") || { echo "argument $k must be a number from 0 to 100, or ? or -"; exit 1; }
+      case $k in 2) raw=$2;; 3) raw=$3;; 4) raw=$4;; 5) raw=$5;; esac
+      v=$(pct "$raw") || { echo "argument $k must be a number from 0 to 100, or ? or -"; exit 1; }
       case $k in 2) sb=$v;; 3) sa=$v;; 4) wb=$v;; 5) wa=$v;; esac
     done
     pts=${6:--}   # points are optional: empty or - means none (the row is logged but not used in the estimate)

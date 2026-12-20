@@ -1,7 +1,7 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+set -eu
 
-if [[ ! -f pubspec.yaml ]]; then
+if [ ! -f pubspec.yaml ]; then
   echo "No pubspec.yaml found; not a Flutter project."
   exit 0
 fi

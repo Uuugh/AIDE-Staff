@@ -11,8 +11,8 @@ Shared reference for every `aide-*` skill. Keep it short and factual. For model 
 
 ## Rules
 
-- Never put keys, emails, or project names into search queries or external requests.
-- Ask every multiple-choice question (yes/no counts) with `scripts/ask.sh`. It builds the `question` tool input. Never ask one in plain text.
+- Never put keys, emails, or project names into search queries or external requests. Reason: protecting credentials and personal data prevents accidental leaks.
+- Ask every multiple-choice question (yes/no counts) with `scripts/ask.sh`. It builds the `question` tool input. Never ask one in plain text. Reason: structured prompts ensure consistent user interaction.
 
 ## Reports (build, edit, fix, lint)
 

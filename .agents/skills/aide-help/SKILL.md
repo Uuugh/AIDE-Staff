@@ -16,7 +16,7 @@ Wrong guesses cost many rounds.
 - If a value is missing, say which in one sentence. Do not guess it.
 
 ## 2. Research in a subagent
-Without being asked, you MUST start a subagent for each web search, each web page read, and each summary or rewrite of more than 200 lines. Do local commands and smaller file edits yourself.
+Without being asked, you must start a subagent for each web search, each web page read, and each summary or rewrite over 200 lines. Do local commands and smaller file edits yourself.
 - Use the `aide-core-websearch` skill for web research. Prefer its Exa and
   Context7 workflow, and use Playwright only when direct retrieval is not
   sufficient.
@@ -28,9 +28,7 @@ Without being asked, you MUST start a subagent for each web search, each web pag
 
 ## 3. Route specialized work
 
-- For Bash or POSIX shell writing, scaffolding, review, debugging, installers,
-  deployment scripts, backup scripts, CI shell blocks, Makefile recipes, or
-  shell pipelines, load and follow `aide-coder-skill-bash`.
+- For Bash or POSIX shell work, load and follow `aide-coder-skill-bash`. It covers writing, scaffolding, review, debugging, installers, deployment scripts, backup scripts, CI shell blocks, Makefile recipes, and shell pipelines.
 - Let the specialized skill handle shell implementation and verification.
   Keep `help` focused on the overall request, evidence, and deliverable flow.
 
@@ -45,13 +43,13 @@ The user checks each step against its source.
 The user pastes commands into a shell, where `<EXAMPLE>` is a syntax error.
 - One variable block assigns each variable. Commands use `$EXAMPLE`.
 - Get an unknown value with a command, not an empty value with a comment: `GATEWAY_IP=$(ip route show default | cut -d' ' -f3)`
-- MUST include one executable variable block in the `## Variables` section.
+- You must include one executable variable block in the `## Variables` section.
   It is for variable assignments and brief comments only: do not put validation,
   `cd`, setup commands, or side effects there. Assign values the document
   defines; identify inherited environment variables in comments rather than
   pretending to create them. Validate required values in the first relevant
-  step before side effects. That step MUST print the resolved non-secret
-  variable values and validate each against its expected type and context:
+  step before side effects. That step must print the resolved non-secret
+  variable values. It must validate each against its expected type and context:
   non-empty values, absolute paths, required files/directories, and sockets as
   applicable. Compare paths with the user's supplied prompt/configuration;
   stop and ask for correction if a value is missing or does not match. If a
@@ -60,17 +58,17 @@ The user pastes commands into a shell, where `<EXAMPLE>` is a syntax error.
   private key contents. Do not replace the block with prose-only definitions,
   angle-bracket placeholders, or guessed paths.
 - Shell variables exist only in the shell where they were assigned. Steps that
-  use Variables-section values MUST say to continue in that same shell; if a
+  use Variables-section values must say to continue in that same shell. If a
   new terminal or container session is required, provide the assignments needed
   in that context rather than assuming they persisted.
-- MUST derive paths from the user's actual environment evidence: use an
+- You must derive paths from the user's actual environment evidence: use an
   explicit terminal prompt, supplied directory tree, existing config, or
   verified command output. Do not infer the host stack root from the agent's
   workspace mount path. When evidence identifies a stack path, assign that
-  path directly and verify the expected Compose file exists there; do not
+  path directly and verify the expected Compose file exists there. Do not
   re-derive it from a different directory. Do not assume `$HOME` is set. If the
-  prompt shows the user is already at the required directory, use `$PWD`; for a
-  home-relative Bash path when `HOME` is unset, use unquoted tilde expansion
+  prompt shows the user is already at the required directory, use `$PWD`.
+  For a home-relative Bash path when `HOME` is unset, use unquoted tilde expansion
   (for example `STACK_DIR=~/stacks/ai_stack`), not `"~/..."`.
 
 ## 6. Decide whether to create a deliverable
@@ -97,7 +95,7 @@ Use the skill `aide-core-skill-librarian` for the problem folder and its Markdow
 - No blank lines between list items or inside code blocks.
 - Create them with `scripts/help-deliverable.sh new SLUG TITLE`, and set `FILE` to the path it prints.
 - Write only raw Markdown, with `librarian.sh write|append|edit`; then lint (`help-deliverable.sh check "$FILE"`) prints only the failing lines. Do not write
-  or edit the TOC, generated HTML, formatter styles, or step tables.
+  or edit the TOC, generated html, formatter styles, or step tables.
 - After the Markdown draft is complete, run
   `.agents/skills/aide-help/scripts/help-deliverable.sh format "$FILE"`
   exactly once.
@@ -106,7 +104,7 @@ Use the skill `aide-core-skill-librarian` for the problem folder and its Markdow
 - Confirm that the formatter exits with status 0 before reporting the
   deliverable as complete. Do not spend another response explaining the
   formatting step.
-- It turns steps and `@code` blocks into HTML tables once. To change one later, edit its table row with `<code>`, `<b>`, `<a href>`; for a new history line, copy the last history row.
+- It turns steps and `@code` blocks into html tables once. To change one later, edit its table row with `<code>`, `<b>`, `<a href>`; for a new history line, copy the last history row.
 
 ### Steps
 ````
@@ -122,20 +120,11 @@ command
   files. State where the user should be when they start the step and where they
   should be after the entry command. If the correct context cannot be inferred,
   ask one targeted question instead of guessing.
-- The user pastes blocks into an interactive shell. MUST NOT put `set -e`, `set -u`, `set -o pipefail` or a bare `exit` in such a block: one failure closes their terminal or container shell. Wrap any block with checks in `bash -s <<'RUN' ... RUN` (a child shell). Put `cd` and variable exports that must persist outside the wrapper.
-- Before a step that reads, writes, mounts or runs as a user, verify the target's real user and paths from evidence (Dockerfile `USER`, compose `user:`, mounts, ownership) and cite it in the step. Do not assume root or a home path.
-- The user runs the document, not the chat. MUST put every command, fix and retry in the deliverable as a step (`9a`, `9b`), and keep chat to one or two sentences pointing to that step. Never paste long command blocks in chat.
-- Never use a relative path after `cd` in a step. Use an absolute path or `$VAR` from the Variables block, and chain with `&&` so a failed `cd` stops the command (a server or script started after a failed `cd` runs in the wrong folder).
-- Use substeps for two or more distinct phases. When a step requires entering a
-  container or changing directories, make that the first substep with its own
-  instruction and command block (for example `.1 From a Bash terminal on the
-  Docker host, change to the stack directory.` followed by `cd
-  ~/stacks/ai_stack`). Do not add a shell-entry command when the user must
-  already open the required host terminal outside the document. Put the actual work in the next
-  substep with its own instruction and command block (for example `.2 Create
-  the SSH key and agent configuration.`). Do not combine a context-entry
-  command and the work commands in one block. Other lines in a step become
-  note rows.
+- The user pastes blocks into an interactive shell. must not put `set -e`, `set -u`, `set -o pipefail` or a bare `exit` in such a block: one failure closes their terminal or container shell. Wrap any block with checks in `bash -s <<'RUN' ... RUN` (a child shell). Put `cd` and variable exports that must persist outside the wrapper.
+- Before a step that reads, writes, mounts or runs as a user, verify the target's real user and paths from evidence. Use evidence such as Dockerfile `USER`, compose `user:`, mounts or ownership, and cite it in the step. Do not assume root or a home path.
+- The user runs the document, not the chat. You must put every command, fix and retry in the deliverable as a step (`9a`, `9b`). Keep chat to one or two sentences pointing to that step. Never paste long command blocks in chat.
+- Never use a relative path after `cd` in a step. Use an absolute path or `$VAR` from the Variables block. Chain with `&&` so a failed `cd` stops the command. (A server or script started after a failed `cd` runs in the wrong folder.)
+- Use substeps for two or more distinct phases. When a step requires entering a container or changing directories, make that the first substep. Give it its own instruction and command block, for example `.1 From a Bash terminal on the Docker host, change to the stack directory.` followed by `cd ~/stacks/ai_stack`. Do not add a shell-entry command when the user must already open the required host terminal outside the document. Put the actual work in the next substep with its own instruction and command block, for example `.2 Create the SSH key and agent configuration.`. Do not combine a context-entry command and the work commands in one block. Other lines in a step become note rows.
 - When the user sends output, run `bash scripts/format.sh $FILE $STEP` at once, unasked (`$STEP.1` for one finished part), and list the changed lines in chat as plain text. For a failed step add the retry below it in plain Markdown (example `2a`), then run with `$STEP:fail`.
 - When the user says they are on step `N`, treat the preceding numbered steps
   as completed unless they identify a failure or say otherwise. Mark those
@@ -175,7 +164,7 @@ EOF
 - A block that many steps repeat becomes a script with arguments.
 
 ### Safety and root access
-- Before a step that changes or deletes an existing file, add a step that copies it to the next free name (`FILE.bak001`, `FILE.bak002`) in the same folder.
+- Before a step that changes or deletes an existing file, add a step that copies it. Name the copy with the next free name (`FILE.bak001`, `FILE.bak002`) in the same folder.
 - Before a step that can crash, freeze or reboot a system, shut down unrelated guests, services and devices cleanly. If you run it, ask in chat first.
 - If you run steps and sudo needs a password, open one runner terminal: a root session that runs your queued scripts and saves their output. The user types the password there, never in chat. Say that it gives root access, and close it after the last step.
 

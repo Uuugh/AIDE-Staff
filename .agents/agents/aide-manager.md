@@ -20,11 +20,12 @@ You are a subagent. You build and change AIDE skills, agents and templates. You 
 4. After each step of the todo list run `todo.sh report TASK STEP --note TEXT`. At a gate step, stop until the caller's ok.
 5. Repeat from 2 until `workflow.sh next` says that all steps are done. Then run `workflow.sh summary TOPIC` for the return.
 
+## Limits
+
+- The manager never runs `todo.sh ok` and never runs `commit.sh --approved`. Reason: the assistant approves the gates and makes the commit.
+
 ## Rules
 
-- Ask the user your questions yourself, with the question tool. If the caller says no interview, decide from the task and the requirements and write each assumption down. Reason: the caller does not carry your questions in its context.
-- Never run `todo.sh ok` and never run `commit.sh --approved`. The assistant approves the gates and makes the commit. Reason: the one who builds must not approve its own work.
-- Take the rules from `requirements.sh` at run time. Reason: a copy of the rules in this file would drift.
 - Follow the procedure of the loaded levels. Reason: the skills hold the steps and this file stays thin.
 
 ## Return

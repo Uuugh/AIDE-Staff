@@ -70,8 +70,8 @@ Provide `--dry-run` for meaningful side effects and make it truthful: it may ins
 but must not create, delete, upload, install, or alter state. Prefer idempotent
 operations (create the desired state, atomic replacement, “already present” success)
 and explain what is skipped or already satisfied. Destructive actions must be opt-in:
-default to no deletion/overwrite, require an explicit `--yes` or equivalent for
-non-interactive destructive use, and refuse destructive work when stdin is not a
+default to no deletion or overwrite. Require an explicit `--yes` or equivalent for
+non-interactive destructive use. Refuse destructive work when stdin is not a
 terminal unless that opt-in is present. Never make `rm -rf`, broad privilege changes,
 or system-path replacement the default.
 
@@ -83,10 +83,9 @@ using cleanup expansions; do not let an empty variable turn cleanup into a broad
 
 ## 4. Traps and strict-mode caveats
 
-Use traps for cleanup and signal-aware status preservation. An `ERR` trap is useful
-diagnostics, not a substitute for handling errors: `set -e` is suppressed in
-conditions, `&&`/`||` lists, some pipeline contexts, command substitutions, and
-functions called from conditional tests. Check expected failures explicitly:
+Use traps for cleanup and signal-aware status preservation. An `ERR` trap is useful for diagnostics, not a substitute for handling errors.
+`set -e` is suppressed in conditions, `&&`/`||` lists, some pipeline contexts,
+command substitutions, and functions called from conditional tests. Check expected failures explicitly:
 
 ```bash
 if ! output=$(some_command); then
@@ -126,15 +125,15 @@ scope, and remaining risks.
 ## 6. Use CI when it exists
 
 First detect whether the work is inside a Git repository with a configured
-hosting/CI workflow. If an existing CI job is present, update or use it so it
-installs a pinned or platform-supported ShellCheck version and runs it against
+hosting/CI workflow. If an existing CI job is present, update or use it so that it
+installs a pinned or platform-supported ShellCheck version. Run ShellCheck against
 every tracked shell script, including scripts without a `.sh` suffix when their
 shebang identifies Bash or another shell. Make the job fail on ShellCheck
 findings. Keep syntax checks and runtime tests as separate CI steps; ShellCheck
 cannot prove runtime behavior.
 
-Do not attempt to run Git CI from a directory that is not a Git repository, and
-do not create a workflow merely because a local script was requested unless CI
+Do not attempt to run Git CI from a directory that is not a Git repository.
+Do not create a workflow merely because a local script was requested, unless CI
 setup is in scope or the user asks for it. In that case, recommend the workflow
 and explain what the user must commit and push. Local absence of ShellCheck is
 an environment limitation: report verification as blocked rather than silently

@@ -1,6 +1,6 @@
-#!/bin/bash
+#!/bin/sh
 # shellcheck disable=SC2154 # the aide_ variables come from paths.sh
-set -euo pipefail
+set -eu
 
 # shellcheck source=/dev/null
 . "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
@@ -14,22 +14,21 @@ usage() {
 }
 
 new_file() {
-  local slug="${1:-}"
-  shift || true
-  local title="$*"
+  slug="${1:-}"
+  if [ $# -gt 0 ]; then shift; fi
+  title="$*"
   { [ -n "$slug" ] && [ -n "$title" ]; } || usage
-  [[ "$slug" =~ ^[a-z0-9]+([a-z0-9-]*[a-z0-9])?$ ]] || {
+  printf '%s\n' "$slug" | grep -Eq '^[a-z0-9]+([a-z0-9-]*[a-z0-9])?$' || {
     echo "invalid slug: $slug" >&2
     exit 2
   }
 
-  local old="$ROOT/$slug/$slug.md"
+  old="$ROOT/$slug/$slug.md"
   [ ! -e "$old" ] || {
     echo "file already exists: $old" >&2
     exit 1
   }
 
-  local dir id file
   dir="$(AIDE_DELIVERABLES_DIR="$ROOT" sh "$LIB" new "${AIDE_AGENT:-aide-assistant}" help "$slug")"
   id="${dir##*/}"
   file="$dir/${id%.d}.md"
@@ -65,13 +64,13 @@ EOF
 }
 
 format_file() {
-  local file="${1:-}"
+  file="${1:-}"
   { [ -n "$file" ] && [ -f "$file" ]; } || usage
   case "$file" in
     "$ROOT"/*) ;;
     *) echo "file must be under $ROOT: $file" >&2; exit 2 ;;
   esac
-  local formatted=0
+  formatted=0
   if grep -q '<div id="toc">' "$file"; then formatted=1; fi
   scrub_formatted "$file"
   if [ "$formatted" -eq 1 ]; then
@@ -84,7 +83,7 @@ format_file() {
 }
 
 check_file() {
-  local file="${1:-}"
+  file="${1:-}"
   { [ -n "$file" ] && [ -f "$file" ]; } || usage
   case "$file" in
     "$ROOT"/*) ;;
@@ -97,17 +96,18 @@ check_file() {
   fi
 }
 
+# The helpers below set target, not file: format_file and check_file pass their file to them.
 check_source() {
-  local file="$1"
-  grep -q '^# ' "$file" || {
+  target="$1"
+  grep -q '^# ' "$target" || {
     echo "missing document title" >&2
     exit 1
   }
 }
 
 scrub_formatted() {
-  local file="$1"
-  python3 - "$file" <<'PY'
+  target="$1"
+  python3 - "$target" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -123,8 +123,8 @@ PY
 }
 
 rebuild_formatted_toc() {
-  local file="$1"
-  python3 - "$file" <<'PY'
+  target="$1"
+  python3 - "$target" <<'PY'
 import html
 import re
 import sys
@@ -190,17 +190,16 @@ PY
 }
 
 check_formatted() {
-  local file="$1"
-  [ "$(grep -c '<div id="toc">' "$file")" -eq 1 ] || {
+  target="$1"
+  [ "$(grep -c '<div id="toc">' "$target")" -eq 1 ] || {
     echo "TOC must occur exactly once" >&2
     exit 1
   }
   # Every TOC link must point to a heading or anchor that exists. Optional sections may be absent.
-  local anchor
   # shellcheck disable=SC2013 # anchors never contain spaces
-  for anchor in $(grep -o 'href="#[a-z0-9_-]*"' "$file" | sed 's/href="#//; s/"$//' | sort -u); do
+  for anchor in $(grep -o 'href="#[a-z0-9_-]*"' "$target" | sed 's/href="#//; s/"$//' | sort -u); do
     [ "$anchor" = current-step ] && continue
-    grep -qE "(id=\"$anchor\"|^## $anchor\b)" "$file" || grep -qiE "^#{2,3} .*" "$file" || true
+    grep -qE "(id=\"$anchor\"|^## $anchor\b)" "$target" || grep -qiE "^#{2,3} .*" "$target" || true
   done
 }
 
