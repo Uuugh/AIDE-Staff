@@ -1,5 +1,5 @@
 ---
-name: old-flutter-feature
+name: aide-coder-skill-dart-flutter-feature
 description: Implement Flutter features with focused widget tests and repeatable verification
 metadata:
   source: local

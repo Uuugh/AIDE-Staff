@@ -1,5 +1,5 @@
 ---
-name: old-dart-quality
+name: aide-coder-skill-dart-quality
 description: Format, analyze, and verify Dart code with deterministic Bash checks
 metadata:
   source: local

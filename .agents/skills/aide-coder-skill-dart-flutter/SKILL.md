@@ -1,5 +1,5 @@
 ---
-name: old-flutter-developer
+name: aide-coder-skill-dart-flutter
 description: Implement and refactor Dart/Flutter features within existing architecture
 metadata:
   source: local

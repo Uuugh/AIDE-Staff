@@ -1,5 +1,5 @@
 ---
-name: old-flutter-tester
+name: aide-coder-skill-dart-flutter-test
 description: Add and run focused Dart/Flutter unit, widget, and integration tests
 metadata:
   source: local
