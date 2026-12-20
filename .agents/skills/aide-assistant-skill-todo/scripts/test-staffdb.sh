@@ -15,6 +15,7 @@ TODO=$HERE/todo.sh
 STAFF=$HERE/staffdb.py
 BACKUP=$HERE/backup.sh
 MIGRATE=$HERE/migrate-to-db.py
+LAUNCH=$HERE/../../aide-manage-usage/scripts/launch-check.sh
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 export AIDE_DELIVERABLES_DIR="$t/d" AIDE_STATE_DIR="$t/state" AIDE_TODO_NO_PAGE=1
@@ -201,6 +202,41 @@ else echo "FAIL done not in the file"; bad=1; fi
 expect "list add 3" 0 'added 3' lst add "Fourth item"
 expect "list remove 3" 0 'removed 3' lst remove 3 --why "test"
 expect "list add after remove keeps the id" 0 'added 4' lst add "Fifth item"
+
+# ---- usage sources: the table, its seed rows, and the gate's dispatch (launch-check.sh) ----
+expect "source list seeds four rows" 0 '^gemini.local.count.1' python3 -I "$STAFF" source-list
+expect "source list has anthropic quota" 0 '^anthropic.quota.execute.1' python3 -I "$STAFF" source-list
+expect "source list has copilot disabled" 0 '^copilot.openusage..0' python3 -I "$STAFF" source-list
+expect "source list has openai disabled" 0 '^openai.openusage..0' python3 -I "$STAFF" source-list
+if [ "$(count_rows 'SELECT COUNT(*) FROM usage_source')" = 4 ]; then echo "ok   seed inserts exactly 4 rows"
+else echo "FAIL seed row count"; bad=1; fi
+expect "source set known provider" 0 'source anthropic openusage enabled=0' python3 -I "$STAFF" source-set anthropic openusage 'openusage usage' 0 "test note"
+expect "source set unknown provider accepted" 0 'source mystery quota enabled=0' python3 -I "$STAFF" source-set mystery quota '' 0 "not seeded"
+expect "source set bad tool refused" 1 'TOOL must be' python3 -I "$STAFF" source-set anthropic frob x 1 n
+expect "source set bad enabled is usage" 2 'usage' python3 -I "$STAFF" source-set anthropic quota x 2 n
+expect "source set tab in note refused" 1 'tabs' python3 -I "$STAFF" source-set anthropic quota x 1 "$(printf 'a\tb')"
+expect "source list shows the update" 0 '^anthropic.openusage.openusage usage.0.test note' python3 -I "$STAFF" source-list
+if [ "$(count_rows "SELECT COUNT(*) FROM history WHERE event = 'source-set'")" = 2 ]; then echo "ok   source set writes history rows"
+else echo "FAIL source history rows"; bad=1; fi
+
+# Dispatch: the table row makes the gate run openusage; hub, cookies and update are refused (exit 2) before any run.
+python3 -I "$STAFF" source-set anthropic openusage "openusage usage --hub" 1 "test" > /dev/null
+expect "dispatch refuses hub" 2 'names hub' env AIDE_STATE_DIR="$t/state" sh "$LAUNCH" claude 90 90
+python3 -I "$STAFF" source-set anthropic openusage "openusage usage --cookies" 1 "test" > /dev/null
+expect "dispatch refuses cookies" 2 'names cookies' env AIDE_STATE_DIR="$t/state" sh "$LAUNCH" claude 90 90
+python3 -I "$STAFF" source-set anthropic openusage "openusage update" 1 "test" > /dev/null
+expect "dispatch refuses update check" 2 'update check' env AIDE_STATE_DIR="$t/state" sh "$LAUNCH" claude 90 90
+python3 -I "$STAFF" source-set anthropic openusage "openusage usage;rm" 1 "test" > /dev/null
+expect "dispatch refuses shell characters" 2 'may hold only' env AIDE_STATE_DIR="$t/state" sh "$LAUNCH" claude 90 90
+python3 -I "$STAFF" source-set anthropic openusage "openusage usage --hub" 0 "test" > /dev/null
+expect "dispatch skips a disabled row" 0 'ALLOW claude: used' env AIDE_STATE_DIR="$t/state" sh "$LAUNCH" claude 90 90
+python3 -I "$STAFF" source-set anthropic openusage "openusage usage" 1 "test" > /dev/null
+if command -v openusage > /dev/null 2>&1; then echo "skip dispatch fallback (openusage is installed here)"
+else
+  expect "dispatch falls back when openusage is missing" 0 'openusage is not on PATH' env AIDE_STATE_DIR="$t/state" sh "$LAUNCH" claude 90 90
+  expect "fallback keeps the verdict line" 0 'ALLOW claude: used 10% (5h) 10% (week)' env AIDE_STATE_DIR="$t/state" sh "$LAUNCH" claude 90 90
+fi
+python3 -I "$STAFF" source-set anthropic quota execute 1 "restored" > /dev/null
 
 [ "$bad" = 0 ] && echo "all staff store tests pass"
 exit "$bad"

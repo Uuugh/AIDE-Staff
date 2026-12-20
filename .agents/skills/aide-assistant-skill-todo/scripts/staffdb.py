@@ -84,6 +84,14 @@ CREATE TABLE IF NOT EXISTS usage_estimate (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (type, size, model)
 );
+CREATE TABLE IF NOT EXISTS usage_source (
+  provider TEXT PRIMARY KEY,
+  tool TEXT NOT NULL,
+  command TEXT NOT NULL DEFAULT '',
+  enabled INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  updated TEXT NOT NULL DEFAULT ''
+);
 """
 
 STEP_ID = re.compile(r'^([0-9]+(?:\.[0-9]+)+[.)]?|[0-9]+[.)]) +')
@@ -94,7 +102,18 @@ USAGE = """usage: staffdb.py COMMAND ARGS (todo.sh and workflow.sh call it; see 
   reading-add PROVIDER WINDOW PCT_LEFT RESETS_AT SOURCE | run-start TASK MODEL TYPE SIZE BEFORE_READING_ID
   run-end RUN_ID AFTER_READING_ID | estimate TYPE SIZE MODEL
   launch TASK STEP MODEL GATE_LINE
+  source-set PROVIDER TOOL COMMAND ENABLED NOTE | source-list
   backup DIR"""
+
+# Which tool checks which provider's quota (read by launch-check.sh). Seeded once, when the table is empty.
+SOURCE_TOOLS = ('quota', 'local', 'openusage')
+SOURCE_SEED = (
+    ('anthropic', 'quota', 'execute', 1, 'opencode quota_status via execute, numbers passed in'),
+    ('gemini', 'local', 'count', 1, 'our own daily count from gemini-launches.log'),
+    ('copilot', 'openusage', '', 0, 'disabled until tested'),
+    ('openai', 'openusage', '', 0, 'disabled until tested'),
+)
+SOURCE_TASK = 'usage-sources'   # the history rows of the source table; a filed task, so no list shows it
 
 
 class Refuse(Exception):
@@ -525,6 +544,52 @@ def estimate_of(c, rtype, size, model):
         trend_of(vals), stamp)]
 
 
+def source_task(c):
+    """The filed task that owns the source history rows (history.task_id refers to task)."""
+    c.execute("INSERT OR IGNORE INTO task (id, title, agent, created, state) VALUES (?, 'usage sources', 'usage-source', ?, 'filed')",
+              (SOURCE_TASK, now()))
+
+
+def source_seed(c):
+    """Insert the seed rows, but only into an empty table."""
+    if c.execute('SELECT COUNT(*) FROM usage_source').fetchone()[0]:
+        return
+    source_task(c)
+    stamp = now()
+    for provider, tool, command, enabled, note in SOURCE_SEED:
+        c.execute('INSERT INTO usage_source (provider, tool, command, enabled, note, updated) VALUES (?, ?, ?, ?, ?, ?)',
+                  (provider, tool, command, enabled, note, stamp))
+    log(c, SOURCE_TASK, 'staffdb', 'source-seed', '%d rows' % len(SOURCE_SEED))
+
+
+def source_set(c, provider, tool, command, enabled, note):
+    """Upsert one provider's source; the old row goes into history first (history is append only)."""
+    if not re.match(r'^[a-z][a-z0-9_-]*$', provider):
+        raise Refuse('PROVIDER must be lower case letters, digits, _ or -: %r' % provider)
+    if tool not in SOURCE_TOOLS:
+        raise Refuse('TOOL must be one of %s, got %r' % (', '.join(SOURCE_TOOLS), tool))
+    for name, text in (('COMMAND', command), ('NOTE', note)):
+        if '\t' in text or '\n' in text or '\r' in text:
+            raise Refuse('%s must not contain tabs or new lines' % name)
+    source_seed(c)
+    source_task(c)
+    old = c.execute('SELECT * FROM usage_source WHERE provider = ?', (provider,)).fetchone()
+    stamp = now()
+    c.execute('INSERT OR REPLACE INTO usage_source (provider, tool, command, enabled, note, updated) VALUES (?, ?, ?, ?, ?, ?)',
+              (provider, tool, command, enabled, note, stamp))
+    text = '%s %s enabled=%d command=%s note=%s' % (provider, tool, enabled, command, note)
+    if old is not None:
+        text += ' (was %s enabled=%d command=%s)' % (old['tool'], old['enabled'], old['command'])
+    log(c, SOURCE_TASK, 'usage-source', 'source-set', text)
+    return ['source %s %s enabled=%d' % (provider, tool, enabled)]
+
+
+def source_list(c):
+    source_seed(c)
+    return ['%s\t%s\t%s\t%s\t%s\t%s' % (r['provider'], r['tool'], r['command'], r['enabled'], r['note'], r['updated'])
+            for r in c.execute('SELECT * FROM usage_source ORDER BY provider').fetchall()]
+
+
 def gate_model(line):
     """The model a gate line names: the word after gemini or claude, without a trailing colon or #effort.
     launch-check prints the model only for gemini; the claude line's word after claude is not a model."""
@@ -622,7 +687,8 @@ def main(argv):
         sys.stderr.write(USAGE + '\n')
         return 2
     cmd, a, n = argv[0], argv[1:], len(argv) - 1
-    prefix = 'refused: ' if cmd.startswith('wf-') else 'usage: ' if cmd.startswith(('reading-', 'run-', 'estimate')) else 'todo: '
+    prefix = 'refused: ' if cmd.startswith('wf-') else 'usage: ' if cmd.startswith(('reading-', 'run-', 'estimate')) \
+        else 'source: ' if cmd.startswith('source-') else 'todo: '
     try:
         if cmd == 'assign' and n == 3:
             out = run(assign, a[0], a[1], a[2])
@@ -667,6 +733,10 @@ def main(argv):
             out = run(estimate_cmd, a[0], a[1], a[2])
         elif cmd == 'launch' and n == 4:
             out = run(launch, a[0], a[1], a[2], a[3])
+        elif cmd == 'source-set' and n == 5 and a[3] in ('0', '1'):
+            out = run(source_set, a[0], a[1], a[2], int(a[3]), a[4])
+        elif cmd == 'source-list' and n == 0:
+            out = run(source_list)
         elif cmd == 'backup' and n == 1:
             out = read(backup, a[0])
         else:

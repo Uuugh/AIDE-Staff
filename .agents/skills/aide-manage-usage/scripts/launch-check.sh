@@ -13,6 +13,8 @@
 # History: after a verdict that is not ASK, each window is recorded in the staff store (usage_reading):
 #   claude: anthropic five_hour and weekly; gemini: provider gemini, window daily:MODEL, pct_left = share of the
 #   daily limit still unused before this launch. A missing store gives a warning on stderr; the verdict stays.
+# Sources: the usage_source table of the staff store says which tool checks each provider (anthropic, gemini).
+#   tool openusage (enabled=1) runs its command first; never hub, cookies or update. Its output is not read yet.
 # Env: USAGE_LOG (default usage.log in the AIDE state folder), AIDE_STATE_DIR (see paths.sh), AIDE_MODEL.
 # Exit: 0 ALLOW or CAUTION, 1 ASK, 2 usage error.
 # shellcheck disable=SC2154 # aide_state comes from paths.sh
@@ -69,7 +71,46 @@ log_launch() { # MODEL -> one line per allowed launch, read by count_today
   mkdir -p "$(dirname -- "$gemini_log")"
   printf '%s|%s|launch\n' "$(date +%Y-%m-%dT%H:%M:%S)" "$1" >> "$gemini_log"
 }
+warn() { printf 'launch-check.sh: %s\n' "$*" >&2; }
 no_store() { printf 'launch-check.sh: no staff store at %s: %s\n' "$staff_db" "$1" >&2; }
+source_row() { # PROVIDER -> "tool<TAB>enabled<TAB>command" from the usage_source table; empty if none
+  [ -f "$staff_db" ] || return 0
+  if ! rows=$(python3 -I "$staff" source-list 2>/dev/null); then
+    warn "source table unreadable for $1; using the quota verdict"; return 0
+  fi
+  printf '%s\n' "$rows" | awk -F'\t' -v p="$1" '$1 == p { printf "%s\t%s\t%s\n", $2, $4, $3; exit }'
+}
+openusage_check() { # PROVIDER -> runs the openusage command of the table when it is enabled.
+  # Never fails the launch: a missing or failing tool only warns; the verdict is the quota or local one.
+  # Exits 2 when the command names hub, cookies or the update check, or is not an openusage command.
+  row=$(source_row "$1")
+  [ -n "$row" ] || return 0
+  tool=$(printf '%s\n' "$row" | cut -f1)
+  enabled=$(printf '%s\n' "$row" | cut -f2)
+  cmd=$(printf '%s\n' "$row" | cut -f3)
+  if [ "$tool" != openusage ] || [ "$enabled" != 1 ]; then return 0; fi
+  lc=$(printf '%s' "$cmd" | tr '[:upper:]' '[:lower:]')
+  case $lc in
+    *hub*) die "source for $1 refused: its openusage command names hub" ;;
+    *cookie*) die "source for $1 refused: its openusage command names cookies" ;;
+    *update*) die "source for $1 refused: its openusage command names the update check" ;;
+  esac
+  case $cmd in
+    '') die "source for $1 has no openusage command" ;;
+    *[!A-Za-z0-9._' '-]*) die "source for $1: the command may hold only letters, digits, . _ - and spaces" ;;
+    openusage|openusage\ *) ;;
+    *) die "source for $1: the command must start with openusage" ;;
+  esac
+  if ! command -v openusage > /dev/null 2>&1; then
+    warn "openusage is not on PATH; using the quota verdict for $1"; return 0
+  fi
+  # The words of the table command, split without globbing; the first word is openusage (checked above).
+  # shellcheck disable=SC2086 # word splitting is the point; the charset check above keeps it to plain words
+  if ! ( set -f; set -- $cmd; exec "$@" ) > /dev/null 2>&1; then
+    warn "openusage command failed for $1; using the quota verdict"
+  fi
+  return 0
+}
 record_reading() { # PROVIDER WINDOW PCT_LEFT RESETS_AT SOURCE -> one usage_reading row; a failure only warns
   if [ ! -f "$staff_db" ]; then no_store "reading not recorded"; return 0; fi
   python3 -I "$staff" reading-add "$1" "$2" "$3" "$4" "$5" > /dev/null 2>&1 ||
@@ -105,6 +146,7 @@ case "${1:-}" in
     esac
     isnum "$l5" || die "L5 must be a number from 0 to 100, got '$l5'"
     isnum "$lw" || die "LW must be a number from 0 to 100, got '$lw'"
+    openusage_check anthropic
     if [ "$has_reset" -eq 1 ]; then
       iso_ok "$r5" || die "R5 must be ISO UTC text like 2026-12-20T17:40:00.000Z, got '$r5'"
       iso_ok "$rw" || die "RW must be ISO UTC text like 2026-12-23T22:00:00.000Z, got '$rw'"
@@ -131,6 +173,7 @@ case "${1:-}" in
     [ $# -eq 2 ] || usage_msg
     m=${2%%#*}
     [ -n "$m" ] || die "MODEL must not be empty"
+    openusage_check gemini
     lim=$(daily_limit "$m")
     [ -n "$lim" ] || die "no RPD limit for '$m' in usage-ladder.md"
     n=$(count_today "$m")
