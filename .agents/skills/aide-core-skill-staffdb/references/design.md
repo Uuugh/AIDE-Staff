@@ -50,3 +50,11 @@ Score: code checks pass or fail; quality 1-5 by a blind grader; rework from reje
 - 4.5 cost is recorded by subtask_begin and subtask_complete (--quota), not by `usage record`.
 - 6.1 close lists evidence paths; it deletes no files.
 - 6.4 the website is not built; `staffdb.py clear` sets the flag.
+- A validation note starts with PASS or FAIL; a FAIL verdict cannot be passed.
+
+## Not done or not enforced (2026-12-21)
+- Cost is not automatic: the subagent prompt does not pass --quota, and a script cannot read Claude quota.
+- Gates are rules only: a subagent can run subtask_gate or edit staff.db.
+- aide-staff-db is not used. No dashboard website. No stall or stop.
+- aide-manage-usage is not renamed. todo.sh and workflow.sh still exist. Scoring rubric not researched.
+- Gate fail then resume is unit-tested, not tried with a live subagent. Trials used a free model only.
