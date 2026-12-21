@@ -13,6 +13,7 @@ import os
 import re
 import sqlite3
 import sys
+import time
 
 ID_OK = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$')
 # Columns added to the task table. The old tools name their columns, so they keep working.
@@ -95,11 +96,15 @@ def session():
     return s if ID_OK.match(s) else ''
 
 
-def token_count():
-    """This session's token totals so far, as JSON, from OpenCode's database (read only). None if unknown."""
-    path = os.environ.get('AIDE_OPENCODE_DB') or os.path.join(
+def opencode_db():
+    return os.environ.get('AIDE_OPENCODE_DB') or os.path.join(
         os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share'),
         'opencode', 'opencode.db')
+
+
+def token_count():
+    """This session's token totals so far, as JSON, from OpenCode's database (read only). None if unknown."""
+    path = opencode_db()
     if not session() or not os.path.isfile(path):
         return None
     try:
@@ -112,6 +117,37 @@ def token_count():
     except sqlite3.Error:
         return None   # tracking never blocks the work
     return json.dumps(dict(zip(TOKENS, row))) if row else None
+
+
+STALL_MINUTES = 10
+
+
+def last_activity(sid):
+    """Time of the session's newest message in OpenCode's database, in epoch seconds, or None."""
+    path = opencode_db()
+    if not sid or not os.path.isfile(path):
+        return None
+    try:
+        c = sqlite3.connect('file:%s?mode=ro' % path, uri=True, timeout=5)
+        try:
+            row = c.execute('SELECT MAX(time_updated) FROM session_message WHERE session_id = ?', (sid,)).fetchone()
+        finally:
+            c.close()
+    except sqlite3.Error:
+        return None
+    return row[0] / 1000 if row and row[0] else None
+
+
+def stalled(c, task):
+    """(subtask, idle minutes) of each open run with no activity for STALL_MINUTES."""
+    out = []
+    for r in c.execute('SELECT pos, started, session FROM run WHERE task_id = ? AND ended IS NULL', (task,)):
+        start = datetime.datetime.strptime(r['started'], '%Y-%m-%dT%H:%M:%SZ')
+        start = start.replace(tzinfo=datetime.timezone.utc).timestamp()
+        mins = int((time.time() - max(start, last_activity(r['session']) or 0)) // 60)
+        if mins >= STALL_MINUTES:
+            out.append((r['pos'], mins))
+    return out
 
 
 def not_the_worker(c, task):
@@ -211,6 +247,8 @@ def describe(c, task=None):
         for s in subtasks(c, t['id']):
             out.append('  %d %s%s %s' % (s['pos'], s['state'], ' [gate]' if s['gate'] else '', s['body']))
         out.append('  ' + tokens_line(c, t['id']))
+        out += ['  STALLED? subtask %d: no activity for %d minutes; stop it: subtask_gate %s fail --pos %d'
+                % (pos, mins, t['id'], pos) for pos, mins in stalled(c, t['id'])]
     return out
 
 

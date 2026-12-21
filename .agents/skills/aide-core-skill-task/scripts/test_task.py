@@ -233,6 +233,31 @@ oc.close()
 run('task', *dispatch('noc'))
 as_session('ses_worker', 'broken token source does not block', 0, 'subtask 1/3', 'task', 'subtask_begin', 'noc')
 
+# stall and stop
+oc = sqlite3.connect(env['AIDE_OPENCODE_DB'])
+oc.execute('CREATE TABLE session_message (session_id TEXT, time_updated INT)')
+oc.commit()
+run('task', *dispatch('slow'))
+as_session('ses_a', 'slow begins', 0, 'subtask 1/3', 'task', 'subtask_begin', 'slow')
+out = expect('fresh is not stalled', 0, 'slow [open]', 'staffdb', 'read', 'slow')
+failed += [] if 'STALLED' not in out else ['fresh run flagged as stalled']
+w = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
+w.execute("UPDATE run SET started = '2020-01-01T00:00:00Z' WHERE task_id = 'slow'")
+w.commit()
+w.close()
+expect('old and silent is stalled', 0, 'STALLED? subtask 1', 'staffdb', 'read', 'slow')
+oc.execute("INSERT INTO session_message VALUES ('ses_a', CAST(strftime('%s','now') AS INT) * 1000)")
+oc.commit()
+oc.close()
+out = expect('recent activity', 0, 'slow [open]', 'staffdb', 'read', 'slow')
+failed += [] if 'STALLED' not in out else ['busy run flagged as stalled']
+as_session('ses_b', 'second worker cannot finish it', 1, 'another session', 'task', 'subtask_complete', 'slow', '--note', 'n')
+as_session('ses_boss', 'stop an active subtask', 0, 'failed slow 1', 'task', 'subtask_gate', 'slow', 'fail', '--cause',
+           'work', '--reason', 'stalled', '--pos', '1')
+as_session('ses_a', 'stopped worker cannot complete', 1, 'subtask_begin first', 'task', 'subtask_complete', 'slow', '--note', 'n')
+as_session('ses_b', 'new worker restarts it', 0, 'it failed before: stalled', 'task', 'subtask_begin', 'slow')
+as_session('ses_a', 'old worker cannot take over', 1, 'another session', 'task', 'subtask_complete', 'slow', '--note', 'n')
+
 # old tool and new on one database
 expect('old tool still runs', 0, '', OLD, 'status')
 expect('old assign', 0, '', OLD, 'assign', 'old1', 'aide-coder', 'x')

@@ -148,6 +148,9 @@ def complete(c, task, o):
     s = current(c, task)
     if s['state'] != 'active':
         raise Refuse('subtask %d is %s; run subtask_begin first' % (s['pos'], s['state']))
+    run = c.execute('SELECT session FROM run WHERE task_id = ? AND pos = ? AND ended IS NULL', (task, s['pos'])).fetchone()
+    if run and run['session'] and staffdb.session() and run['session'] != staffdb.session():
+        raise Refuse('another session works on subtask %d; the assistant can stop it with subtask_gate fail' % s['pos'])
     note, evidence = line(o['note'], 500), line(o.get('evidence', ''), 500)
     if not note:
         raise Refuse('--note is empty')
@@ -193,8 +196,8 @@ def gate(c, task, verdict, o):
         s = next((x for x in subtasks(c, task) if str(x['pos']) == o['pos']), None)
     elif s is None or s['state'] != 'waiting':
         raise Refuse('name the failed subtask with --pos N')
-    if s is None or s['state'] not in ('waiting', 'passed'):
-        raise Refuse('only a completed subtask can fail')
+    if s is None or s['state'] not in ('active', 'waiting', 'passed'):
+        raise Refuse('only a started subtask can fail')
     body = line(o['amend']) if 'amend' in o else s['body']
     if not body:
         raise Refuse('--amend is empty')

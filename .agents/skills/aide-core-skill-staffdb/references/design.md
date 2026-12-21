@@ -55,6 +55,7 @@ Score: code checks pass or fail; quality 1-5 by a blind grader; rework from reje
 ## Not done or not enforced (2026-12-21)
 - Cost is automatic in OpenCode only (session tokens). Quota percent is still passed by hand.
 - The tool refuses self-approval by session id. Unsetting the variable or editing staff.db still gets round it.
-- aide-staff-db is not used. No dashboard website. No stall or stop.
+- aide-staff-db is not used. No dashboard website.
+- Stall and stop: `staffdb.py read` flags 10 idle minutes; `subtask_gate fail --pos N` stops an active subtask.
 - aide-manage-usage is not renamed. todo.sh and workflow.sh still exist. Scoring rubric not researched.
 - Gate fail then resume is unit-tested, not tried with a live subagent. Trials used a free model only.
