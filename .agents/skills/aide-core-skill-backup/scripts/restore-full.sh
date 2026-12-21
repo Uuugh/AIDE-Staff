@@ -5,7 +5,7 @@
 # Shell: POSIX sh. Needs: tar, sha256sum, cmp, python3, sh; gpg for an encrypted archive.
 set -eu
 here=$(cd -- "$(dirname -- "$0")" && pwd)
-BACKUP_DIR=${AIDE_BACKUP_DIR:-$HOME/projects/backups}
+BACKUP_DIR=${AIDE_BACKUP_DIR:-$HOME/backups}
 HOME_ROOT=${AIDE_RESTORE_HOME:-$HOME}
 STATE_DIR=${AIDE_STATE_DIR:-$HOME/.local/state/aide}
 TAB=$(printf '\t')

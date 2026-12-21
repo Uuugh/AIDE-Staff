@@ -12,7 +12,7 @@ here=$(cd -- "$(dirname -- "$0")" && pwd)
 . "$here/../../aide-core/scripts/paths.sh"
 
 umask 077
-BACKUP_DIR=${AIDE_BACKUP_DIR:-$HOME/projects/backups}
+BACKUP_DIR=${AIDE_BACKUP_DIR:-$HOME/backups}
 STAFFDB=${AIDE_STAFFDB_PY:-$aide_root/.agents/skills/aide-assistant-skill-todo/scripts/staffdb.py}
 OPENCODE_DB=${AIDE_OPENCODE_DB:-$HOME/.local/share/opencode/opencode.db}
 tmp='' partial=''
@@ -21,7 +21,7 @@ usage() {
   cat <<'EOF'
 Usage: pack.sh [--dry-run] [--plain]
        pack.sh --help
-Writes $AIDE_BACKUP_DIR/aide-full-<UTC time>.tar.gz.gpg (default $HOME/projects/backups) and its .sha256.
+Writes $AIDE_BACKUP_DIR/aide-full-<UTC time>.tar.gz.gpg (default $HOME/backups) and its .sha256.
 You are asked for the passphrase by gpg. Keep it out of chat and out of files.
 --dry-run prints what would be packed and writes nothing.
 Test only: AIDE_GPG_PASSFILE=PATH reads the passphrase from a file instead of the prompt.
