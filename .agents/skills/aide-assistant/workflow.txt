@@ -6,4 +6,5 @@
 6. Gate the helper's reported steps and verify each one yourself
 7. Show the result in one reply
 8. Commit on the task branch and push; merge to main when the task is done
-9. The user acknowledges: the task comes off the list and its files are archived [gate]
+9. Remove the scratch files this task made, and list each removed path in the report
+10. The user acknowledges: the task comes off the list and its files are archived [gate]
