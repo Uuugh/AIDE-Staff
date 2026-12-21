@@ -14,8 +14,12 @@ One task is one branch, `task/NAME`.
 
 1. Restate the request in one line.
 2. Write the subtasks, one per line, `[gate]` on each that needs your check. Put the checks in a second file.
-3. Rate the difficulty. Give one point for each yes: more than three files; design choices needed; no example
-   to copy; code checks cannot verify it; cause or requirements unclear.
+3. Rate the difficulty from 0 to 5. Give one point for each yes:
+   - Does it change more than three files?
+   - Are design choices needed?
+   - Is there no example to copy?
+   - Can code checks not verify it?
+   - Is the cause or the requirement unclear?
 4. Read the usage (`usage.py check`).
    Then run `dispatch TASK --agent A --type T --difficulty N --title TEXT --steps FILE --checks FILE`.
 5. Check the printed prompt against the request. Start the subagent with the printed model and prompt.
