@@ -14,12 +14,13 @@ One task is one branch, `task/NAME`.
 
 1. Restate the request in one line.
 2. Write the subtasks, one per line, `[gate]` on each that needs your check. Put the checks in a second file.
-3. Rate the difficulty, one point for each yes: more than three files; design choices needed; no example
+3. Rate the difficulty. Give one point for each yes: more than three files; design choices needed; no example
    to copy; code checks cannot verify it; cause or requirements unclear.
 4. Read the usage (`usage.py check`).
    Then run `dispatch TASK --agent A --type T --difficulty N --title TEXT --steps FILE --checks FILE`.
 5. Check the printed prompt against the request. Start the subagent with the printed model and prompt.
-6. On `wait`, check the evidence, then `subtask_gate TASK pass`, or `subtask_gate TASK fail --cause work|subtask --reason TEXT [--amend TEXT]`. Resume the subagent.
+6. On `wait`, check the evidence. To pass: `subtask_gate TASK pass`. Then resume the subagent.
+   To fail: `subtask_gate TASK fail --cause work|subtask --reason TEXT [--amend TEXT]`.
 7. When the task is done, dispatch nothing new: start the reviewer on `TASK.validate` with the same commands.
 8. If validation fails: `subtask_gate TASK fail --pos N --cause work --reason TEXT`.
 9. Score it: `usage.py record TASK 1-5`. Then `close TASK`.
