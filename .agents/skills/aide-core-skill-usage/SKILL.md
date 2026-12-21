@@ -1,6 +1,6 @@
 ---
 name: aide-core-skill-usage
-description: "Use before you dispatch a task or pick a model, to record what each provider has left, and to score the quality of a finished task. Runs scripts/usage.py."
+description: "Use before you dispatch a task, launch a subagent or pick a model, when checking quota or usage, after a quota or model error, and to score a finished task. Runs scripts/usage.py."
 metadata:
   source: local
 ---
@@ -24,4 +24,4 @@ The tool is `scripts/usage.py`; start it with `python3 -I` and a command from th
 - A provider with less than 15% left in a window that has not reset is not picked.
 - Cost per subtask is the session's token count, read from OpenCode's database. It needs no action.
 - In other tools no token count exists; `--quota` can record a percent instead.
-- The older skill aide-manage-usage still holds the error table and the model notes.
+- The ladder is `usage-ladder.md`, errors are `usage-errors.md`, and the older quota steps are `references/quota.md`.

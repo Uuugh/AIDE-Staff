@@ -15,7 +15,7 @@ TODO=$HERE/todo.sh
 STAFF=$HERE/staffdb.py
 BACKUP=$HERE/backup.sh
 MIGRATE=$HERE/migrate-to-db.py
-LAUNCH=$HERE/../../aide-manage-usage/scripts/launch-check.sh
+LAUNCH=$HERE/../../aide-core-skill-usage/scripts/launch-check.sh
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 export AIDE_DELIVERABLES_DIR="$t/d" AIDE_STATE_DIR="$t/state" AIDE_TODO_NO_PAGE=1

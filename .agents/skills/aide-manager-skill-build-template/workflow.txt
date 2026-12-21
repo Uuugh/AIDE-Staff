@@ -2,7 +2,7 @@ Workflow of aide-manager-skill-build-template. Source: its SKILL.md and, in orde
 1. Load aide-manager-skill
 2. Read anthropic-skill-creator/SKILL.md
 3. Read aide-assistant/SKILL.md
-4. Read aide-core/SKILL.md and aide-manage-usage/SKILL.md
+4. Read aide-core/SKILL.md and aide-core-skill-usage/references/quota.md
 5. Read the requirements for your kind with requirements.sh
 6. Scripts: load aide-coder-skill-bash and run preflight.sh
 7. List the templates with components.sh

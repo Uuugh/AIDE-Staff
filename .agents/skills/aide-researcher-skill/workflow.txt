@@ -1,5 +1,5 @@
 Workflow of aide-researcher-skill. Source: its SKILL.md.
-1. Load aide-manage-usage and pick the model
+1. Load aide-core-skill-usage and pick the model
 2. Create the task folder with the librarian
 3. Choose the effort tier and init the call budget
 4. Write the plan (quick tier: none)

@@ -57,7 +57,7 @@ Score: code checks pass or fail; quality 1-5 by a blind grader; rework from reje
 - The tool refuses self-approval by session id. Unsetting the variable or editing staff.db still gets round it.
 - aide-staff-db is not used. No dashboard website.
 - Stall and stop: `staffdb.py read` flags 10 idle minutes; `subtask_gate fail --pos N` stops an active subtask.
-- aide-manage-usage is not renamed. todo.sh and workflow.sh still exist. Scoring rubric not researched.
+- aide-manage-usage is now part of aide-core-skill-usage. todo.sh and workflow.sh still exist.
 - Gate fail then resume is unit-tested, not tried with a live subagent. Trials used a free model only.
 
 ## After the hostile review and research (2026-12-21)

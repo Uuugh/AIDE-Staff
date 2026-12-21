@@ -3,10 +3,10 @@
 Values are percentages 0-100; `?` or `-` means unknown. Points are optional (`-`): such a row is logged but not used in the estimate. Bad input prints one error and exits 1; nothing is logged, so fix it and run again.
 
 ```
-bash .agents/skills/aide-manage-usage/scripts/usage.sh <model> <session_before> <session_after> <week_before> <week_after> [points] [note]
-bash .agents/skills/aide-manage-usage/scripts/usage.sh estimate [model]
-bash .agents/skills/aide-manage-usage/scripts/usage.sh trend [model]
-bash .agents/skills/aide-manage-usage/scripts/usage.sh project <model> <points> <session_now> [week_now]
+bash .agents/skills/aide-core-skill-usage/scripts/usage.sh <model> <session_before> <session_after> <week_before> <week_after> [points] [note]
+bash .agents/skills/aide-core-skill-usage/scripts/usage.sh estimate [model]
+bash .agents/skills/aide-core-skill-usage/scripts/usage.sh trend [model]
+bash .agents/skills/aide-core-skill-usage/scripts/usage.sh project <model> <points> <session_now> [week_now]
 ```
 
 The first adds one line to `usage.log` and prints the estimate. `estimate` prints it without adding a row. `trend` shows whether the estimate is rising, falling or flat (last 3, within 5%). `project` prints the expected after-reading and whether it crosses a level; with `week_now` it checks the week too. `USAGE_LOG` and `USAGE_TIME` override the log file and the time.

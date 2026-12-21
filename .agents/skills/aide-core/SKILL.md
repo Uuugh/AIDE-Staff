@@ -1,13 +1,13 @@
 ---
 name: aide-core
-description: Shared AIDE runtime scripts (handoff, preflight, ask, report), report templates, and known tool errors. Load before you build a report, use a shared script, or after a tool error (for example websearch HTTP 402). For model choice and quota use aide-manage-usage.
+description: Shared AIDE runtime scripts (handoff, preflight, ask, report), report templates, and known tool errors. Load before you build a report, use a shared script, or after a tool error (for example websearch HTTP 402). For model choice and quota use aide-core-skill-usage.
 metadata:
   source: local
 ---
 
 # AIDE Core
 
-Shared reference for every `aide-*` skill. Keep it short and factual. For model choice, quota and usage errors use the skill `aide-manage-usage`.
+Shared reference for every `aide-*` skill. Keep it short and factual. For model choice, quota and usage errors use the skill `aide-core-skill-usage`.
 
 ## Rules
 
@@ -35,7 +35,7 @@ supports a claim. Without `--dir` it skips the citation and Sources checks.
 
 ## Files
 
-- `errors.md`: known tool errors, what they mean, what to do. Usage errors are in `aide-manage-usage/usage-errors.md`.
+- `errors.md`: known tool errors, what they mean, what to do. Usage errors are in `aide-core-skill-usage/usage-errors.md`.
 - `templates/research.md`: research report template. More templates can be added;
   the lint rule for required sections reads the `## ` headings of the template itself.
 - `scripts/report.sh`: `new`, `fix`, `lint` (POSIX sh, no dependencies).

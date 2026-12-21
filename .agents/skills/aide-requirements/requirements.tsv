@@ -30,7 +30,7 @@ R28	Run lint-common.sh and fix each WARN in the files that you changed.	It check
 R29	Read the SKILL.md of anthropic-skill-creator before you build a skill.	It gives the method: capture the intent, draft, test, improve.	skill,agent	active		
 R30	Read the SKILL.md of aide-assistant before you build a skill.	The working rules of the project are in that skill.	skill,agent	active		
 R31	Read the SKILL.md of aide-core for the error table and the shared scripts.	The creator needs the known tool errors and the shared scripts.	skill,agent	active		
-R32	Read the SKILL.md of aide-manage-usage for the model ladder.	The creator needs the model ladder to choose a model.	skill,agent	active		
+R32	Read the SKILL.md of aide-core-skill-usage for the model ladder.	The creator needs the model ladder to choose a model.	skill,agent	active		
 R33	Before you write or change a script, run preflight.sh with --require shellcheck.	The check shows early that the tool for the script test is missing.	skill,agent	active		
 R34	Use the name aide-NAME for each local skill and agent.	The tools find a component by its name, and the prefix shows the origin.	skill,agent	active		skill/prefix,agent/prefix
 R35	Make the folder name (or file name) and the name: field the same.	The tools find a component by its name.	skill,agent,lint-skills.sh	active		skill/name-field,agent/name
@@ -128,7 +128,7 @@ R126	Find model IDs with the models tool. Never guess an ID.	A guessed ID fails 
 R127	Use Haiku for simple work and Sonnet for code and hard research.	It controls cost.	all	retired	D71	
 R128	Use Opus only with the user approval. Never use Fable.	It controls cost.	all	active		
 R129	Use free models first for research subagents. Ask the user before you use a paid model that the ladder does not allow.	It controls cost.	all	active		
-R130	Follow Pick a model in aide-manage-usage/SKILL.md when you choose a model.	That skill holds the model ladder.	all	active		
+R130	Follow Pick a model in aide-core-skill-usage/references/quota.md when you choose a model.	That skill holds the model ladder.	all	active		
 R131	When the user says "commit", write a message from the changes since the last commit, commit, and push through commit.sh.	The user defined this workflow on 2026-12-15; the script runs the lint and secret gates.	all,commit.sh	active		
 R132	Keep the application apart from the data. The aide image holds the application and is rebuilt by CI. Bind mounts under MNT_DOCKER/opencode hold data and state only: config, data, ssh, office, projects, sdks. Nothing the image needs at run time lives only in a mount.	A new image can replace the old one without touching data, and a lost container loses no state. User principle, D47 to D49.	all	active		
 R133	In every README, the License section is the last section.	User preference 2026-12-15: readers see usage first, legal text last.	all	active		readme/license-last

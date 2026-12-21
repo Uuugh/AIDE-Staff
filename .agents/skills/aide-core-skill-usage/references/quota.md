@@ -1,11 +1,5 @@
----
-name: aide-manage-usage
-description: "Use before launching subagents, running expensive research, choosing a model, checking quota or usage, or after a quota or model error (quota exceeded, model_not_found, bad model id, 5xx). Holds the model ladder, the usage thresholds and the usage error table."
-metadata:
-  source: local
----
 
-# AIDE Manage Usage
+# Quota, model ladder and usage errors
 
 Shared rules for choosing a model within quota limits and for reading usage. Keep it short and factual. Tool errors that are not about usage are in `aide-core/errors.md`.
 
@@ -24,10 +18,10 @@ Shared rules for choosing a model within quota limits and for reading usage. Kee
    ```
 
    Take `left` and `resets` from both windows, then run
-   `sh .agents/skills/aide-manage-usage/scripts/launch-check.sh claude L5 LW R5 RW [TASK]`
+   `sh .agents/skills/aide-core-skill-usage/scripts/launch-check.sh claude L5 LW R5 RW [TASK]`
    (R5 = five_hour `resets`, RW = weekly `resets`). The output then also shows when each window resets.
    Without the reset times, the form `claude L5 LW [TASK]` still works.
-   For Gemini run `sh .agents/skills/aide-manage-usage/scripts/launch-check.sh gemini MODEL` (no quota snippet).
+   For Gemini run `sh .agents/skills/aide-core-skill-usage/scripts/launch-check.sh gemini MODEL` (no quota snippet).
    It prints ONE line with the verdict: allow, caution or ask. Launch only on allow or caution. On ask (exit 1), ask the user first.
    The quota reading is a hint, not a guarantee: a provider can show `ok` and still fail at run time.
 3. Take the first ladder entry that is not marked unusable and that passes step 2. Launch the work on it.
@@ -46,7 +40,7 @@ The status can be wrong (it said `ok` for an exhausted Copilot allowance). A fai
 ## Read quota_status
 
 1. Inside `execute` call `tools.quota_status({})`; read the lines `anthropic.five_hour` and `anthropic.weekly` ("N% left").
-2. Run `bash .agents/skills/aide-manage-usage/scripts/reading.sh now FIVE_LEFT WEEK_LEFT [POINTS]`; it prints one line (used %, ok/caution 70/ask 85, job estimate). Never read `usage.log`.
+2. Run `bash .agents/skills/aide-core-skill-usage/scripts/reading.sh now FIVE_LEFT WEEK_LEFT [POINTS]`; it prints one line (used %, ok/caution 70/ask 85, job estimate). Never read `usage.log`.
 3. Around a helper: `reading.sh before TASK L5 LW`, then `reading.sh after TASK L5 LW [POINTS]` prints the cost in points.
 4. Gemini has no quota reading. Count your Gemini runs per day yourself, and treat a 429 as the signal. Stop at 80% of the daily limit in the ladder.
 

@@ -29,7 +29,7 @@ Write `research/plan.md` and the report `TASK.md` with `librarian.sh write|appen
 
 ## 0. Setup
 
-1. Load `aide-manage-usage`. Pick the model from its `usage-ladder.md`. Use the `general` agent if the
+1. Load `aide-core-skill-usage`. Pick the model from its `usage-ladder.md`. Use the `general` agent if the
    work needs Exa through `execute` (see `aide-core/errors.md`).
 2. Create the task folder with the skill `aide-core-skill-librarian`; the task id names it:
    `sh $LIB new aide-researcher research SUBJECT` prints it. Set `TASKDIR` to that path,

@@ -9,7 +9,7 @@ You are a subagent. You are a research subagent. Work from sources, never from m
 ## Before you start
 
 1. Read `.agents/skills/aide-researcher-skill/SKILL.md` and follow it step by step.
-2. Read `.agents/skills/aide-core/SKILL.md` for known errors and the report tools. Read `.agents/skills/aide-manage-usage/SKILL.md` for model choice.
+2. Read `.agents/skills/aide-core/SKILL.md` for known errors and the report tools. Read `.agents/skills/aide-core-skill-usage/references/quota.md` for model choice.
 3. Use the `aide-core-websearch` skill to choose search tools.
 4. Follow the rules in `AGENTS.md`.
 
