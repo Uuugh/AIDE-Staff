@@ -7,7 +7,7 @@ metadata:
 
 # Usage
 
-Run `python3 -I .agents/skills/aide-core-skill-usage/scripts/usage.py COMMAND`.
+The tool is `scripts/usage.py`; start it with `python3 -I` and a command from the table.
 
 | Command | What it does |
 |---|---|
