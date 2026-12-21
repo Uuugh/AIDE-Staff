@@ -29,7 +29,7 @@ One task is one branch, `task/NAME`.
    Stop it with `subtask_gate TASK fail --pos N`, then start a new subagent.
 8. When the task is done, dispatch nothing new: start the reviewer on `TASK.validate` with the same commands.
 9. A reviewer note starts with `PASS` or `FAIL`. A `FAIL` verdict cannot be passed. If validation fails: `subtask_gate TASK fail --pos N --cause work --reason TEXT`.
-10. Score it: `usage.py record TASK 1-5`. Then `close TASK`.
+10. Score it with the rubric of aide-core-skill-usage: `usage.py record TASK 1-5`. Then `close TASK`.
 
 ## Subagent
 
@@ -42,4 +42,5 @@ One task is one branch, `task/NAME`.
 - A subagent never runs `subtask_gate`, `close` or `usage.py record`. Reason: work checked by its author is not checked.
 - The tool refuses these from a session that worked on the task. Reason: a worker must not approve itself.
 - Token cost per subtask is recorded by itself. Nobody passes numbers. Reason: hand-passed numbers get forgotten.
+- After 3 failed tries of one subtask, change it with `--amend` or ask the user. Reason: a retry loop wastes usage.
 - A failed subtask reopens it and every later one. Reason: later work was built on it.

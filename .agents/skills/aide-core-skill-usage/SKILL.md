@@ -16,6 +16,9 @@ The tool is `scripts/usage.py`; start it with `python3 -I` and a command from th
 | `pick TYPE DIFFICULTY` | Best scored quality, then the cheaper model; else the order in `scripts/models.tsv`. |
 | `record TASK 1-5` | Scores a task after its last subtask. |
 
+- Gemini calls are counted by itself, per Pacific day, from OpenCode's database. A model stops at 80% of its limit. Reason: calls per day are limited.
+- Calls made outside this database, such as sandbox runs, are not counted.
+- Score with `references/rubric.md`.
 - A script cannot read the Claude quota. Read `quota_status` inside `execute`, then pass the numbers to `check`.
 - A provider with less than 15% left in a window that has not reset is not picked.
 - Cost per subtask is the session's token count, read from OpenCode's database. It needs no action.

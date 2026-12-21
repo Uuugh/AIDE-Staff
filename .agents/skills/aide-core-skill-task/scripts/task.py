@@ -24,6 +24,7 @@ import staffdb  # noqa: E402
 import usage  # noqa: E402
 from staffdb import Refuse, line, log, subtasks, task_row  # noqa: E402
 
+MAX_TRIES = 3   # our choice; queues set a cap, none gives a right number
 DEFAULT_CHECKS = [('Check each subtask note and evidence against what the subtask asked. '
                    'Run every test it names. Report pass or fail with the proof.', True)]
 
@@ -201,6 +202,10 @@ def gate(c, task, verdict, o):
     body = line(o['amend']) if 'amend' in o else s['body']
     if not body:
         raise Refuse('--amend is empty')
+    tries = c.execute("SELECT COUNT(*) FROM history WHERE task_id = ? AND event = 'fail' AND text LIKE ?",
+                      (task, '%d cause=%%' % s['pos'])).fetchone()[0]
+    if tries + 1 >= MAX_TRIES and body == s['body']:
+        raise Refuse('subtask %d failed %d times: change it with --amend, or ask the user' % (s['pos'], tries + 1))
     if body != s['body']:
         log(c, task, 'assistant', 'amend', '%d was: %s' % (s['pos'], s['body']))
     # Later subtasks built on the failed one, so they run again too.

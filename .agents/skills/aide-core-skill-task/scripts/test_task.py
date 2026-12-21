@@ -156,7 +156,7 @@ expect('reset passed', 0, 'left', 'usage', 'check', 'anthropic', 'week', '5', '2
 expect('reset counts again', 0, 'claude-agent', 'usage', 'pick', 'code', '2')
 run('usage', 'check', 'anthropic', 'week', '1')
 run('usage', 'check', 'google', 'day', '0')
-expect('nothing left', 1, 'no provider', 'usage', 'pick', 'code', '2')
+expect('nothing left', 1, 'no model has usage left', 'usage', 'pick', 'code', '2')
 for bad in ('101', '-1', 'inf', 'nan', 'x'):
     expect('pct %r' % bad, 1, 'percent', 'usage', 'check', 'x', 'y', bad)
 expect('bad time', 1, 'bad time', 'usage', 'check', 'x', 'y', '5', 'tomorrow')
@@ -257,6 +257,46 @@ as_session('ses_boss', 'stop an active subtask', 0, 'failed slow 1', 'task', 'su
 as_session('ses_a', 'stopped worker cannot complete', 1, 'subtask_begin first', 'task', 'subtask_complete', 'slow', '--note', 'n')
 as_session('ses_b', 'new worker restarts it', 0, 'it failed before: stalled', 'task', 'subtask_begin', 'slow')
 as_session('ses_a', 'old worker cannot take over', 1, 'another session', 'task', 'subtask_complete', 'slow', '--note', 'n')
+
+# gemini calls are counted per Pacific day
+oc = sqlite3.connect(env['AIDE_OPENCODE_DB'])
+oc.execute('DROP TABLE IF EXISTS session_message')
+oc.execute('CREATE TABLE session_message (session_id TEXT, type TEXT, time_created INT, time_updated INT, data TEXT)')
+
+
+def calls(model, n, days_ago=0):
+    for _ in range(n):
+        oc.execute("INSERT INTO session_message VALUES ('s', 'assistant', (CAST(strftime('%s','now') AS INT) - ?) * 1000, 0, ?)",
+                   (days_ago * 86400, '{"model": {"id": "%s"}}' % model))
+    oc.commit()
+
+
+calls('gemini-3.8-flash', 15)
+calls('gemini-3.5-flash-lite', 3)
+calls('gemini-3.5-flash-lite', 900, days_ago=3)
+expect('counts today only', 0, 'google/gemini-3.5-flash-lite: 3 of 500', 'usage', 'check')
+expect('3.8 count', 0, 'google/gemini-3.8-flash: 15 of 20', 'usage', 'check')
+run('usage', 'check', 'anthropic', 'week', '1')
+run('usage', 'check', 'google', 'day', '100')
+expect('lite still free', 0, 'flash-lite', 'usage', 'pick', 'other', '1')
+calls('gemini-3.5-flash-lite', 397)
+expect('lite at 80%, 3.8 at 75%', 0, 'gemini-3.8-flash', 'usage', 'pick', 'other', '1')
+calls('gemini-3.8-flash', 1)
+expect('all spent', 1, 'no model has usage left', 'usage', 'pick', 'other', '1')
+oc.close()
+run('usage', 'check', 'anthropic', 'week', '90')
+
+# attempts are capped
+run('task', *dispatch('loop', steps=write('l', 'Loop [gate]\n')))
+for n in (1, 2, 3):
+    run('task', 'subtask_begin', 'loop')
+    run('task', 'subtask_complete', 'loop', '--note', 'n')
+    if n < 3:
+        expect('try %d fails' % n, 0, 'failed loop 1', 'task', 'subtask_gate', 'loop', 'fail', '--cause', 'work', '--reason', 'r')
+expect('third unchanged retry refused', 1, 'failed 3 times', 'task', 'subtask_gate', 'loop', 'fail', '--cause', 'work',
+       '--reason', 'r')
+expect('adjusted retry allowed', 0, 'failed loop 1', 'task', 'subtask_gate', 'loop', 'fail', '--cause', 'subtask',
+       '--reason', 'r', '--amend', 'Smaller loop')
 
 # old tool and new on one database
 expect('old tool still runs', 0, '', OLD, 'status')

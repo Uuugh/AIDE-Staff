@@ -8,6 +8,7 @@ Exit: 0 ok, 1 refused or store error, 2 usage error.
 """
 import datetime
 import os
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,6 +43,30 @@ def exhausted(c):
             if r['pct_left'] < MIN_LEFT and not (r['resets_at'] and moment(r['resets_at']) <= t)}
 
 
+STOP_AT = 0.8     # stop a model at this part of its daily calls
+
+
+def calls_today():
+    """{model id: requests of this Pacific day} from OpenCode's database, or None when it cannot be read."""
+    cmd = ['sh', os.path.join(HERE, 'count-requests.sh'), '--db', staffdb.opencode_db()]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if p.returncode != 0:
+        return None
+    return {m: int(n) for m, n in (x.rsplit(' ', 1) for x in p.stdout.splitlines() if ' ' in x)}
+
+
+def daily():
+    """[(model, calls today or None, limit)] of each model with a daily limit."""
+    with open(os.environ.get('AIDE_MODELS_FILE') or os.path.join(HERE, 'models.tsv'), encoding='utf-8') as f:
+        rows = [x.split('\t') for x in f.read().splitlines() if x and not x.startswith('#')]
+    used = calls_today()
+    return [(r[0], None if used is None else used.get(r[0].split('/', 1)[-1], 0), int(r[2]))
+            for r in rows if len(r) > 2 and r[2].isdigit()]
+
+
 def ladder():
     path = os.environ.get('AIDE_MODELS_FILE') or os.path.join(HERE, 'models.tsv')
     with open(path, encoding='utf-8') as f:
@@ -53,9 +78,10 @@ def pick(c, type_, difficulty):
     staffdb.check_word(type_, 'type')
     difficulty = staffdb.check_difficulty(difficulty)
     out_of = exhausted(c)
-    free = [(m, p) for m, p in ladder() if p not in out_of]
+    spent = {m for m, n, limit in daily() if n is not None and n >= limit * STOP_AT}
+    free = [(m, p) for m, p in ladder() if p not in out_of and m not in spent]
     if not free:
-        raise staffdb.Refuse('no provider has %d%% left' % MIN_LEFT)
+        raise staffdb.Refuse('no model has usage left: under %d%% or at the daily limit' % MIN_LEFT)
     allowed = [m for m, _ in free]
     rows = c.execute(
         'SELECT s.model AS model, AVG(s.quality) AS q, COUNT(*) AS n FROM score s JOIN task t ON t.id = s.task_id '
@@ -97,6 +123,8 @@ def main(a):
                 r['provider'], r['win'], r['pct_left'], r['resets_at'] or 'unknown', r['read_at']))
         if not rows:
             print('no reading')
+        for model, n, limit in daily():
+            print('%s: %s of %d calls today' % (model, 'unknown' if n is None else n, limit))
     elif a[:1] == ['pick'] and len(a) == 3:
         with staffdb.transaction() as c:
             model, why = pick(c, a[1], a[2])
