@@ -15,6 +15,7 @@ The validate task TASK.validate appears after the last subtask. Its last subtask
 Exit: 0 ok, 1 refused or store error, 2 usage error.
 """
 import os
+import shlex
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,13 +58,15 @@ def steps_from(path):
 
 
 def prompt(task, title):
-    me = os.path.join(HERE, 'task.py')
+    me = shlex.quote(os.path.join(HERE, 'task.py'))
+    base = os.environ.get('AIDE_STATE_DIR')
+    run = ('AIDE_STATE_DIR=%s ' % shlex.quote(base) if base else '') + 'python3 -I ' + me
     return '\n'.join([
         'Task %s: %s' % (task, title),
         'You get one subtask at a time. Do only that one.',
-        '1. Run: python3 -I %s subtask_begin %s' % (me, task),
+        '1. Run: %s subtask_begin %s' % (run, task),
         '2. Do the subtask it prints.',
-        '3. Run: python3 -I %s subtask_complete %s --note "what you did" --evidence PATH' % (me, task),
+        '3. Run: %s subtask_complete %s --note "what you did" --evidence PATH' % (run, task),
         '4. continue: go to 1. wait or done: return what it printed, and stop.',
         'Never run subtask_gate or close: only the assistant does.'])
 
