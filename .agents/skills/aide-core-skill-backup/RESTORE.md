@@ -9,7 +9,7 @@ This file is also inside every archive. One script puts everything back.
    ```
    sh ~/projects/AIDE-Staff/.agents/skills/aide-core-skill-backup/scripts/restore-full.sh
    ```
-   With no archive path, it uses the newest `aide-full-*` in `~/backups`. Give a path to pick another one.
+   With no archive path, it uses the newest `aide-full-*` in `~/.backups`. Give a path to pick another one.
 3. Restore everything:
    ```
    sh ~/projects/AIDE-Staff/.agents/skills/aide-core-skill-backup/scripts/restore-full.sh --apply

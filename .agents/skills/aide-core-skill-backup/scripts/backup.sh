@@ -8,7 +8,7 @@ set -eu
 . "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
 umask 077
-BACKUP_DIR=${AIDE_BACKUP_DIR:-$HOME/backups}
+BACKUP_DIR=${AIDE_BACKUP_DIR:-$HOME/.backups}
 STAFFDB=${AIDE_STAFFDB_PY:-$aide_root/.agents/skills/aide-assistant-skill-todo/scripts/staffdb.py}
 TAB=$(printf '\t')
 tmp='' partial='' st=0
@@ -17,7 +17,7 @@ usage() {
   cat <<'EOF'
 Usage: backup.sh [--dry-run]
        backup.sh --help
-Writes $AIDE_BACKUP_DIR/aide-backup-<UTC time>.zip (default $HOME/backups).
+Writes $AIDE_BACKUP_DIR/aide-backup-<UTC time>.zip (default $HOME/.backups).
 Contents: handoffs, staff.db snapshot, agent and skill files, config without secrets.
 --dry-run prints the planned files and the zip path. It writes nothing.
 Exit: 0 ok, 1 runtime problem, 2 usage error.

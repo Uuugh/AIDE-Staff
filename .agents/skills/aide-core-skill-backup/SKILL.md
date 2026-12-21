@@ -38,7 +38,7 @@ Run the scripts with `sh .agents/skills/aide-core-skill-backup/scripts/NAME.sh`.
 
 1. Run `sh scripts/backup.sh --dry-run`. Read the list. Reason: a dry run shows the set without writing.
 2. Run `sh scripts/backup.sh`. It prints the zip path. Reason: one command writes one zip.
-3. The zip goes to `$AIDE_BACKUP_DIR`, default `$HOME/backups`. Reason: the folder is outside the office.
+3. The zip goes to `$AIDE_BACKUP_DIR`, default `$HOME/.backups`. Reason: the folder is outside the office.
 
 ## Restore
 
