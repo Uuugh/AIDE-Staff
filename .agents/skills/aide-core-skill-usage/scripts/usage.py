@@ -87,7 +87,9 @@ def daily():
 def ladder():
     path = os.environ.get('AIDE_MODELS_FILE') or os.path.join(HERE, 'models.tsv')
     with open(path, encoding='utf-8') as f:
-        return [tuple(x.split('\t')[:2]) for x in f.read().splitlines() if x and not x.startswith('#') and '\t' in x]
+        rows = [x.split('\t') for x in f.read().splitlines() if x and not x.startswith('#') and '\t' in x]
+    t = datetime.datetime.now(datetime.timezone.utc)
+    return [(r[0], r[1]) for r in rows if len(r) < 4 or moment(r[3]) <= t]
 
 
 def pick(c, type_, difficulty):

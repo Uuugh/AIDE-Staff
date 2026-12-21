@@ -71,6 +71,9 @@ if real:
     shutil.copy(real, os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
     before = old_lines(run(OLD, 'status')[1])
 
+env['AIDE_MODELS_FILE'] = fixed = write('models.tsv', 'claude-agent/haiku\tanthropic\t-\nclaude-agent/sonnet\tanthropic\t-\n'
+                                   'google/gemini-3.5-flash-lite\tgoogle\t500\ngoogle/gemini-3.8-flash\tgoogle\t20\n')
+
 # dispatch
 out = expect('dispatch', 0, 'model: claude-agent/haiku', 'task', *dispatch('t1'))
 assert_hidden = 'Write b.txt' not in out
@@ -349,7 +352,11 @@ w.commit()
 w.close()
 env['AIDE_MODELS_FILE'] = poor
 expect('all poor: best of them', 0, 'm/a (every model scored under 3', 'usage', 'pick', 'poor', '2')
-del env['AIDE_MODELS_FILE']
+env['AIDE_MODELS_FILE'] = write('later.tsv', 'm/free\tfree\t-\t2099-01-01T00:00:00Z\nm/paid\tpaid\t-\n')
+expect('blocked until its reset', 0, 'm/paid', 'usage', 'pick', 'new', '1')
+env['AIDE_MODELS_FILE'] = write('past.tsv', 'm/free\tfree\t-\t2000-01-01T00:00:00Z\nm/paid\tpaid\t-\n')
+expect('used after its reset', 0, 'm/free', 'usage', 'pick', 'new', '1')
+env['AIDE_MODELS_FILE'] = fixed
 
 # old tool and new on one database
 expect('old tool still runs', 0, '', OLD, 'status')
