@@ -26,7 +26,7 @@ One task is one branch, `task/NAME`.
 6. On `wait`, check the evidence. To pass: `subtask_gate TASK pass`. Then resume the subagent.
    To fail: `subtask_gate TASK fail --cause work|subtask --reason TEXT [--amend TEXT]`.
 7. When the task is done, dispatch nothing new: start the reviewer on `TASK.validate` with the same commands.
-8. A reviewer note starts with PASS or FAIL. A FAIL verdict cannot be passed. If validation fails: `subtask_gate TASK fail --pos N --cause work --reason TEXT`.
+8. A reviewer note starts with `PASS` or `FAIL`. A `FAIL` verdict cannot be passed. If validation fails: `subtask_gate TASK fail --pos N --cause work --reason TEXT`.
 9. Score it: `usage.py record TASK 1-5`. Then `close TASK`.
 
 ## Subagent
