@@ -1,58 +1,46 @@
-# Restore AIDE from an aide-full archive (handoff)
+# Restore AIDE from an aide-full archive
 
-This file is also inside every archive, at its root. Follow it on a new host.
+This file is also inside every archive. One script puts everything back.
 
-## What you need
+## Run
 
-1. The archive `aide-full-<time>.tar.gz.gpg` and its `.sha256` file.
-2. The passphrase used when the archive was made. It is not stored anywhere. Without it, the archive cannot be opened.
-3. The AIDE-Staff repo, cloned from git (`main`). It holds `restore-full.sh` and `restore.sh`.
-
-## Steps
-
-Run these in a terminal (gpg asks for the passphrase). Replace the paths with yours.
-
-1. Check the archive copy (outer checksum):
+1. Stop OpenCode and the staff tools. The script refuses while a database is open.
+2. Check the plan (changes nothing):
    ```
-   cd /path/to/archive-folder && sha256sum -c aide-full-<time>.tar.gz.gpg.sha256
+   sh ~/projects/AIDE-Staff/.agents/skills/aide-core-skill-backup/scripts/restore-full.sh
    ```
-   It must say OK. If not, the copy is damaged: copy it again.
-
-2. Check the plan. Staging folder must be new or empty:
+   With no archive path, it uses the newest `aide-full-*` in `~/projects/backups`. Give a path to pick another one.
+3. Restore everything:
    ```
-   cd ~/projects/AIDE-Staff
-   sh .agents/skills/aide-core-skill-backup/scripts/restore-full.sh /path/to/aide-full-<time>.tar.gz.gpg ~/restore-staging
+   sh ~/projects/AIDE-Staff/.agents/skills/aide-core-skill-backup/scripts/restore-full.sh --apply
    ```
-   Read the plan. It lists each file to copy, and every database step.
-   If a target shows `exists`, the home folder already has that file. Decide before you go on.
+   For an encrypted archive, gpg asks for its passphrase.
 
-3. Apply the home items (SSH, OpenCode config, provider and MCP state, Claude credentials, office core):
-   ```
-   sh .agents/skills/aide-core-skill-backup/scripts/restore-full.sh --apply /path/to/aide-full-<time>.tar.gz.gpg ~/restore-staging
-   ```
-   It refuses to overwrite anything. Run it on a host where the targets do not exist yet.
+## What it replaces
 
-4. Stop OpenCode, then copy the databases (the plan prints both commands):
-   ```
-   cp ~/restore-staging/db/opencode-<time>.db ~/.local/share/opencode/opencode.db
-   cp ~/restore-staging/db/staff-<time>.db ~/.local/state/aide/staff.db
-   ```
-   Remove any old `opencode.db-wal` and `opencode.db-shm` next to the new file first.
+- The office core (agents, skills, handoffs, config): through `restore.sh --replace`. Identical files are skipped.
+- `staff.db` and `opencode.db`: replaced, with their `-wal` and `-shm` files removed.
+- `~/.ssh`, `~/.config/opencode`, `~/.local/state/opencode/opencode-quota`, `~/.claude/.credentials.json`: each folder or file is replaced by the archive's copy.
 
-5. Check the restore, one line each:
-   - SSH: `ssh -T git@github.com` (or your git host). The key must still be accepted.
-   - Providers: start OpenCode and open the provider list. Each provider must show as logged in.
-   - MCP servers: run `/mcps` in OpenCode. Each server must connect; reconnect any that do not.
-   - Staff database: `python3 -I ~/projects/AIDE-Staff/.agents/skills/aide-assistant-skill-todo/scripts/staffdb.py list` shows the tasks.
+Nothing is kept as a copy. Run step 2 first if you want to see what will change.
 
-6. Once the checks pass, delete the staging folder: `rm -rf ~/restore-staging`.
+## Not in the archive
 
-## If something fails
+- The stack's `.env` and secrets folder (on the host). Copy them from the host if the stack is reinstalled.
+- Anything written after the archive was made.
 
-- `decryption failed`: wrong passphrase, or the archive is damaged. Check the `.sha256` first.
-- A target `exists`: nothing was copied. Move the existing file aside, then run step 3 again.
-- An MCP server or provider still fails: its login may have expired. Log in again there; the restore does not change remote accounts.
+## Check afterwards
+
+- SSH: `ssh -T git@github.com` (or your git host).
+- Providers: start OpenCode and open the provider list.
+- MCP servers: `/mcps` in OpenCode. Reconnect any that do not connect.
+
+## If it fails
+
+- `OpenCode still has ... open`: stop OpenCode, then run again.
+- `decryption failed`: wrong passphrase or a damaged archive.
+- `sha256 ... does not match`: the archive copy is damaged. Copy it again.
 
 ## Secrets
 
-The archive holds SSH keys, provider logins and MCP settings. Keep it encrypted. Do not paste its contents into chat, a ticket or a shared folder.
+The archive holds SSH keys, provider logins and MCP settings. Keep it on your server only.

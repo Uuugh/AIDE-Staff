@@ -52,10 +52,11 @@ target_of() {
 }
 
 main() {
-  apply=0
+  apply=0 replace=0
   while [ $# -gt 0 ]; do
     case $1 in
       --apply) apply=1 ;;
+      --replace) replace=1 ;;
       --help|-h) usage; exit 0 ;;
       --) shift; break ;;
       -*) usage_error "unknown option: $1" ;;
@@ -119,7 +120,10 @@ main() {
       printf 'skip %s (no restore target)\n' "$rel"
       continue
     fi
-    if [ -e "$target" ]; then
+    if [ -e "$target" ] && [ "$replace" -eq 1 ]; then
+      if cmp -s -- "$dest/$rel" "$target"; then printf 'same %s\n' "$target"
+      else printf 'replace %s\n' "$target"; fi
+    elif [ -e "$target" ]; then
       printf 'exists %s (refused with --apply)\n' "$target"
       conflicts=$((conflicts + 1))
     else
@@ -137,6 +141,7 @@ main() {
 
   copied=0
   while IFS="$TAB" read -r rel target; do
+    if [ -e "$target" ] && [ "$replace" -eq 1 ] && cmp -s -- "$dest/$rel" "$target"; then continue; fi
     mkdir -p -- "$(dirname -- "$target")"
     cp -- "$dest/$rel" "$target"
     copied=$((copied + 1))

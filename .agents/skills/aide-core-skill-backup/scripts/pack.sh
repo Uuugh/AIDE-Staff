@@ -19,7 +19,7 @@ tmp='' partial=''
 
 usage() {
   cat <<'EOF'
-Usage: pack.sh [--dry-run]
+Usage: pack.sh [--dry-run] [--plain]
        pack.sh --help
 Writes $AIDE_BACKUP_DIR/aide-full-<UTC time>.tar.gz.gpg (default $HOME/projects/backups) and its .sha256.
 You are asked for the passphrase by gpg. Keep it out of chat and out of files.
@@ -35,10 +35,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-dry=0
+dry=0 plain=0
 while [ $# -gt 0 ]; do
   case $1 in
     --dry-run) dry=1 ;;
+    --plain) plain=1 ;;
     --help|-h) usage; exit 0 ;;
     *) printf 'pack.sh: unexpected argument: %s\n' "$1" >&2; usage >&2; exit 2 ;;
   esac
@@ -51,7 +52,12 @@ for c in gpg tar python3 sha256sum; do command -v "$c" >/dev/null 2>&1 || die "$
 [ -f "$here/../RESTORE.md" ] || die "RESTORE.md not found next to the skill"
 
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
-out=$BACKUP_DIR/aide-full-$stamp.tar.gz.gpg
+if [ "$plain" -eq 1 ]; then
+  out=$BACKUP_DIR/aide-full-$stamp.tar.gz
+  printf 'pack.sh: --plain writes the archive UNENCRYPTED. It holds SSH keys and provider logins in clear text.\n' >&2
+else
+  out=$BACKUP_DIR/aide-full-$stamp.tar.gz.gpg
+fi
 
 # home_items: print KIND<TAB>SOURCE<TAB>STAGE-NAME<TAB>HOME-RELATIVE-TARGET for each secret or config item that exists.
 home_items() {
@@ -130,7 +136,9 @@ count=$(wc -l < "$tmp/files" | tr -d ' ')
 # 5. One tarball, then encrypt it. The plain tar stays in the private temp folder and is deleted on exit.
 tar -C "$stage" -czf "$tmp/full.tar.gz" . || die "tar failed"
 partial=$out.partial
-if [ -n "${AIDE_GPG_PASSFILE:-}" ]; then
+if [ "$plain" -eq 1 ]; then
+  cp -- "$tmp/full.tar.gz" "$partial" || die "copy failed"
+elif [ -n "${AIDE_GPG_PASSFILE:-}" ]; then
   gpg --batch --yes --pinentry-mode loopback --passphrase-file "$AIDE_GPG_PASSFILE" \
     --symmetric --cipher-algo AES256 -o "$partial" "$tmp/full.tar.gz" || die "gpg failed"
 else
