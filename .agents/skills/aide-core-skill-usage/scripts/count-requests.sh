@@ -5,6 +5,7 @@
 # Usage: count-requests.sh [--date YYYY-MM-DD] [--model SUBSTRING] [--db PATH]
 #   --date   Pacific day to count (default: today in America/Los_Angeles)
 #   --model  only models whose id contains SUBSTRING (case-sensitive)
+#   --by-provider  name each line PROVIDER/MODEL
 #   --db     database file (default: ~/.local/share/opencode/opencode.db)
 # Output: one line per model, "MODEL COUNT", sorted by model id. Models with no requests are not printed.
 # Exit: 0 ok, 1 runtime failure (database missing or unreadable), 2 usage error.
@@ -36,6 +37,7 @@ Usage: count-requests.sh [--date YYYY-MM-DD] [--model SUBSTRING] [--db PATH]
 
   --date YYYY-MM-DD   Pacific day to count (default: today in America/Los_Angeles)
   --model SUBSTRING   only models whose id contains SUBSTRING (case-sensitive)
+  --by-provider       name each line PROVIDER/MODEL
   --db PATH           database file (default: ~/.local/share/opencode/opencode.db)
   -h, --help          show this help
 
@@ -79,6 +81,8 @@ except sqlite3.Error as exc:
     sys.exit(1)
 
 counts = Counter()
+import os
+by_provider = os.environ.get("AIDE_BY_PROVIDER") == "1"
 try:
     cur = conn.execute("SELECT data, time_created FROM session_message WHERE type = ?", ("assistant",))
     for text, created in cur:
@@ -91,6 +95,8 @@ try:
             m = obj.get("model") if isinstance(obj, dict) else None
             if isinstance(m, dict):
                 model = m.get("id")
+                if by_provider and isinstance(model, str) and isinstance(m.get("providerID"), str):
+                    model = m["providerID"] + "/" + model
         except ValueError:
             model = None
         if not isinstance(model, str) or not model:
@@ -111,6 +117,7 @@ for model in sorted(counts):
 main() {
   day=
   model=
+  unset AIDE_BY_PROVIDER
   db=
   while [ $# -gt 0 ]; do
     case $1 in
@@ -121,6 +128,8 @@ main() {
         day=$2; shift 2 ;;
       --date=*)
         day=${1#--date=}; shift ;;
+      --by-provider)
+        AIDE_BY_PROVIDER=1; export AIDE_BY_PROVIDER; shift ;;
       --model)
         [ $# -ge 2 ] || usage_error "--model needs a value"
         model=$2; shift 2 ;;

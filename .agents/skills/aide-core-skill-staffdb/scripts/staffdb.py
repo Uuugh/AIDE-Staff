@@ -189,7 +189,7 @@ def check_difficulty(text):
 
 
 def check_word(text, name):
-    if not re.match(r'^[A-Za-z0-9._/#-]{1,80}$', text or ''):
+    if not re.match(r'^[A-Za-z0-9._/#:-]{1,80}$', text or ''):
         raise Refuse('bad %s: %r' % (name, text))
     return text
 

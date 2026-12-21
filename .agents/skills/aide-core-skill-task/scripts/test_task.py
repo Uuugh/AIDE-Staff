@@ -281,7 +281,7 @@ oc.execute('CREATE TABLE session_message (session_id TEXT, type TEXT, time_creat
 def calls(model, n, days_ago=0):
     for _ in range(n):
         oc.execute("INSERT INTO session_message VALUES ('s', 'assistant', (CAST(strftime('%s','now') AS INT) - ?) * 1000, 0, ?)",
-                   (days_ago * 86400, '{"model": {"id": "%s"}}' % model))
+                   (days_ago * 86400, '{"model": {"id": "%s", "providerID": "google"}}' % model))
     oc.commit()
 
 
@@ -370,6 +370,21 @@ expect('used after its reset', 0, 'm/free', 'usage', 'pick', 'new', '1')
 del env['AIDE_MODELS_FILE']
 expect('the real ladder', 0, '(no good scored run', 'usage', 'pick', 'new', '1')
 env['AIDE_MODELS_FILE'] = fixed
+
+# one model name at two providers, and ':free' names
+env['AIDE_MODELS_FILE'] = write('two.md', rung('a/oss:free', note='3 RPD') + rung('b/oss:free', note='3 RPD'))
+env['AIDE_OPENCODE_DB'] = two = os.path.join(tmp, 'two.db')
+z = sqlite3.connect(two)
+z.execute('CREATE TABLE session_message (session_id TEXT, type TEXT, time_created INT, data TEXT)')
+for _ in range(3):
+    z.execute("INSERT INTO session_message VALUES ('s', 'assistant', CAST(strftime('%s','now') AS INT) * 1000, ?)",
+              ('{"model": {"id": "oss:free", "providerID": "a"}}',))
+z.commit()
+z.close()
+expect('counted per provider', 0, 'b/oss:free: 0 of 3', 'usage', 'check')
+expect('spent provider skipped', 0, 'b/oss:free (', 'usage', 'pick', 'new', '1')
+expect('colon name can be dispatched', 0, 'model: b/oss:free', 'task', *dispatch('colon', type='new'))
+env['AIDE_MODELS_FILE'], env['AIDE_OPENCODE_DB'] = fixed, os.path.join(tmp, 'oc.db')
 
 # old tool and new on one database
 expect('old tool still runs', 0, '', OLD, 'status')

@@ -50,7 +50,7 @@ STOP_AT = 0.8     # stop a model at this part of its daily calls
 
 def calls_today():
     """{model id: requests of this Pacific day} from OpenCode's database, or None when it cannot be read."""
-    cmd = ['sh', os.path.join(HERE, 'count-requests.sh'), '--db', staffdb.opencode_db()]
+    cmd = ['sh', os.path.join(HERE, 'count-requests.sh'), '--by-provider', '--db', staffdb.opencode_db()]
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
@@ -83,7 +83,7 @@ def rows_of_ladder():
     with open(path, encoding='utf-8') as f:
         for text in f:
             cell = [x.strip() for x in text.strip().strip('|').split('|')]
-            name = re.match(r'`([A-Za-z0-9._/#-]+)`', cell[1]) if len(cell) >= 6 else None
+            name = re.match(r'`([A-Za-z0-9._/#:-]+)`', cell[1]) if len(cell) >= 6 else None
             if not name or cell[-1].startswith('never'):
                 continue
             model = re.sub(r'#low$', '', name.group(1))
@@ -101,9 +101,9 @@ def daily():
     used, extra = calls_today(), sandbox_calls()
     if used is None and extra:
         used = {}   # a lower bound is better than no count
-    for model, n in extra:
-        used[model] = used.get(model, 0) + n
-    return [(m, None if used is None else used.get(m.split('/', 1)[-1], 0), limit)
+    for model, n in extra:   # the sandbox reports bare Gemini names
+        used['google/' + model] = used.get('google/' + model, 0) + n
+    return [(m, None if used is None else used.get(m.split('#', 1)[0], 0), limit)
             for m, _, limit, _, _ in rows_of_ladder() if limit]
 
 
