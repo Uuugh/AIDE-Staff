@@ -26,7 +26,7 @@ One task is one branch, `task/NAME`.
 6. On `wait`, check the evidence. To pass: `subtask_gate TASK pass`. Then resume the subagent.
    To fail: `subtask_gate TASK fail --cause work|subtask --reason TEXT [--amend TEXT]`.
 7. A subagent with no activity for 10 minutes shows `STALLED?` in `staffdb.py read`.
-   Stop it with `subtask_gate TASK fail --pos N`, then start a new subagent.
+   Stop it with `subtask_gate TASK fail --pos N --cause work --reason stalled`, then start a new subagent.
 8. When the task is done, dispatch nothing new: start the reviewer on `TASK.validate` with the same commands.
 9. A reviewer note starts with `PASS` or `FAIL`. A `FAIL` verdict cannot be passed. If validation fails: `subtask_gate TASK fail --pos N --cause work --reason TEXT`.
 10. Score it with the rubric of aide-core-skill-usage: `usage.py record TASK 1-5`. Then `close TASK`.

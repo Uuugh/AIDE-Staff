@@ -321,6 +321,36 @@ as_session('ses_boss', 'no score before validation', 1, 'has not passed', 'usage
 as_session('ses_w', 'worker cannot edit', 1, 'only the assistant', 'staffdb', 'edit', 'rev', 'difficulty', '5')
 as_session('ses_w', 'worker cannot hide', 1, 'only the assistant', 'staffdb', 'clear', 'rev')
 
+# second hostile review
+run('task', *dispatch('amd', steps=write('am', 'First text [gate]\n')))
+
+
+def attempt(*extra):
+    run('task', 'subtask_begin', 'amd')
+    run('task', 'subtask_complete', 'amd', '--note', 'n')
+    return ['task', 'subtask_gate', 'amd', 'fail', '--cause', 'work', '--reason', 'r', *extra]
+
+
+expect('fail 1', 0, 'failed', *attempt())
+expect('fail 2', 0, 'failed', *attempt())
+expect('fail 3 with new text', 0, 'failed', *attempt('--amend', 'Second text'))
+expect('new text, first fail', 0, 'failed', *attempt())
+expect('new text, second fail', 0, 'failed', *attempt())
+expect('new text, third refused', 1, 'failed 3 times', *attempt())
+env['AIDE_OPENCODE_DB'], keep = os.path.join(tmp, 'none.db'), env['AIDE_OPENCODE_DB']
+expect('ledger counts without opencode db', 0, 'gemini-3.8-flash: 1 of 20', 'usage', 'check')
+env['AIDE_OPENCODE_DB'] = keep
+poor = write('poor.tsv', 'm/a\tanthropic\t-\nm/b\tanthropic\t-\n')
+w = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
+for i, (model, q) in enumerate((('m/a', 2), ('m/b', 1))):
+    w.execute("INSERT INTO task (id, agent, created, flow, type, difficulty, model) VALUES (?, 'a', 'x', 'task', 'poor', 2, ?)", ('poor%d' % i, model))
+    w.execute("INSERT INTO score VALUES (?, ?, ?, 'x')", ('poor%d' % i, model, q))
+w.commit()
+w.close()
+env['AIDE_MODELS_FILE'] = poor
+expect('all poor: best of them', 0, 'm/a (every model scored under 3', 'usage', 'pick', 'poor', '2')
+del env['AIDE_MODELS_FILE']
+
 # old tool and new on one database
 expect('old tool still runs', 0, '', OLD, 'status')
 expect('old assign', 0, '', OLD, 'assign', 'old1', 'aide-coder', 'x')

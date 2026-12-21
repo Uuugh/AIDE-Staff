@@ -75,10 +75,11 @@ def daily():
     """[(model, calls today or None, limit)] of each model with a daily limit."""
     with open(os.environ.get('AIDE_MODELS_FILE') or os.path.join(HERE, 'models.tsv'), encoding='utf-8') as f:
         rows = [x.split('\t') for x in f.read().splitlines() if x and not x.startswith('#')]
-    used = calls_today()
-    if used is not None:
-        for model, n in sandbox_calls():
-            used[model] = used.get(model, 0) + n
+    used, extra = calls_today(), sandbox_calls()
+    if used is None and extra:
+        used = {}   # a lower bound is better than no count
+    for model, n in extra:
+        used[model] = used.get(model, 0) + n
     return [(r[0], None if used is None else used.get(r[0].split('/', 1)[-1], 0), int(r[2]))
             for r in rows if len(r) > 2 and r[2].isdigit()]
 
@@ -106,9 +107,11 @@ def pick(c, type_, difficulty):
     if good:
         best = min(good, key=lambda r: (-r['q'], allowed.index(r['model'])))
         return best['model'], 'quality %.1f over %d run(s)' % (best['q'], best['n'])
-    bad = {r['model'] for r in rows if r['q'] < 3}
-    model = next((m for m in allowed if m not in bad), allowed[-1])
-    return model, 'no good scored run; ladder order'
+    bad = {r['model']: r['q'] for r in rows if r['q'] < 3}
+    model = next((m for m in allowed if m not in bad), None)
+    if model:
+        return model, 'no good scored run; ladder order'
+    return max(allowed, key=lambda m: bad[m]), 'every model scored under 3; the best of them'
 
 
 def record(c, task, quality):

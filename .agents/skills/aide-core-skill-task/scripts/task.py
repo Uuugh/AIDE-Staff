@@ -202,12 +202,11 @@ def gate(c, task, verdict, o):
     body = line(o['amend']) if 'amend' in o else s['body']
     if not body:
         raise Refuse('--amend is empty')
-    tries = c.execute("SELECT COUNT(*) FROM history WHERE task_id = ? AND event = 'fail' AND text LIKE ?",
-                      (task, '%d cause=%%' % s['pos'])).fetchone()[0]
+    tries = c.execute("SELECT COUNT(*) FROM history WHERE task_id = ? AND event = 'fail' AND text LIKE ? AND id > "
+                      "COALESCE((SELECT MAX(id) FROM history WHERE task_id = ? AND event = 'amend' AND text LIKE ?), 0)",
+                      (task, '%d cause=%%' % s['pos'], task, '%d was:%%' % s['pos'])).fetchone()[0]
     if tries + 1 >= MAX_TRIES and body == s['body']:
         raise Refuse('subtask %d failed %d times: change it with --amend, or ask the user' % (s['pos'], tries + 1))
-    if body != s['body']:
-        log(c, task, 'assistant', 'amend', '%d was: %s' % (s['pos'], s['body']))
     # Later subtasks built on the failed one, so they run again too.
     c.execute("UPDATE subtask SET state = 'open' WHERE task_id = ? AND pos >= ?", (task, s['pos']))
     c.execute('UPDATE subtask SET body = ?, reason = ? WHERE task_id = ? AND pos = ?', (body, reason, task, s['pos']))
@@ -217,6 +216,8 @@ def gate(c, task, verdict, o):
         # The old verdict and score are void. History keeps them.
         c.execute('DELETE FROM %s WHERE %s = ?' % (table, column), (child(task) if table != 'score' else task,))
     log(c, task, 'assistant', 'fail', '%d cause=%s: %s' % (s['pos'], o['cause'], reason))
+    if body != s['body']:   # after the fail, so the new text starts with no tries against it
+        log(c, task, 'assistant', 'amend', '%d was: %s' % (s['pos'], s['body']))
     return ['failed %s %d (cause: %s)' % (task, s['pos'], o['cause']),
             'resume the subagent: run subtask_begin %s' % task]
 

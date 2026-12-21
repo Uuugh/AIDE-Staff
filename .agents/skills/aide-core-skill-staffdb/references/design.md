@@ -63,7 +63,7 @@ Score: code checks pass or fail; quality 1-5 by a blind grader; rework from reje
 ## After the hostile review and research (2026-12-21)
 - Added: score only after validation; a worker cannot edit or hide its task; 3 tries then --amend; rubric.
 - Added: Gemini calls per Pacific day, with sandbox calls (needs the image with the new aide-sandbox-run.sh).
-- Open, shown by the review: unsetting or changing OPENCODE_SESSION_ID bypasses the self-approval check.
+- Open, shown by the review: unsetting or changing `OPENCODE_SESSION_ID` bypasses the self-approval check.
   Research: only a separate principal owning staff.db enforces it (aide-staff-db). Its caller identity is
   still self-reported while the assistant and workers share a container and user.
 - Open choice for the user: should subtask_complete require evidence?

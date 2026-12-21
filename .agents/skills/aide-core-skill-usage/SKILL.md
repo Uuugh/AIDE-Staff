@@ -20,7 +20,7 @@ The tool is `scripts/usage.py`; start it with `python3 -I` and a command from th
 - Sandbox calls are counted after `sandbox.sh result`, if the image's runner reports them.
 - Calls from other apps are not counted.
 - Score with `references/rubric.md`.
-- A script cannot read the Claude quota. Read `quota_status` inside `execute`, then pass the numbers to `check`.
+- A script cannot read the Claude quota. Read `quota_status` inside `execute`, then pass the numbers to `check`. Without that tool, skip this.
 - A provider with less than 15% left in a window that has not reset is not picked.
 - Cost per subtask is the session's token count, read from OpenCode's database. It needs no action.
 - In other tools no token count exists; `--quota` can record a percent instead.

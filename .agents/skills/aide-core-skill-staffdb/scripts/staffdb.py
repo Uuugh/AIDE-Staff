@@ -247,7 +247,7 @@ def describe(c, task=None):
         for s in subtasks(c, t['id']):
             out.append('  %d %s%s %s' % (s['pos'], s['state'], ' [gate]' if s['gate'] else '', s['body']))
         out.append('  ' + tokens_line(c, t['id']))
-        out += ['  STALLED? subtask %d: no activity for %d minutes; stop it: subtask_gate %s fail --pos %d'
+        out += ['  STALLED? subtask %d: no activity for %d minutes; stop it: subtask_gate %s fail --pos %d --cause work --reason stalled'
                 % (pos, mins, t['id'], pos) for pos, mins in stalled(c, t['id'])]
     return out
 
