@@ -135,8 +135,8 @@ def begin(c, task, o):
                 for w in subtasks(c, t['parent'])]
     if s['state'] == 'open':   # a repeated begin shows the same subtask and starts no second run
         c.execute("UPDATE subtask SET state = 'active' WHERE task_id = ? AND pos = ?", (task, s['pos']))
-        c.execute('INSERT INTO run (task_id, pos, model, started, pct_start) VALUES (?, ?, ?, ?, ?)',
-                  (task, s['pos'], t['model'], staffdb.now(), quota_of(o)))
+        c.execute('INSERT INTO run (task_id, pos, model, started, pct_start, session, tok_start) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                  (task, s['pos'], t['model'], staffdb.now(), quota_of(o), staffdb.session(), staffdb.token_count()))
         log(c, task, t['agent'], 'begin', str(s['pos']))
     return out
 
@@ -156,8 +156,8 @@ def complete(c, task, o):
     if evidence and not os.path.exists(evidence):
         raise Refuse('no such evidence: %s' % evidence)
     evidence = os.path.abspath(evidence) if evidence else ''
-    c.execute('UPDATE run SET ended = ?, pct_end = ? WHERE task_id = ? AND pos = ? AND ended IS NULL',
-              (staffdb.now(), quota_of(o), task, s['pos']))
+    c.execute('UPDATE run SET ended = ?, pct_end = ?, tok_end = ? WHERE task_id = ? AND pos = ? AND ended IS NULL',
+              (staffdb.now(), quota_of(o), staffdb.token_count(), task, s['pos']))
     c.execute('UPDATE subtask SET state = ?, note = ?, evidence = ? WHERE task_id = ? AND pos = ?',
               ('waiting' if s['gate'] else 'passed', note, evidence, task, s['pos']))
     log(c, task, t['agent'], 'complete', '%d: %s' % (s['pos'], note))
@@ -168,6 +168,7 @@ def complete(c, task, o):
 
 def gate(c, task, verdict, o):
     t = task_row(c, task)
+    staffdb.not_the_worker(c, task)
     if t['flow'] != 'task' or t['phase'] == 'closed':
         raise Refuse('task %s is %s' % (task, t['phase']))
     if verdict == 'pass':
@@ -214,6 +215,7 @@ def gate(c, task, verdict, o):
 
 def close(c, task):
     t = task_row(c, task)
+    staffdb.not_the_worker(c, task)
     if t['flow'] != 'task' or t['parent'] is not None:
         raise Refuse('close takes a dispatched task, not %s' % task)
     if t['phase'] != 'validating':
@@ -226,7 +228,7 @@ def close(c, task):
     c.execute("UPDATE task SET phase = 'closed', state = 'filed' WHERE id = ?", (task,))
     log(c, task, 'assistant', 'close')
     paths = [s['evidence'] for s in subtasks(c, task) if s['evidence']]
-    return ['closed %s' % task] + ['evidence: %s' % p for p in dict.fromkeys(paths)]
+    return ['closed %s' % task, staffdb.tokens_line(c, task)] + ['evidence: %s' % p for p in dict.fromkeys(paths)]
 
 
 def main(a):

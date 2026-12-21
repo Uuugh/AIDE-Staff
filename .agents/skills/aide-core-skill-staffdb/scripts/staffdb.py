@@ -8,6 +8,7 @@ Exit: 0 ok, 1 refused or store error, 2 usage error.
 """
 import contextlib
 import datetime
+import json
 import os
 import re
 import sqlite3
@@ -36,7 +37,7 @@ SCHEMA = (
     """CREATE TABLE IF NOT EXISTS dashboard (task_id TEXT PRIMARY KEY, cleared INTEGER NOT NULL DEFAULT 0)""",
     """CREATE TABLE IF NOT EXISTS run (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL,
        pos INTEGER NOT NULL, model TEXT NOT NULL DEFAULT '', started TEXT NOT NULL, ended TEXT,
-       pct_start REAL, pct_end REAL)""",
+       pct_start REAL, pct_end REAL, session TEXT, tok_start TEXT, tok_end TEXT)""",
     """CREATE TABLE IF NOT EXISTS score (task_id TEXT PRIMARY KEY, model TEXT NOT NULL,
        quality INTEGER NOT NULL, at TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS quota (provider TEXT NOT NULL, win TEXT NOT NULL, pct_left REAL NOT NULL,
@@ -83,6 +84,60 @@ def transaction():
             raise
     finally:
         c.close()
+
+
+TOKENS = ('input', 'output', 'reasoning', 'cache_read', 'cache_write')
+
+
+def session():
+    """The OpenCode session that runs this command; empty for a person in a terminal."""
+    s = os.environ.get('OPENCODE_SESSION_ID', '')
+    return s if ID_OK.match(s) else ''
+
+
+def token_count():
+    """This session's token totals so far, as JSON, from OpenCode's database (read only). None if unknown."""
+    path = os.environ.get('AIDE_OPENCODE_DB') or os.path.join(
+        os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share'),
+        'opencode', 'opencode.db')
+    if not session() or not os.path.isfile(path):
+        return None
+    try:
+        c = sqlite3.connect('file:%s?mode=ro' % path, uri=True, timeout=5)
+        try:
+            row = c.execute('SELECT %s FROM session_v2 WHERE id = ?' % ', '.join('tokens_' + k for k in TOKENS),
+                            (session(),)).fetchone()
+        finally:
+            c.close()
+    except sqlite3.Error:
+        return None   # tracking never blocks the work
+    return json.dumps(dict(zip(TOKENS, row))) if row else None
+
+
+def not_the_worker(c, task):
+    """Refuse a gate, score or close from a session that did subtasks of this task or of its validation."""
+    base = task.split('.')[0]
+    if session() and c.execute('SELECT 1 FROM run WHERE session = ? AND task_id IN (?, ?)',
+                               (session(), base, base + '.validate')).fetchone():
+        raise Refuse('this session worked on %s; only the assistant may gate, score or close it' % base)
+
+
+def tokens_used(c, task):
+    """(totals, runs counted, runs) for a task. A run without both readings is not counted."""
+    total, counted, runs = dict.fromkeys(TOKENS, 0), 0, 0
+    for r in c.execute('SELECT tok_start, tok_end FROM run WHERE task_id = ?', (task,)):
+        runs += 1
+        if r['tok_start'] and r['tok_end']:
+            a, b = json.loads(r['tok_start']), json.loads(r['tok_end'])
+            counted += 1
+            for k in TOKENS:
+                total[k] += max(b[k] - a[k], 0)
+    return total, counted, runs
+
+
+def tokens_line(c, task):
+    total, counted, runs = tokens_used(c, task)
+    return 'tokens (%d of %d runs): %s' % (counted, runs, ' '.join('%s=%d' % (k, total[k]) for k in TOKENS))
 
 
 def check_id(task):
@@ -155,6 +210,7 @@ def describe(c, task=None):
             t['id'], t['phase'] or t['state'], t['agent'], t['type'], t['difficulty'], t['model'], t['title']))
         for s in subtasks(c, t['id']):
             out.append('  %d %s%s %s' % (s['pos'], s['state'], ' [gate]' if s['gate'] else '', s['body']))
+        out.append('  ' + tokens_line(c, t['id']))
     return out
 
 

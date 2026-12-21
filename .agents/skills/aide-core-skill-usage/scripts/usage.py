@@ -49,7 +49,7 @@ def ladder():
 
 
 def pick(c, type_, difficulty):
-    """(model, why). Best scored quality for this type and difficulty, then lowest cost, else the ladder."""
+    """(model, why). Best scored quality for this type and difficulty, then the cheaper (earlier) ladder entry, else the ladder."""
     staffdb.check_word(type_, 'type')
     difficulty = staffdb.check_difficulty(difficulty)
     out_of = exhausted(c)
@@ -58,13 +58,11 @@ def pick(c, type_, difficulty):
         raise staffdb.Refuse('no provider has %d%% left' % MIN_LEFT)
     allowed = [m for m, _ in free]
     rows = c.execute(
-        'SELECT s.model AS model, AVG(s.quality) AS q, COUNT(*) AS n, '
-        '  AVG((SELECT SUM(CASE WHEN r.pct_end <= r.pct_start THEN r.pct_start - r.pct_end END) FROM run r WHERE r.task_id = s.task_id)) AS cost '
-        'FROM score s JOIN task t ON t.id = s.task_id WHERE t.type = ? AND t.difficulty = ? '
-        'GROUP BY s.model', (type_, difficulty)).fetchall()
+        'SELECT s.model AS model, AVG(s.quality) AS q, COUNT(*) AS n FROM score s JOIN task t ON t.id = s.task_id '
+        'WHERE t.type = ? AND t.difficulty = ? GROUP BY s.model', (type_, difficulty)).fetchall()
     good = [r for r in rows if r['model'] in allowed and r['q'] >= 3]
     if good:
-        best = min(good, key=lambda r: (-r['q'], r['cost'] if r['cost'] is not None else 1e9, allowed.index(r['model'])))
+        best = min(good, key=lambda r: (-r['q'], allowed.index(r['model'])))
         return best['model'], 'quality %.1f over %d run(s)' % (best['q'], best['n'])
     bad = {r['model'] for r in rows if r['q'] < 3}
     model = next((m for m in allowed if m not in bad), allowed[-1])
@@ -73,6 +71,7 @@ def pick(c, type_, difficulty):
 
 def record(c, task, quality):
     t = staffdb.task_row(c, task)
+    staffdb.not_the_worker(c, task)
     if str(quality) not in ('1', '2', '3', '4', '5'):
         raise staffdb.Refuse('quality must be 1 to 5, got %r' % quality)
     if t['phase'] != 'validating':

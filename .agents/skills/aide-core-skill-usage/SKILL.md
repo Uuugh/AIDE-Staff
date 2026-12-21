@@ -13,10 +13,11 @@ The tool is `scripts/usage.py`; start it with `python3 -I` and a command from th
 |---|---|
 | `check` | Shows the last reading per provider and window. |
 | `check PROVIDER WINDOW PCT_LEFT [RESETS_AT]` | Records a reading. |
-| `pick TYPE DIFFICULTY` | Best scored quality, then lowest cost; else the order in `scripts/models.tsv`. |
+| `pick TYPE DIFFICULTY` | Best scored quality, then the cheaper model; else the order in `scripts/models.tsv`. |
 | `record TASK 1-5` | Scores a task after its last subtask. |
 
 - A script cannot read the Claude quota. Read `quota_status` inside `execute`, then pass the numbers to `check`.
 - A provider with less than 15% left in a window that has not reset is not picked.
-- Cost per task comes from `--quota` on `subtask_begin` and `subtask_complete`. Other sessions on the same account raise it.
+- Cost per subtask is the session's token count, read from OpenCode's database. It needs no action.
+- In other tools no token count exists; `--quota` can record a percent instead.
 - The older skill aide-manage-usage still holds the error table and the model notes.

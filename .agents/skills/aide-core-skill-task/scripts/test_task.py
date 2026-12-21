@@ -15,7 +15,8 @@ TOOLS = {n: os.path.join(SKILLS, 'aide-core-skill-%s' % n, 'scripts', f)
 OLD = os.path.join(SKILLS, 'aide-assistant-skill-todo', 'scripts', 'staffdb.py')
 failed, passed = [], 0
 tmp = tempfile.mkdtemp()
-env = dict(os.environ, AIDE_STATE_DIR=os.path.join(tmp, 'state'))
+env = dict(os.environ, AIDE_STATE_DIR=os.path.join(tmp, 'state'), AIDE_OPENCODE_DB=os.path.join(tmp, 'oc.db'))
+env.pop('OPENCODE_SESSION_ID', None)
 
 
 def run(tool, *args):
@@ -190,6 +191,47 @@ for attempt in (1, 2):
     run('task', 'subtask_complete', 'own.validate', '--note', 'FAIL')
     expect('reject work %d' % attempt, 0, 'failed own 1', 'task', 'subtask_gate', 'own', 'fail', '--cause', 'work',
            '--reason', 'r', '--pos', '1')
+
+# automatic cost, and no self-approval
+oc = sqlite3.connect(env['AIDE_OPENCODE_DB'])
+oc.execute('CREATE TABLE session_v2 (id TEXT, tokens_input INT, tokens_output INT, tokens_reasoning INT, '
+           'tokens_cache_read INT, tokens_cache_write INT)')
+oc.execute("INSERT INTO session_v2 VALUES ('ses_worker', 10, 20, 0, 100, 5)")
+oc.commit()
+
+
+def as_session(sid, name, code, text, tool, *args):
+    env['OPENCODE_SESSION_ID'] = sid
+    out = expect(name, code, text, tool, *args)
+    del env['OPENCODE_SESSION_ID']
+    return out
+
+
+run('task', *dispatch('auto', steps=write('g1', 'Gated [gate]\n')))
+as_session('ses_worker', 'worker begins', 0, 'subtask 1/1', 'task', 'subtask_begin', 'auto')
+oc.execute("UPDATE session_v2 SET tokens_input = 17, tokens_output = 70, tokens_cache_read = 1100")
+oc.commit()
+as_session('ses_worker', 'worker completes', 0, 'wait', 'task', 'subtask_complete', 'auto', '--note', 'n')
+as_session('ses_worker', 'worker cannot pass itself', 1, 'only the assistant', 'task', 'subtask_gate', 'auto', 'pass')
+as_session('ses_worker', 'worker cannot fail itself', 1, 'only the assistant', 'task', 'subtask_gate', 'auto', 'fail',
+           '--cause', 'subtask', '--reason', 'r', '--amend', 'easy')
+as_session('ses_boss', 'assistant passes', 0, 'start the reviewer', 'task', 'subtask_gate', 'auto', 'pass')
+expect('tokens are the difference', 0, 'tokens (1 of 1 runs): input=7 output=50 reasoning=0 cache_read=1000 cache_write=0',
+       'staffdb', 'read', 'auto')
+as_session('ses_review', 'reviewer begins', 0, 'PASS or FAIL', 'task', 'subtask_begin', 'auto.validate')
+as_session('ses_review', 'reviewer completes', 0, 'wait', 'task', 'subtask_complete', 'auto.validate', '--note', 'PASS x')
+as_session('ses_review', 'reviewer cannot pass itself', 1, 'only the assistant', 'task', 'subtask_gate', 'auto.validate', 'pass')
+as_session('ses_worker', 'worker cannot pass validation', 1, 'only the assistant', 'task', 'subtask_gate', 'auto.validate', 'pass')
+as_session('ses_boss', 'assistant passes verdict', 0, 'validation passed', 'task', 'subtask_gate', 'auto.validate', 'pass')
+as_session('ses_worker', 'worker cannot score', 1, 'only the assistant', 'usage', 'record', 'auto', '5')
+as_session('ses_boss', 'assistant scores', 0, 'recorded', 'usage', 'record', 'auto', '3')
+as_session('ses_worker', 'worker cannot close', 1, 'only the assistant', 'task', 'close', 'auto')
+as_session('ses_boss', 'close shows tokens', 0, 'input=7 output=50', 'task', 'close', 'auto')
+oc.execute('DROP TABLE session_v2')
+oc.commit()
+oc.close()
+run('task', *dispatch('noc'))
+as_session('ses_worker', 'broken token source does not block', 0, 'subtask 1/3', 'task', 'subtask_begin', 'noc')
 
 # old tool and new on one database
 expect('old tool still runs', 0, '', OLD, 'status')

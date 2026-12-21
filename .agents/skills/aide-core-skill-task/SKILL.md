@@ -38,4 +38,6 @@ One task is one branch, `task/NAME`.
 ## Rules
 
 - A subagent never runs `subtask_gate`, `close` or `usage.py record`. Reason: work checked by its author is not checked.
+- The tool refuses these from a session that worked on the task. Reason: a worker must not approve itself.
+- Token cost per subtask is recorded by itself. Nobody passes numbers. Reason: hand-passed numbers get forgotten.
 - A failed subtask reopens it and every later one. Reason: later work was built on it.
