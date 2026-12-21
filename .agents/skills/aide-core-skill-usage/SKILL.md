@@ -20,6 +20,7 @@ The tool is `scripts/usage.py`; start it with `python3 -I` and a command from th
 - Sandbox calls are counted after `sandbox.sh result`, if the image's runner reports them.
 - Calls from other apps are not counted.
 - `usage-ladder.md` is the one model list; the tool reads its table. Put the reset date in "Retry after".
+- "Use for" names task types, `easy` or `any`. Matching rows come first.
 - Score with `references/rubric.md`.
 - A script cannot read the Claude quota. Read `quota_status` inside `execute`, then pass the numbers to `check`. Without that tool, skip this.
 - A provider with less than 15% left in a window that has not reset is not picked.

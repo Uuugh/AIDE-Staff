@@ -71,12 +71,19 @@ if real:
     shutil.copy(real, os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
     before = old_lines(run(OLD, 'status')[1])
 
-def rung(model, after='none', note=''):
-    return '| 1 | `%s` | cost | %s | %s |\n' % (model, note, after)
+def rung(model, after='none', note='', use='any'):
+    return '| 1 | `%s` | %s | cost | %s | %s |\n' % (model, use, note, after)
 
 
 env['AIDE_MODELS_FILE'] = fixed = write('ladder.md', rung('claude-agent/haiku#low') + rung('claude-agent/sonnet#low')
     + rung('google/gemini-3.5-flash-lite#low', note='500 RPD') + rung('google/gemini-3.8-flash#low', note='20 RPD'))
+
+# the "Use for" column
+env['AIDE_MODELS_FILE'] = write('use.md', rung('m/sum', use='summary') + rung('m/code', use='code') + rung('m/easy', use='research, easy'))
+expect('matches the task type', 0, 'm/code', 'usage', 'pick', 'code', '3')
+expect('easy tasks take easy rows', 0, 'm/easy', 'usage', 'pick', 'chore', '1')
+expect('no match: ladder order', 0, 'm/sum', 'usage', 'pick', 'chore', '4')
+env['AIDE_MODELS_FILE'] = fixed
 
 # dispatch
 out = expect('dispatch', 0, 'model: claude-agent/haiku', 'task', *dispatch('t1'))

@@ -76,22 +76,23 @@ PROVIDERS = {'github-copilot': 'copilot', 'claude-agent': 'anthropic'}
 
 
 def rows_of_ladder():
-    """[(model, provider, calls a day or None, not before or None)] from the table of usage-ladder.md, in its order.
+    """[(model, provider, calls a day or None, not before or None, uses)] from the table of usage-ladder.md, in its order.
     A row counts when its model cell names one model in backticks. "Retry after" is none, a date, or never."""
     path = os.environ.get('AIDE_MODELS_FILE') or os.path.join(HERE, '..', 'usage-ladder.md')
     out = []
     with open(path, encoding='utf-8') as f:
         for text in f:
             cell = [x.strip() for x in text.strip().strip('|').split('|')]
-            name = re.match(r'`([A-Za-z0-9._/#-]+)`', cell[1]) if len(cell) >= 5 else None
+            name = re.match(r'`([A-Za-z0-9._/#-]+)`', cell[1]) if len(cell) >= 6 else None
             if not name or cell[-1].startswith('never'):
                 continue
             model = re.sub(r'#low$', '', name.group(1))
             prefix = model.split('/', 1)[0]
-            limit = re.search(r'(\d+) RPD', cell[3])
+            limit = re.search(r'(\d+) RPD', cell[4])
             day = re.match(r'\d{4}-\d{2}-\d{2}', cell[-1])
             out.append((model, PROVIDERS.get(prefix, prefix), int(limit.group(1)) if limit else None,
-                        day.group(0) + 'T00:00:00Z' if day else None))
+                        day.group(0) + 'T00:00:00Z' if day else None,
+                        {w.strip() for w in cell[2].lower().split(',')}))
     return out
 
 
@@ -103,12 +104,12 @@ def daily():
     for model, n in extra:
         used[model] = used.get(model, 0) + n
     return [(m, None if used is None else used.get(m.split('/', 1)[-1], 0), limit)
-            for m, _, limit, _ in rows_of_ladder() if limit]
+            for m, _, limit, _, _ in rows_of_ladder() if limit]
 
 
 def ladder():
     t = datetime.datetime.now(datetime.timezone.utc)
-    return [(m, p) for m, p, _, since in rows_of_ladder() if not since or moment(since) <= t]
+    return [(m, p, uses) for m, p, _, since, uses in rows_of_ladder() if not since or moment(since) <= t]
 
 
 def pick(c, type_, difficulty):
@@ -117,10 +118,12 @@ def pick(c, type_, difficulty):
     difficulty = staffdb.check_difficulty(difficulty)
     out_of = exhausted(c)
     spent = {m for m, n, limit in daily() if n is not None and n >= limit * STOP_AT}
-    free = [(m, p) for m, p in ladder() if p not in out_of and m not in spent]
+    free = [(m, uses) for m, p, uses in ladder() if p not in out_of and m not in spent]
     if not free:
         raise staffdb.Refuse('no model has usage left: under %d%% or at the daily limit' % MIN_LEFT)
-    allowed = [m for m, _ in free]
+    # rows meant for this kind of task first, each group in ladder order; easy tasks also take the "easy" rows
+    wanted = {type_, 'any'} | ({'easy'} if difficulty <= 1 else set())
+    allowed = [m for m, uses in sorted(free, key=lambda f: not f[1] & wanted)]
     rows = c.execute(
         'SELECT s.model AS model, AVG(s.quality) AS q, COUNT(*) AS n FROM score s JOIN task t ON t.id = s.task_id '
         'WHERE t.type = ? AND t.difficulty = ? GROUP BY s.model', (type_, difficulty)).fetchall()
