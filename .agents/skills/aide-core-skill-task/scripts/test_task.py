@@ -176,6 +176,19 @@ with concurrent.futures.ThreadPoolExecutor(10) as ex:
     codes = sorted(r[0] for r in ex.map(lambda _: run('task', 'subtask_complete', 'race', '--note', 'n'), range(10)))
 failed += [] if codes == [0] + [1] * 9 else ['race complete %s' % codes]
 
+# own checks: they become the validate task, the last one gated, and survive a failed validation
+checks = write('checks.txt', 'Check one\nCheck two\n')
+run('task', *dispatch('own', steps=write('one', 'Only step\n'), checks=checks))
+for attempt in (1, 2):
+    run('task', 'subtask_begin', 'own')
+    expect('own checks %d' % attempt, 0, 'start the reviewer', 'task', 'subtask_complete', 'own', '--note', 'n')
+    expect('first check %d' % attempt, 0, 'subtask 1/2: Check one', 'task', 'subtask_begin', 'own.validate')
+    expect('first check passes %d' % attempt, 0, 'continue', 'task', 'subtask_complete', 'own.validate', '--note', 'ok')
+    expect('second is gated %d' % attempt, 0, 'subtask 2/2 [gate]: Check two', 'task', 'subtask_begin', 'own.validate')
+    run('task', 'subtask_complete', 'own.validate', '--note', 'bad')
+    expect('reject work %d' % attempt, 0, 'failed own 1', 'task', 'subtask_gate', 'own', 'fail', '--cause', 'work',
+           '--reason', 'r', '--pos', '1')
+
 # old tool and new on one database
 expect('old tool still runs', 0, '', OLD, 'status')
 expect('old assign', 0, '', OLD, 'assign', 'old1', 'aide-coder', 'x')

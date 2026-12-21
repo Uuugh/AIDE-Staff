@@ -59,7 +59,7 @@ def pick(c, type_, difficulty):
     allowed = [m for m, _ in free]
     rows = c.execute(
         'SELECT s.model AS model, AVG(s.quality) AS q, COUNT(*) AS n, '
-        '  AVG((SELECT SUM(MAX(r.pct_start - r.pct_end, 0)) FROM run r WHERE r.task_id = s.task_id)) AS cost '
+        '  AVG((SELECT SUM(CASE WHEN r.pct_end <= r.pct_start THEN r.pct_start - r.pct_end END) FROM run r WHERE r.task_id = s.task_id)) AS cost '
         'FROM score s JOIN task t ON t.id = s.task_id WHERE t.type = ? AND t.difficulty = ? '
         'GROUP BY s.model', (type_, difficulty)).fetchall()
     good = [r for r in rows if r['model'] in allowed and r['q'] >= 3]
