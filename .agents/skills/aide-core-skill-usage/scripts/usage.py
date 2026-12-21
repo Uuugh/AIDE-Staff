@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""What is left per provider, which model to use, and how good each run was.
+
+usage: usage.py check [PROVIDER WINDOW PCT_LEFT [RESETS_AT]]   record a reading, or show all
+       usage.py pick TYPE DIFFICULTY
+       usage.py record TASK QUALITY(1-5)
+Exit: 0 ok, 1 refused or store error, 2 usage error.
+"""
+import datetime
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', '..', 'aide-core-skill-staffdb', 'scripts'))
+import staffdb  # noqa: E402
+
+MIN_LEFT = 15.0   # a provider with less than this in any window is not picked
+
+
+def pct(text):
+    try:
+        v = float(text)
+    except (TypeError, ValueError):
+        raise staffdb.Refuse('percent must be a number, got %r' % text)
+    if not 0 <= v <= 100:     # also refuses nan and inf
+        raise staffdb.Refuse('percent must be 0 to 100, got %r' % text)
+    return v
+
+
+def moment(text):
+    try:
+        t = datetime.datetime.fromisoformat(text.replace('Z', '+00:00'))
+    except ValueError:
+        raise staffdb.Refuse('bad time: %r' % text)
+    return t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)
+
+
+def exhausted(c):
+    """Providers under MIN_LEFT in a window that has not reset yet."""
+    t = datetime.datetime.now(datetime.timezone.utc)
+    return {r['provider'] for r in c.execute('SELECT * FROM quota')
+            if r['pct_left'] < MIN_LEFT and not (r['resets_at'] and moment(r['resets_at']) <= t)}
+
+
+def ladder():
+    path = os.environ.get('AIDE_MODELS_FILE') or os.path.join(HERE, 'models.tsv')
+    with open(path, encoding='utf-8') as f:
+        return [tuple(x.split('\t')[:2]) for x in f.read().splitlines() if x and not x.startswith('#') and '\t' in x]
+
+
+def pick(c, type_, difficulty):
+    """(model, why). Best scored quality for this type and difficulty, then lowest cost, else the ladder."""
+    staffdb.check_word(type_, 'type')
+    difficulty = staffdb.check_difficulty(difficulty)
+    out_of = exhausted(c)
+    free = [(m, p) for m, p in ladder() if p not in out_of]
+    if not free:
+        raise staffdb.Refuse('no provider has %d%% left' % MIN_LEFT)
+    allowed = [m for m, _ in free]
+    rows = c.execute(
+        'SELECT s.model AS model, AVG(s.quality) AS q, COUNT(*) AS n, '
+        '  AVG((SELECT SUM(MAX(r.pct_start - r.pct_end, 0)) FROM run r WHERE r.task_id = s.task_id)) AS cost '
+        'FROM score s JOIN task t ON t.id = s.task_id WHERE t.type = ? AND t.difficulty = ? '
+        'GROUP BY s.model', (type_, difficulty)).fetchall()
+    good = [r for r in rows if r['model'] in allowed and r['q'] >= 3]
+    if good:
+        best = min(good, key=lambda r: (-r['q'], r['cost'] if r['cost'] is not None else 1e9, allowed.index(r['model'])))
+        return best['model'], 'quality %.1f over %d run(s)' % (best['q'], best['n'])
+    bad = {r['model'] for r in rows if r['q'] < 3}
+    model = next((m for m in allowed if m not in bad), allowed[-1])
+    return model, 'no good scored run; ladder order'
+
+
+def record(c, task, quality):
+    t = staffdb.task_row(c, task)
+    if str(quality) not in ('1', '2', '3', '4', '5'):
+        raise staffdb.Refuse('quality must be 1 to 5, got %r' % quality)
+    if t['state'] != 'validating':
+        raise staffdb.Refuse('task %s is %s; score it after its last subtask' % (task, t['state']))
+    c.execute('INSERT OR REPLACE INTO score (task_id, model, quality, at) VALUES (?, ?, ?, ?)',
+              (task, t['model'], int(quality), staffdb.now()))
+    staffdb.log(c, task, 'usage', 'score', str(quality))
+
+
+def main(a):
+    if a[:1] == ['check'] and len(a) in (1, 4, 5):
+        with staffdb.transaction() as c:
+            if len(a) > 1:
+                resets = a[4] if len(a) == 5 else ''
+                if resets:
+                    moment(resets)
+                c.execute('INSERT OR REPLACE INTO quota VALUES (?, ?, ?, ?, ?)', (
+                    staffdb.check_word(a[1], 'provider'), staffdb.check_word(a[2], 'window'), pct(a[3]),
+                    resets, staffdb.now()))
+            rows = c.execute('SELECT * FROM quota ORDER BY provider, win').fetchall()
+        for r in rows:
+            print('%s %s: %g%% left, resets %s, read %s' % (
+                r['provider'], r['win'], r['pct_left'], r['resets_at'] or 'unknown', r['read_at']))
+        if not rows:
+            print('no reading')
+    elif a[:1] == ['pick'] and len(a) == 3:
+        with staffdb.transaction() as c:
+            model, why = pick(c, a[1], a[2])
+        print('%s (%s)' % (model, why))
+    elif a[:1] == ['record'] and len(a) == 3:
+        with staffdb.transaction() as c:
+            record(c, a[1], a[2])
+        print('recorded %s quality %s' % (a[1], a[2]))
+    else:
+        sys.stderr.write(__doc__)
+        return 2
+
+
+if __name__ == '__main__':
+    staffdb.run_cli(main)

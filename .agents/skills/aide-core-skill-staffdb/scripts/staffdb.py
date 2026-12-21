@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""staff.db: the one place that reads, writes and edits tasks. Only valid changes.
+
+usage: staffdb.py read [TASK]
+       staffdb.py edit TASK title|type|difficulty VALUE
+       staffdb.py clear TASK | unclear TASK     (dashboard view only)
+Exit: 0 ok, 1 refused or store error, 2 usage error.
+"""
+import contextlib
+import datetime
+import os
+import re
+import sqlite3
+import sys
+
+ID_OK = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$')
+# Columns added to the task table. The old tools name their columns, so they keep working.
+TASK_COLUMNS = (('type', 'TEXT'), ('difficulty', 'INTEGER'), ('model', 'TEXT'), ('parent', 'TEXT'))
+SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS task (id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '',
+       agent TEXT NOT NULL, created TEXT NOT NULL, flow TEXT NOT NULL DEFAULT 'todo',
+       source TEXT NOT NULL DEFAULT '', sha TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'open')""",
+    """CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL,
+       at TEXT NOT NULL, actor TEXT NOT NULL, event TEXT NOT NULL, text TEXT NOT NULL DEFAULT '')""",
+    """CREATE TABLE IF NOT EXISTS subtask (task_id TEXT NOT NULL, pos INTEGER NOT NULL, body TEXT NOT NULL,
+       gate INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'open', note TEXT NOT NULL DEFAULT '',
+       evidence TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '', PRIMARY KEY (task_id, pos))""",
+    """CREATE TABLE IF NOT EXISTS dashboard (task_id TEXT PRIMARY KEY, cleared INTEGER NOT NULL DEFAULT 0)""",
+    """CREATE TABLE IF NOT EXISTS run (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL,
+       pos INTEGER NOT NULL, model TEXT NOT NULL DEFAULT '', started TEXT NOT NULL, ended TEXT,
+       pct_start REAL, pct_end REAL)""",
+    """CREATE TABLE IF NOT EXISTS score (task_id TEXT PRIMARY KEY, model TEXT NOT NULL,
+       quality INTEGER NOT NULL, at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS quota (provider TEXT NOT NULL, win TEXT NOT NULL, pct_left REAL NOT NULL,
+       resets_at TEXT NOT NULL DEFAULT '', read_at TEXT NOT NULL, PRIMARY KEY (provider, win))""",
+)
+
+
+class Refuse(Exception):
+    pass
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def db_path():
+    base = os.environ.get('AIDE_STATE_DIR') or os.path.join(os.path.expanduser('~'), '.local', 'state', 'aide')
+    return os.path.join(base, 'staff.db')
+
+
+def _ready(c):
+    for sql in SCHEMA:
+        c.execute(sql)
+    have = {r['name'] for r in c.execute('PRAGMA table_info(task)')}
+    for name, kind in TASK_COLUMNS:
+        if name not in have:
+            c.execute('ALTER TABLE task ADD COLUMN %s %s' % (name, kind))
+
+
+@contextlib.contextmanager
+def transaction():
+    """One write transaction: all of it lands, or none of it."""
+    os.makedirs(os.path.dirname(db_path()), exist_ok=True)
+    c = sqlite3.connect(db_path(), timeout=30, isolation_level=None)
+    c.row_factory = sqlite3.Row
+    try:
+        c.execute('BEGIN IMMEDIATE')
+        try:
+            _ready(c)
+            yield c
+            c.execute('COMMIT')
+        except BaseException:
+            c.execute('ROLLBACK')
+            raise
+    finally:
+        c.close()
+
+
+def check_id(task):
+    if not ID_OK.match(task or ''):
+        raise Refuse('bad task id: %r' % task)
+    return task
+
+
+def check_difficulty(text):
+    if str(text) not in ('0', '1', '2', '3', '4', '5'):
+        raise Refuse('difficulty must be 0 to 5, got %r' % text)
+    return int(text)
+
+
+def check_word(text, name):
+    if not re.match(r'^[A-Za-z0-9._/#-]{1,80}$', text or ''):
+        raise Refuse('bad %s: %r' % (name, text))
+    return text
+
+
+def line(text, limit=4000):
+    """One stored line: no control characters, bounded."""
+    return re.sub(r'[\x00-\x1f\x7f]+', ' ', text or '').strip()[:limit]
+
+
+def log(c, task, actor, event, text=''):
+    c.execute('INSERT INTO history (task_id, at, actor, event, text) VALUES (?, ?, ?, ?, ?)',
+              (task, now(), actor, event, text))
+
+
+def task_row(c, task):
+    row = c.execute('SELECT * FROM task WHERE id = ?', (check_id(task),)).fetchone()
+    if row is None:
+        raise Refuse('no such task: %s' % task)
+    return row
+
+
+def subtasks(c, task):
+    return c.execute('SELECT * FROM subtask WHERE task_id = ? ORDER BY pos', (task,)).fetchall()
+
+
+def create(c, task, title, agent, steps, type_, difficulty, model, parent=None):
+    """The task, its subtasks and its dashboard row. steps: [(body, gate)]."""
+    check_id(task)
+    if not steps:
+        raise Refuse('a task needs at least one subtask')
+    if c.execute('SELECT 1 FROM task WHERE id = ?', (task,)).fetchone():
+        raise Refuse('task exists: %s' % task)
+    c.execute("INSERT INTO task (id, title, agent, created, flow, type, difficulty, model, parent) "
+              "VALUES (?, ?, ?, ?, 'task', ?, ?, ?, ?)",
+              (task, line(title, 200), check_word(agent, 'agent'), now(), check_word(type_, 'type'),
+               check_difficulty(difficulty), check_word(model, 'model'), parent))
+    for pos, (body, gate) in enumerate(steps, 1):
+        if not line(body):
+            raise Refuse('subtask %d is empty' % pos)
+        c.execute('INSERT INTO subtask (task_id, pos, body, gate) VALUES (?, ?, ?, ?)',
+                  (task, pos, line(body), 1 if gate else 0))
+    c.execute('INSERT INTO dashboard (task_id) VALUES (?)', (task,))
+    log(c, task, 'assistant', 'create', agent)
+
+
+def describe(c, task=None):
+    if task:
+        rows = [task_row(c, task)]
+    else:
+        rows = c.execute("SELECT * FROM task WHERE flow = 'task' AND state != 'closed' ORDER BY id").fetchall()
+    out = []
+    for t in rows:
+        out.append('%s [%s] %s type=%s difficulty=%s model=%s %s' % (
+            t['id'], t['state'], t['agent'], t['type'], t['difficulty'], t['model'], t['title']))
+        for s in subtasks(c, t['id']):
+            out.append('  %d %s%s %s' % (s['pos'], s['state'], ' [gate]' if s['gate'] else '', s['body']))
+    return out
+
+
+def edit(c, task, field, value):
+    task_row(c, task)
+    if field == 'difficulty':
+        value = check_difficulty(value)
+    elif field == 'type':
+        value = check_word(value, 'type')
+    elif field == 'title':
+        value = line(value, 200)
+    else:
+        raise Refuse('only title, type and difficulty can be edited')
+    c.execute('UPDATE task SET %s = ? WHERE id = ?' % field, (value, task))
+    log(c, task, 'assistant', 'edit', '%s=%s' % (field, value))
+
+
+def run_cli(main):
+    """Shared exit rules of the three tools."""
+    try:
+        sys.exit(main(sys.argv[1:]) or 0)
+    except Refuse as e:
+        sys.stderr.write('refused: %s\n' % e)
+        sys.exit(1)
+    except (sqlite3.Error, OSError) as e:
+        sys.stderr.write('store error: %s\n' % e)
+        sys.exit(1)
+
+
+def main(a):
+    if a[:1] == ['read'] and len(a) <= 2:
+        with transaction() as c:
+            out = describe(c, a[1] if len(a) == 2 else None)
+        print('\n'.join(out) if out else 'no open tasks')
+    elif a[:1] == ['edit'] and len(a) == 4:
+        with transaction() as c:
+            edit(c, a[1], a[2], a[3])
+    elif a[:1] in (['clear'], ['unclear']) and len(a) == 2:
+        with transaction() as c:
+            task_row(c, a[1])
+            c.execute('INSERT OR REPLACE INTO dashboard (task_id, cleared) VALUES (?, ?)',
+                      (a[1], int(a[0] == 'clear')))
+    else:
+        sys.stderr.write(__doc__)
+        return 2
+
+
+if __name__ == '__main__':
+    run_cli(main)

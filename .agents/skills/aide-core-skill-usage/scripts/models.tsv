@@ -1,0 +1,5 @@
+# Fallback order when no scored run exists. model<TAB>provider
+claude-agent/haiku	anthropic
+claude-agent/sonnet	anthropic
+google/gemini-3.5-flash-lite	google
+google/gemini-3.8-flash	google
