@@ -11,7 +11,7 @@ usage() {
 	cat <<USAGE
 Usage: backup.sh
   Copies \$AIDE_STATE_DIR/staff.db (default ~/.local/state/aide) to \$AIDE_BACKUP_DIR
-  (default \$HOME/aide-office/backups) and keeps the last 10 copies. Prints the new file.
+  (default \$HOME/projects/backups) and keeps the last 10 copies. Prints the new file.
   The backup folder must not be inside a git repository.
 Exit: 0 ok, 1 refused or runtime failure, 2 usage error.
 USAGE
@@ -25,7 +25,7 @@ esac
 
 state=${AIDE_STATE_DIR:-$HOME/.local/state/aide}
 [ -f "$state/staff.db" ] || { printf 'backup: no store at %s/staff.db\n' "$state" >&2; exit 1; }
-dest=${AIDE_BACKUP_DIR:-$HOME/aide-office/backups}
+dest=${AIDE_BACKUP_DIR:-$HOME/projects/backups}
 mkdir -p -- "$dest" || { printf 'backup: cannot create %s\n' "$dest" >&2; exit 1; }
 if git -C "$dest" rev-parse --git-dir >/dev/null 2>&1; then
 	printf 'backup: %s is inside a git repository; set AIDE_BACKUP_DIR to another folder\n' "$dest" >&2
