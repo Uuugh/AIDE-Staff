@@ -1,0 +1,35 @@
+---
+name: aide-core-skill-task
+description: "Use whenever a task is given to a subagent, a subagent works through a task, or someone passes or fails a gate, validates or closes a task. Runs scripts/task.py, which hands out one subtask at a time."
+metadata:
+  source: local
+---
+
+# Task
+
+Run `python3 -I .agents/skills/aide-core-skill-task/scripts/task.py COMMAND`. `--help` prints the forms.
+One task is one branch, `task/NAME`.
+
+## Assistant
+
+1. Restate the request in one line.
+2. Write the subtasks, one per line, `[gate]` on each that needs your check. Put the checks in a second file.
+3. Rate the difficulty, one point for each yes: more than three files; design choices needed; no example
+   to copy; code checks cannot verify it; cause or requirements unclear.
+4. Read the usage (`usage.py check`), then `dispatch TASK --agent A --type T --difficulty N --title TEXT --steps FILE --checks FILE`.
+5. Check the printed prompt against the request. Start the subagent with the printed model and prompt.
+6. On `wait`, check the evidence, then `subtask_gate TASK pass`, or `subtask_gate TASK fail --cause work|subtask --reason TEXT [--amend TEXT]`. Resume the subagent.
+7. When the task is done, dispatch nothing new: start the reviewer on `TASK.validate` with the same commands.
+8. If validation fails: `subtask_gate TASK fail --pos N --cause work --reason TEXT`.
+9. Score it: `usage.py record TASK 1-5`. Then `close TASK`.
+
+## Subagent
+
+1. `subtask_begin TASK`. Do only the subtask it prints.
+2. `subtask_complete TASK --note TEXT --evidence PATH`.
+3. On `continue`, go to step 1. On `wait` or `done`, return what it printed and stop.
+
+## Rules
+
+- A subagent never runs `subtask_gate`, `close` or `usage.py record`. Reason: work checked by its author is not checked.
+- A failed subtask reopens it and every later one. Reason: later work was built on it.
