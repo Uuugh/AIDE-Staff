@@ -15,7 +15,7 @@ Quality = 1 + half of the total, rounded down (total 0 to 8 gives 1 to 5).
 ## Rules
 - The grader is not the model that did the work. Reason: judges favor their own output.
 - Ignore length and confident wording. Reason: judges favor longer answers.
-- Compare two models pairwise on the same task, with names hidden. Then swap the order and judge again.
+- Compare two models pairwise on the same task, with names hidden. Then swap the order and judge again. Reason: hidden names stop bias toward a model.
   Call a tie when the two judgements differ. Reason: order changes the result.
 - The user checks some scores by hand. Reason: an uncalibrated judge drifts.
 
