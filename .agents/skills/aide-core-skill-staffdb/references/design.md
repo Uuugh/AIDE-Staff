@@ -36,7 +36,7 @@ The assistant saves context with `handoff.sh` after each of its subtasks.
 | `staff.db` | the database (never call it "store") |
 | `aide-staff-db` | the container meant to own it |
 | `dashboard` | table (task_id, cleared), read by the website only |
-| `aide-core-skill-staffdb` | read, write, edit |
+| `aide-core-skill-staffdb` | read, edit, clear, unclear (dispatch writes) |
 | `aide-core-skill-task` | dispatch, subtask_begin, subtask_complete, subtask_gate, close |
 | `aide-core-skill-usage` | check, pick, record (replaces aide-manage-usage) |
 
