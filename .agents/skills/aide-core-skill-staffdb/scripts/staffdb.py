@@ -15,13 +15,21 @@ import sys
 
 ID_OK = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$')
 # Columns added to the task table. The old tools name their columns, so they keep working.
-TASK_COLUMNS = (('type', 'TEXT'), ('difficulty', 'INTEGER'), ('model', 'TEXT'), ('parent', 'TEXT'))
+TASK_COLUMNS = (('type', 'TEXT'), ('difficulty', 'INTEGER'), ('model', 'TEXT'), ('parent', 'TEXT'),
+                ('phase', 'TEXT'))   # open, validating, closed; state stays open or filed
+# task and history must stay as the old tools create them: one database, both readers.
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS task (id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '',
-       agent TEXT NOT NULL, created TEXT NOT NULL, flow TEXT NOT NULL DEFAULT 'todo',
-       source TEXT NOT NULL DEFAULT '', sha TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'open')""",
-    """CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL,
-       at TEXT NOT NULL, actor TEXT NOT NULL, event TEXT NOT NULL, text TEXT NOT NULL DEFAULT '')""",
+       agent TEXT NOT NULL, created TEXT NOT NULL,
+       state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'filed')),
+       flow TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', sha TEXT NOT NULL DEFAULT '')""",
+    """CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT,
+       task_id TEXT NOT NULL REFERENCES task(id), ts TEXT NOT NULL, actor TEXT NOT NULL,
+       event TEXT NOT NULL, text TEXT NOT NULL DEFAULT '')""",
+    """CREATE TRIGGER IF NOT EXISTS history_no_update BEFORE UPDATE ON history
+       BEGIN SELECT RAISE(ABORT, 'history is append only'); END""",
+    """CREATE TRIGGER IF NOT EXISTS history_no_delete BEFORE DELETE ON history
+       BEGIN SELECT RAISE(ABORT, 'history is append only'); END""",
     """CREATE TABLE IF NOT EXISTS subtask (task_id TEXT NOT NULL, pos INTEGER NOT NULL, body TEXT NOT NULL,
        gate INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'open', note TEXT NOT NULL DEFAULT '',
        evidence TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '', PRIMARY KEY (task_id, pos))""",
@@ -101,7 +109,7 @@ def line(text, limit=4000):
 
 
 def log(c, task, actor, event, text=''):
-    c.execute('INSERT INTO history (task_id, at, actor, event, text) VALUES (?, ?, ?, ?, ?)',
+    c.execute('INSERT INTO history (task_id, ts, actor, event, text) VALUES (?, ?, ?, ?, ?)',
               (task, now(), actor, event, text))
 
 
@@ -123,8 +131,8 @@ def create(c, task, title, agent, steps, type_, difficulty, model, parent=None):
         raise Refuse('a task needs at least one subtask')
     if c.execute('SELECT 1 FROM task WHERE id = ?', (task,)).fetchone():
         raise Refuse('task exists: %s' % task)
-    c.execute("INSERT INTO task (id, title, agent, created, flow, type, difficulty, model, parent) "
-              "VALUES (?, ?, ?, ?, 'task', ?, ?, ?, ?)",
+    c.execute("INSERT INTO task (id, title, agent, created, flow, type, difficulty, model, parent, phase) "
+              "VALUES (?, ?, ?, ?, 'task', ?, ?, ?, ?, 'open')",
               (task, line(title, 200), check_word(agent, 'agent'), now(), check_word(type_, 'type'),
                check_difficulty(difficulty), check_word(model, 'model'), parent))
     for pos, (body, gate) in enumerate(steps, 1):
@@ -140,11 +148,11 @@ def describe(c, task=None):
     if task:
         rows = [task_row(c, task)]
     else:
-        rows = c.execute("SELECT * FROM task WHERE flow = 'task' AND state != 'closed' ORDER BY id").fetchall()
+        rows = c.execute("SELECT * FROM task WHERE flow = 'task' AND phase != 'closed' ORDER BY id").fetchall()
     out = []
     for t in rows:
         out.append('%s [%s] %s type=%s difficulty=%s model=%s %s' % (
-            t['id'], t['state'], t['agent'], t['type'], t['difficulty'], t['model'], t['title']))
+            t['id'], t['phase'] or t['state'], t['agent'], t['type'], t['difficulty'], t['model'], t['title']))
         for s in subtasks(c, t['id']):
             out.append('  %d %s%s %s' % (s['pos'], s['state'], ' [gate]' if s['gate'] else '', s['body']))
     return out

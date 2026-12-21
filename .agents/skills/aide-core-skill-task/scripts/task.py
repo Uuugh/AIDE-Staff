@@ -78,7 +78,7 @@ def current(c, task):
 def open_validation(c, t):
     """All work subtasks passed: the task waits for its validate task and a score."""
     task = t['id']
-    c.execute("UPDATE task SET state = 'validating' WHERE id = ?", (task,))
+    c.execute("UPDATE task SET phase = 'validating' WHERE id = ?", (task,))
     if t['parent'] is None:
         checks = c.execute('SELECT body, gate FROM subtask WHERE task_id = ? ORDER BY pos',
                            (task + '#checks',)).fetchall()
@@ -94,7 +94,7 @@ def finish_if_done(c, task):
         return 'continue'
     t = task_row(c, task)
     if t['parent'] is not None:
-        c.execute("UPDATE task SET state = 'closed' WHERE id = ?", (task,))
+        c.execute("UPDATE task SET phase = 'closed', state = 'filed' WHERE id = ?", (task,))
         log(c, task, 'staff.db', 'validated')
         return 'done: validation passed; record the score and close %s' % t['parent']
     open_validation(c, t)
@@ -120,8 +120,8 @@ def dispatch(c, task, o):
 
 def begin(c, task, o):
     t = task_row(c, task)
-    if t['flow'] != 'task' or t['state'] != 'open':
-        raise Refuse('task %s is %s' % (task, t['state']))
+    if t['flow'] != 'task' or t['phase'] != 'open':
+        raise Refuse('task %s is %s' % (task, t['phase']))
     s = current(c, task)
     if s['state'] == 'waiting':
         raise Refuse('subtask %d waits for the assistant' % s['pos'])
@@ -142,8 +142,8 @@ def begin(c, task, o):
 
 def complete(c, task, o):
     t = task_row(c, task)
-    if t['flow'] != 'task' or t['state'] != 'open':
-        raise Refuse('task %s is %s' % (task, t['state']))
+    if t['flow'] != 'task' or t['phase'] != 'open':
+        raise Refuse('task %s is %s' % (task, t['phase']))
     s = current(c, task)
     if s['state'] != 'active':
         raise Refuse('subtask %d is %s; run subtask_begin first' % (s['pos'], s['state']))
@@ -165,8 +165,8 @@ def complete(c, task, o):
 
 def gate(c, task, verdict, o):
     t = task_row(c, task)
-    if t['flow'] != 'task' or t['state'] == 'closed':
-        raise Refuse('task %s is %s' % (task, t['state']))
+    if t['flow'] != 'task' or t['phase'] == 'closed':
+        raise Refuse('task %s is %s' % (task, t['phase']))
     if verdict == 'pass':
         s = current(c, task)
         if o or s is None or s['state'] != 'waiting':
@@ -197,7 +197,7 @@ def gate(c, task, verdict, o):
     c.execute("UPDATE subtask SET state = 'open' WHERE task_id = ? AND pos >= ?", (task, s['pos']))
     c.execute('UPDATE subtask SET body = ?, reason = ? WHERE task_id = ? AND pos = ?', (body, reason, task, s['pos']))
     c.execute('UPDATE run SET ended = ? WHERE task_id = ? AND ended IS NULL', (staffdb.now(), task))
-    c.execute("UPDATE task SET state = 'open' WHERE id = ?", (task,))
+    c.execute("UPDATE task SET phase = 'open' WHERE id = ?", (task,))
     for table, column in (('task', 'id'), ('subtask', 'task_id'), ('dashboard', 'task_id'), ('score', 'task_id')):
         # The old verdict and score are void. History keeps them.
         c.execute('DELETE FROM %s WHERE %s = ?' % (table, column), (child(task) if table != 'score' else task,))
@@ -210,14 +210,14 @@ def close(c, task):
     t = task_row(c, task)
     if t['flow'] != 'task' or t['parent'] is not None:
         raise Refuse('close takes a dispatched task, not %s' % task)
-    if t['state'] != 'validating':
-        raise Refuse('task %s is %s' % (task, t['state']))
-    v = c.execute('SELECT state FROM task WHERE id = ?', (child(task),)).fetchone()
-    if v is None or v['state'] != 'closed':
+    if t['phase'] != 'validating':
+        raise Refuse('task %s is %s' % (task, t['phase']))
+    v = c.execute('SELECT phase FROM task WHERE id = ?', (child(task),)).fetchone()
+    if v is None or v['phase'] != 'closed':
         raise Refuse('validation has not passed: %s' % child(task))
     if not c.execute('SELECT 1 FROM score WHERE task_id = ?', (task,)).fetchone():
         raise Refuse('no quality score: usage.py record %s 1-5' % task)
-    c.execute("UPDATE task SET state = 'closed' WHERE id = ?", (task,))
+    c.execute("UPDATE task SET phase = 'closed', state = 'filed' WHERE id = ?", (task,))
     log(c, task, 'assistant', 'close')
     paths = [s['evidence'] for s in subtasks(c, task) if s['evidence']]
     return ['closed %s' % task] + ['evidence: %s' % p for p in dict.fromkeys(paths)]

@@ -75,8 +75,8 @@ def record(c, task, quality):
     t = staffdb.task_row(c, task)
     if str(quality) not in ('1', '2', '3', '4', '5'):
         raise staffdb.Refuse('quality must be 1 to 5, got %r' % quality)
-    if t['state'] != 'validating':
-        raise staffdb.Refuse('task %s is %s; score it after its last subtask' % (task, t['state']))
+    if t['phase'] != 'validating':
+        raise staffdb.Refuse('task %s is %s; score it after its last subtask' % (task, t['phase']))
     c.execute('INSERT OR REPLACE INTO score (task_id, model, quality, at) VALUES (?, ?, ?, ?)',
               (task, t['model'], int(quality), staffdb.now()))
     staffdb.log(c, task, 'usage', 'score', str(quality))

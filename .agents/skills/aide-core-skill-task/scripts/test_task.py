@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Known results and attacks. Run: python3 -I test_task.py  (AIDE_REAL_DB=copy.db also checks an upgrade)"""
+import concurrent.futures
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SKILLS = os.path.join(HERE, '..', '..')
+TOOLS = {n: os.path.join(SKILLS, 'aide-core-skill-%s' % n, 'scripts', f)
+         for n, f in (('task', 'task.py'), ('usage', 'usage.py'), ('staffdb', 'staffdb.py'))}
+OLD = os.path.join(SKILLS, 'aide-assistant-skill-todo', 'scripts', 'staffdb.py')
+failed, passed = [], 0
+tmp = tempfile.mkdtemp()
+env = dict(os.environ, AIDE_STATE_DIR=os.path.join(tmp, 'state'))
+
+
+def run(tool, *args):
+    p = subprocess.run([sys.executable, '-I', TOOLS.get(tool, tool), *args], env=env, capture_output=True, text=True)
+    return p.returncode, p.stdout + p.stderr
+
+
+def expect(name, code, text, tool, *args):
+    global passed
+    got, out = run(tool, *args)
+    if got == code and text in out and 'Traceback' not in out:
+        passed += 1
+    else:
+        failed.append('%s: exit %d want %d, want %r in: %s' % (name, got, code, text, out.strip()[-600:]))
+    return out
+
+
+def write(name, text):
+    path = os.path.join(tmp, name)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text)
+    return path
+
+
+def sql(q):
+    c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
+    try:
+        return c.execute(q).fetchall()
+    finally:
+        c.close()
+
+
+steps = write('steps.txt', '# comment\nWrite a.txt\nWrite b.txt [gate]\nWrite c.txt\n')
+evid = write('a.txt', 'x')
+
+
+def dispatch(task, **o):
+    d = dict(agent='coder', type='code', difficulty='2', title='Demo', steps=steps)
+    d.update(o)
+    return ['dispatch', task] + [x for k, v in d.items() for x in ('--' + k, v)]
+
+
+def old_lines(text):
+    """The old status output without the tasks this test adds (they have no old workflow)."""
+    return [x for x in text.splitlines() if not x.endswith('no workflow loaded') and not x.startswith('old1 ')]
+
+
+# the whole suite runs on a copy of the real database when one is given
+real = os.environ.get('AIDE_REAL_DB')
+if real:
+    os.makedirs(env['AIDE_STATE_DIR'])
+    shutil.copy(real, os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
+    before = old_lines(run(OLD, 'status')[1])
+
+# dispatch
+out = expect('dispatch', 0, 'model: claude-agent/haiku', 'task', *dispatch('t1'))
+assert_hidden = 'Write b.txt' not in out
+failed += [] if assert_hidden else ['prompt leaks the subtask list']
+failed += [] if sql("SELECT cleared FROM dashboard WHERE task_id='t1'") == [(0,)] else ['no dashboard row']
+expect('duplicate', 1, 'task exists', 'task', *dispatch('t1'))
+for bad in ('6', '-1', '2.5', '', 'x', '02'):
+    expect('difficulty %r' % bad, 1, '', 'task', *dispatch('bad', difficulty=bad))
+for bad in ('a b', '../x', "x';DROP TABLE task;--", '', '-x', 'a.b', 'a#checks', 'x' * 200):
+    expect('task id %r' % bad[:20], 1, 'refused', 'task', *dispatch(bad))
+expect('empty steps', 1, 'at least one', 'task', *dispatch('e', steps=write('empty', '# only\n\n')))
+expect('gate-only line', 1, 'empty', 'task', *dispatch('e', steps=write('g', '[gate]\n')))
+expect('missing file', 1, 'store error', 'task', *dispatch('e', steps='/no/such'))
+failed += [] if sql("SELECT COUNT(*) FROM task WHERE flow='task'") == [(1,)] else ['a refused dispatch left rows']
+failed += [] if sql("SELECT COUNT(*) FROM dashboard") == [(1,)] else ['a refused dispatch left a dashboard row']
+
+# order: nothing out of turn
+expect('complete before begin', 1, 'subtask_begin first', 'task', 'subtask_complete', 't1', '--note', 'n')
+expect('gate before work', 1, 'waits for a gate', 'task', 'subtask_gate', 't1', 'pass')
+expect('close early', 1, 'is open', 'task', 'close', 't1')
+expect('score early', 1, 'after its last', 'usage', 'record', 't1', '5')
+expect('unknown task', 1, 'no such task', 'task', 'subtask_begin', 'nope')
+out = expect('begin 1', 0, 'subtask 1/3: Write a.txt', 'task', 'subtask_begin', 't1', '--quota', '50')
+expect('begin again', 0, 'subtask 1/3', 'task', 'subtask_begin', 't1', '--quota', '50')
+failed += [] if sql("SELECT COUNT(*) FROM run") == [(1,)] else ['repeated begin started a second run']
+expect('bad quota', 1, 'percent', 'task', 'subtask_complete', 't1', '--note', 'n', '--quota', 'nan')
+expect('empty note', 1, '--note', 'task', 'subtask_complete', 't1', '--note', '   ')
+expect('false evidence', 1, 'no such evidence', 'task', 'subtask_complete', 't1', '--note', 'n', '--evidence', '/no')
+expect('complete 1', 0, 'continue', 'task', 'subtask_complete', 't1', '--note', "it's\ndone; DROP", '--evidence', evid,
+       '--quota', '48')
+failed += [] if sql("SELECT pct_start - pct_end FROM run") == [(2.0,)] else ['cost not recorded']
+expect('double complete', 1, 'subtask_begin first', 'task', 'subtask_complete', 't1', '--note', 'again')
+expect('begin 2', 0, 'subtask 2/3 [gate]', 'task', 'subtask_begin', 't1')
+expect('complete 2 gated', 0, 'wait', 'task', 'subtask_complete', 't1', '--note', 'b')
+expect('cannot walk past gate', 1, 'waits for the assistant', 'task', 'subtask_begin', 't1')
+expect('cannot complete gate', 1, 'is waiting', 'task', 'subtask_complete', 't1', '--note', 'b')
+expect('fail needs cause', 1, '--cause', 'task', 'subtask_gate', 't1', 'fail', '--reason', 'r')
+expect('fail needs reason', 1, '--reason', 'task', 'subtask_gate', 't1', 'fail', '--cause', 'work')
+expect('pass takes no options', 1, 'no options', 'task', 'subtask_gate', 't1', 'pass', '--amend', 'x')
+expect('fail with amend', 0, 'cause: subtask', 'task', 'subtask_gate', 't1', 'fail', '--cause', 'subtask',
+       '--reason', 'vague', '--amend', 'Write b.txt with one line')
+out = expect('amended is sent', 0, 'Write b.txt with one line', 'task', 'subtask_begin', 't1')
+failed += [] if 'it failed before: vague' in out else ['reason not sent']
+expect('complete 2', 0, 'wait', 'task', 'subtask_complete', 't1', '--note', 'b2')
+expect('pass', 0, 'resume the subagent', 'task', 'subtask_gate', 't1', 'pass')
+expect('pass twice', 1, 'waits for a gate', 'task', 'subtask_gate', 't1', 'pass')
+run('task', 'subtask_begin', 't1')
+expect('last subtask', 0, 'start the reviewer on task t1.validate', 'task', 'subtask_complete', 't1', '--note', 'c')
+
+# validation
+expect('close before validation', 1, 'validation has not passed', 'task', 'close', 't1')
+expect('reviewer sees work', 0, 'work under review', 'task', 'subtask_begin', 't1.validate')
+expect('verdict is gated', 0, 'wait', 'task', 'subtask_complete', 't1.validate', '--note', 'fail: b is wrong')
+expect('validation fail needs pos', 1, '--pos', 'task', 'subtask_gate', 't1', 'fail', '--cause', 'work', '--reason', 'r')
+expect('validation fail', 0, 'failed t1 2', 'task', 'subtask_gate', 't1', 'fail', '--cause', 'work', '--reason', 'b',
+       '--pos', '2')
+failed += [] if sql("SELECT COUNT(*) FROM task WHERE id='t1.validate'") == [(0,)] else ['old verdict kept']
+for note in ('b3', 'c3'):
+    run('task', 'subtask_begin', 't1')
+    run('task', 'subtask_complete', 't1', '--note', note)
+    run('task', 'subtask_gate', 't1', 'pass')
+run('task', 'subtask_begin', 't1.validate')
+run('task', 'subtask_complete', 't1.validate', '--note', 'pass')
+expect('pass verdict', 0, 'validation passed', 'task', 'subtask_gate', 't1.validate', 'pass')
+expect('close without score', 1, 'no quality score', 'task', 'close', 't1')
+for bad in ('0', '6', '3.5', 'good'):
+    expect('quality %r' % bad, 1, 'quality', 'usage', 'record', 't1', bad)
+expect('record', 0, 'quality 4', 'usage', 'record', 't1', '4')
+expect('close validate child', 1, 'not t1.validate', 'task', 'close', 't1.validate')
+expect('close', 0, 'closed t1', 'task', 'close', 't1')
+expect('close twice', 1, 'is closed', 'task', 'close', 't1')
+expect('gate after close', 1, 'is closed', 'task', 'subtask_gate', 't1', 'fail', '--cause', 'work', '--reason', 'r', '--pos', '1')
+expect('begin after close', 1, 'is closed', 'task', 'subtask_begin', 't1')
+
+# usage
+expect('pick uses score', 0, 'quality 4.0', 'usage', 'pick', 'code', '2')
+expect('other difficulty, ladder', 0, 'ladder order', 'usage', 'pick', 'code', '5')
+expect('reading', 0, '5% left', 'usage', 'check', 'anthropic', 'week', '5', '2099-01-01T00:00:00Z')
+expect('exhausted skipped', 0, 'google/', 'usage', 'pick', 'code', '2')
+expect('reset passed', 0, 'left', 'usage', 'check', 'anthropic', 'week', '5', '2000-01-01T00:00:00Z')
+expect('reset counts again', 0, 'claude-agent', 'usage', 'pick', 'code', '2')
+run('usage', 'check', 'anthropic', 'week', '1')
+run('usage', 'check', 'google', 'day', '0')
+expect('nothing left', 1, 'no provider', 'usage', 'pick', 'code', '2')
+for bad in ('101', '-1', 'inf', 'nan', 'x'):
+    expect('pct %r' % bad, 1, 'percent', 'usage', 'check', 'x', 'y', bad)
+expect('bad time', 1, 'bad time', 'usage', 'check', 'x', 'y', '5', 'tomorrow')
+
+# staffdb and dashboard
+expect('read', 0, 't1 [closed]', 'staffdb', 'read', 't1')
+expect('clear', 0, '', 'staffdb', 'clear', 't1')
+failed += [] if sql("SELECT cleared, (SELECT phase FROM task WHERE id='t1') FROM dashboard WHERE task_id='t1'") == [(1, 'closed')] else ['clear changed more than the view']
+expect('edit state refused', 1, 'only title', 'staffdb', 'edit', 't1', 'state', 'open')
+expect('edit column injection', 1, 'only title', 'staffdb', 'edit', 't1', "title=1, state", 'x')
+expect('usage error', 2, 'usage', 'task', 'subtask_gate', 't1')
+
+# race: ten workers, one subtask
+run('usage', 'check', 'anthropic', 'week', '90')
+run('task', *dispatch('race'))
+with concurrent.futures.ThreadPoolExecutor(10) as ex:
+    codes = [r[0] for r in ex.map(lambda _: run('task', 'subtask_begin', 'race'), range(10))]
+failed += [] if codes == [0] * 10 and sql("SELECT COUNT(*) FROM run WHERE task_id='race'") == [(1,)] else ['race begin %s' % codes]
+with concurrent.futures.ThreadPoolExecutor(10) as ex:
+    codes = sorted(r[0] for r in ex.map(lambda _: run('task', 'subtask_complete', 'race', '--note', 'n'), range(10)))
+failed += [] if codes == [0] + [1] * 9 else ['race complete %s' % codes]
+
+# old tool and new on one database
+expect('old tool still runs', 0, '', OLD, 'status')
+expect('old assign', 0, '', OLD, 'assign', 'old1', 'aide-coder', 'x')
+
+failed += [] if sql('PRAGMA integrity_check') == [('ok',)] else ['integrity']
+if real:
+    failed += [] if old_lines(run(OLD, 'status')[1]) == before else ['the run changed old tasks']
+    print('real db: %d old status lines unchanged' % len(before))
+
+shutil.rmtree(tmp)
+print('pass=%d fail=%d' % (passed, len(failed)))
+print('\n'.join(failed))
+sys.exit(1 if failed else 0)
