@@ -129,6 +129,7 @@ def begin(c, task, o):
     if s['reason']:
         out.append('it failed before: %s' % s['reason'])
     if t['parent'] is not None:
+        out.append('start your note with PASS or FAIL')
         out.append('work under review:')
         out += ['  %d %s | note: %s | evidence: %s' % (w['pos'], w['body'], w['note'], w['evidence'])
                 for w in subtasks(c, t['parent'])]
@@ -150,6 +151,8 @@ def complete(c, task, o):
     note, evidence = line(o['note'], 500), line(o.get('evidence', ''), 500)
     if not note:
         raise Refuse('--note is empty')
+    if t['parent'] is not None and not note.startswith(('PASS', 'FAIL')):
+        raise Refuse('a validation note starts with PASS or FAIL')
     if evidence and not os.path.exists(evidence):
         raise Refuse('no such evidence: %s' % evidence)
     evidence = os.path.abspath(evidence) if evidence else ''
@@ -171,6 +174,9 @@ def gate(c, task, verdict, o):
         s = current(c, task)
         if o or s is None or s['state'] != 'waiting':
             raise Refuse('no subtask of %s waits for a gate (pass takes no options)' % task)
+        if t['parent'] is not None and any(x['note'].startswith('FAIL') for x in subtasks(c, task)):
+            raise Refuse('the verdict is FAIL: run subtask_gate %s fail --pos N, or fail %s to redo the check'
+                         % (t['parent'], task))
         c.execute("UPDATE subtask SET state = 'passed', reason = '' WHERE task_id = ? AND pos = ?", (task, s['pos']))
         log(c, task, 'assistant', 'pass', str(s['pos']))
         word = finish_if_done(c, task)

@@ -122,7 +122,8 @@ expect('last subtask', 0, 'start the reviewer on task t1.validate', 'task', 'sub
 # validation
 expect('close before validation', 1, 'validation has not passed', 'task', 'close', 't1')
 expect('reviewer sees work', 0, 'work under review', 'task', 'subtask_begin', 't1.validate')
-expect('verdict is gated', 0, 'wait', 'task', 'subtask_complete', 't1.validate', '--note', 'fail: b is wrong')
+expect('verdict is gated', 0, 'wait', 'task', 'subtask_complete', 't1.validate', '--note', 'FAIL b is wrong')
+expect('cannot pass a FAIL verdict', 1, 'verdict is FAIL', 'task', 'subtask_gate', 't1.validate', 'pass')
 expect('validation fail needs pos', 1, '--pos', 'task', 'subtask_gate', 't1', 'fail', '--cause', 'work', '--reason', 'r')
 expect('validation fail', 0, 'failed t1 2', 'task', 'subtask_gate', 't1', 'fail', '--cause', 'work', '--reason', 'b',
        '--pos', '2')
@@ -132,7 +133,8 @@ for note in ('b3', 'c3'):
     run('task', 'subtask_complete', 't1', '--note', note)
     run('task', 'subtask_gate', 't1', 'pass')
 run('task', 'subtask_begin', 't1.validate')
-run('task', 'subtask_complete', 't1.validate', '--note', 'pass')
+expect('verdict word needed', 1, 'PASS or FAIL', 'task', 'subtask_complete', 't1.validate', '--note', 'looks fine')
+run('task', 'subtask_complete', 't1.validate', '--note', 'PASS ran it')
 expect('pass verdict', 0, 'validation passed', 'task', 'subtask_gate', 't1.validate', 'pass')
 expect('close without score', 1, 'no quality score', 'task', 'close', 't1')
 for bad in ('0', '6', '3.5', 'good'):
@@ -183,9 +185,9 @@ for attempt in (1, 2):
     run('task', 'subtask_begin', 'own')
     expect('own checks %d' % attempt, 0, 'start the reviewer', 'task', 'subtask_complete', 'own', '--note', 'n')
     expect('first check %d' % attempt, 0, 'subtask 1/2: Check one', 'task', 'subtask_begin', 'own.validate')
-    expect('first check passes %d' % attempt, 0, 'continue', 'task', 'subtask_complete', 'own.validate', '--note', 'ok')
+    expect('first check passes %d' % attempt, 0, 'continue', 'task', 'subtask_complete', 'own.validate', '--note', 'PASS')
     expect('second is gated %d' % attempt, 0, 'subtask 2/2 [gate]: Check two', 'task', 'subtask_begin', 'own.validate')
-    run('task', 'subtask_complete', 'own.validate', '--note', 'bad')
+    run('task', 'subtask_complete', 'own.validate', '--note', 'FAIL')
     expect('reject work %d' % attempt, 0, 'failed own 1', 'task', 'subtask_gate', 'own', 'fail', '--cause', 'work',
            '--reason', 'r', '--pos', '1')
 
