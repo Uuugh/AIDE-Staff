@@ -281,7 +281,22 @@ run('usage', 'check', 'google', 'day', '100')
 expect('lite still free', 0, 'flash-lite', 'usage', 'pick', 'other', '1')
 calls('gemini-3.5-flash-lite', 397)
 expect('lite at 80%, 3.8 at 75%', 0, 'gemini-3.8-flash', 'usage', 'pick', 'other', '1')
-calls('gemini-3.8-flash', 1)
+import datetime, zoneinfo
+day = datetime.datetime.now(zoneinfo.ZoneInfo('America/Los_Angeles')).strftime('%Y-%m-%d')
+box = os.path.join(tmp, 'box')
+os.makedirs(os.path.join(box, 'out'))
+write('box/out/status', '0\n')
+write('box/out/result.log', 'x\n')
+write('box/out/usage.tsv', 'gemini-3.8-flash 1\ngemini-evil $(id) 1\nbig-pickle 9\ngemini-3.8-flash -500\n')
+env['AIDE_SANDBOX_DIR'] = box
+box_sh = os.path.join(SKILLS, 'aide-core-skill-sandbox', 'scripts', 'sandbox.sh')
+for n in (1, 2):   # reading the result twice counts once
+    p = subprocess.run(['sh', box_sh, 'result'], env=env, capture_output=True, text=True)
+    failed += [] if p.returncode == 0 else ['sandbox result: %s' % p.stderr]
+with open(os.path.join(env['AIDE_STATE_DIR'], 'sandbox-calls.tsv')) as f:
+    got = f.read()
+failed += [] if got == '%s\tgemini-3.8-flash\t1\n' % day else ['bad sandbox ledger: %r' % got]
+expect('sandbox calls counted', 0, 'gemini-3.8-flash: 16 of 20', 'usage', 'check')
 expect('all spent', 1, 'no model has usage left', 'usage', 'pick', 'other', '1')
 oc.close()
 run('usage', 'check', 'anthropic', 'week', '90')
@@ -297,6 +312,14 @@ expect('third unchanged retry refused', 1, 'failed 3 times', 'task', 'subtask_ga
        '--reason', 'r')
 expect('adjusted retry allowed', 0, 'failed loop 1', 'task', 'subtask_gate', 'loop', 'fail', '--cause', 'subtask',
        '--reason', 'r', '--amend', 'Smaller loop')
+
+# findings of the hostile review
+run('task', *dispatch('rev', steps=write('r', 'Do\n')))
+as_session('ses_w', 'w begins', 0, 'subtask 1/1', 'task', 'subtask_begin', 'rev')
+as_session('ses_w', 'w completes', 0, 'start the reviewer', 'task', 'subtask_complete', 'rev', '--note', 'n')
+as_session('ses_boss', 'no score before validation', 1, 'has not passed', 'usage', 'record', 'rev', '5')
+as_session('ses_w', 'worker cannot edit', 1, 'only the assistant', 'staffdb', 'edit', 'rev', 'difficulty', '5')
+as_session('ses_w', 'worker cannot hide', 1, 'only the assistant', 'staffdb', 'clear', 'rev')
 
 # old tool and new on one database
 expect('old tool still runs', 0, '', OLD, 'status')

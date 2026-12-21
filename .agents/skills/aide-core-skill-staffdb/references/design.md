@@ -59,3 +59,11 @@ Score: code checks pass or fail; quality 1-5 by a blind grader; rework from reje
 - Stall and stop: `staffdb.py read` flags 10 idle minutes; `subtask_gate fail --pos N` stops an active subtask.
 - aide-manage-usage is not renamed. todo.sh and workflow.sh still exist. Scoring rubric not researched.
 - Gate fail then resume is unit-tested, not tried with a live subagent. Trials used a free model only.
+
+## After the hostile review and research (2026-12-21)
+- Added: score only after validation; a worker cannot edit or hide its task; 3 tries then --amend; rubric.
+- Added: Gemini calls per Pacific day, with sandbox calls (needs the image with the new aide-sandbox-run.sh).
+- Open, shown by the review: unsetting or changing OPENCODE_SESSION_ID bypasses the self-approval check.
+  Research: only a separate principal owning staff.db enforces it (aide-staff-db). Its caller identity is
+  still self-reported while the assistant and workers share a container and user.
+- Open choice for the user: should subtask_complete require evidence?

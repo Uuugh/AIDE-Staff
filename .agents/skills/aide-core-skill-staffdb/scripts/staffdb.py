@@ -285,10 +285,12 @@ def main(a):
         print('\n'.join(out) if out else 'no open tasks')
     elif a[:1] == ['edit'] and len(a) == 4:
         with transaction() as c:
+            not_the_worker(c, a[1])
             edit(c, a[1], a[2], a[3])
     elif a[:1] in (['clear'], ['unclear']) and len(a) == 2:
         with transaction() as c:
             task_row(c, a[1])
+            not_the_worker(c, a[1])
             c.execute('INSERT OR REPLACE INTO dashboard (task_id, cleared) VALUES (?, ?)',
                       (a[1], int(a[0] == 'clear')))
     else:

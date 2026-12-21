@@ -10,6 +10,7 @@ import datetime
 import os
 import subprocess
 import sys
+import zoneinfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'aide-core-skill-staffdb', 'scripts'))
@@ -58,11 +59,26 @@ def calls_today():
     return {m: int(n) for m, n in (x.rsplit(' ', 1) for x in p.stdout.splitlines() if ' ' in x)}
 
 
+def sandbox_calls():
+    """[(model id, requests)] that sandbox runs reported for this Pacific day."""
+    path = os.path.join(os.path.dirname(staffdb.db_path()), 'sandbox-calls.tsv')
+    today = datetime.datetime.now(zoneinfo.ZoneInfo('America/Los_Angeles')).strftime('%Y-%m-%d')
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            rows = [x.split('\t') for x in f.read().splitlines()]
+    except OSError:
+        return []
+    return [(r[1], int(r[2])) for r in rows if len(r) == 3 and r[0] == today and r[2].isdigit() and len(r[2]) < 6]
+
+
 def daily():
     """[(model, calls today or None, limit)] of each model with a daily limit."""
     with open(os.environ.get('AIDE_MODELS_FILE') or os.path.join(HERE, 'models.tsv'), encoding='utf-8') as f:
         rows = [x.split('\t') for x in f.read().splitlines() if x and not x.startswith('#')]
     used = calls_today()
+    if used is not None:
+        for model, n in sandbox_calls():
+            used[model] = used.get(model, 0) + n
     return [(r[0], None if used is None else used.get(r[0].split('/', 1)[-1], 0), int(r[2]))
             for r in rows if len(r) > 2 and r[2].isdigit()]
 
@@ -102,6 +118,9 @@ def record(c, task, quality):
         raise staffdb.Refuse('quality must be 1 to 5, got %r' % quality)
     if t['phase'] != 'validating':
         raise staffdb.Refuse('task %s is %s; score it after its last subtask' % (task, t['phase']))
+    v = c.execute('SELECT phase FROM task WHERE id = ?', (task + '.validate',)).fetchone()
+    if v is None or v['phase'] != 'closed':
+        raise staffdb.Refuse('validation of %s has not passed; score it after that' % task)
     c.execute('INSERT OR REPLACE INTO score (task_id, model, quality, at) VALUES (?, ?, ?, ?)',
               (task, t['model'], int(quality), staffdb.now()))
     staffdb.log(c, task, 'usage', 'score', str(quality))

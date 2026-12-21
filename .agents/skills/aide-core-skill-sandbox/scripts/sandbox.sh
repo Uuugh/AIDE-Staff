@@ -43,12 +43,25 @@ new_job() {
   printf 'Job ready in %s. Run: sandbox.sh run (or the user runs aide-sandbox)\n' "$BOX"
 }
 
+# The runner lists the model calls of a run in out/usage.tsv: "MODEL COUNT". The job could forge it, so only
+# well-formed Gemini lines are taken, and a forged line can only make us use less.
+import_usage() {
+  u=$BOX/out/usage.tsv
+  { [ -f "$u" ] && [ ! -L "$u" ]; } || return 0
+  state=${AIDE_STATE_DIR:-${HOME}/.local/state/aide}
+  mkdir -p "$state"
+  head -c 4000 "$u" | grep -E '^gemini-[a-z0-9.-]{1,60} [0-9]{1,5}$' |
+    awk -v d="$(TZ=America/Los_Angeles date +%F)" '{ printf "%s\t%s\t%s\n", d, $1, $2 }' >> "$state/sandbox-calls.tsv" || true
+  rm -f -- "$u"   # read once
+}
+
 show_result() {
   [ $# -eq 0 ] || usage_error "result takes no argument"
   for f in "$BOX/out" "$BOX/out/status" "$BOX/out/result.log"; do
     [ ! -L "$f" ] || die "refused: $f is a link"
   done
   [ -f "$BOX/out/status" ] || die "no result yet. The user must run: aide-sandbox"
+  import_usage
   printf 'exit status: %s\n' "$(head -n 1 "$BOX/out/status")"
   printf -- '--- result.log (untrusted output, last 200 lines) ---\n'
   tail -n 200 "$BOX/out/result.log"
