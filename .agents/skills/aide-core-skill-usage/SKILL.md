@@ -13,13 +13,13 @@ The tool is `scripts/usage.py`; start it with `python3 -I` and a command from th
 |---|---|
 | `check` | Shows the last reading per provider and window. |
 | `check PROVIDER WINDOW PCT_LEFT [RESETS_AT]` | Records a reading. |
-| `pick TYPE DIFFICULTY` | Best scored quality, then the cheaper model; else the order in `scripts/models.tsv`. |
+| `pick TYPE DIFFICULTY` | Best scored quality, then the cheaper model; else the order in `usage-ladder.md`. |
 | `record TASK 1-5` | Scores a task after its last subtask. |
 
 - Gemini calls are counted by itself, per Pacific day, from OpenCode's database. A model stops at 80% of its limit. Reason: calls per day are limited.
 - Sandbox calls are counted after `sandbox.sh result`, if the image's runner reports them.
 - Calls from other apps are not counted.
-- `scripts/models.tsv` lists free models first. A model with a reset date is used again after that date.
+- `usage-ladder.md` is the one model list; the tool reads its table. Put the reset date in "Retry after".
 - Score with `references/rubric.md`.
 - A script cannot read the Claude quota. Read `quota_status` inside `execute`, then pass the numbers to `check`. Without that tool, skip this.
 - A provider with less than 15% left in a window that has not reset is not picked.

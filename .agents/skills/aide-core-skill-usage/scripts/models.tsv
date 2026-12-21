@@ -1,8 +1,0 @@
-# Order of preference, free first (usage-ladder.md): model<TAB>provider<TAB>calls per day or -<TAB>not before (UTC)
-# A model with a date is used again by itself once that time has passed.
-# No OpenAI model is listed: none has been accepted yet (usage-ladder.md). Add it here when one is.
-github-copilot/auto#efficiency	copilot	-	2027-01-01T00:00:00Z
-google/gemini-3.5-flash-lite	google	500
-google/gemini-3.8-flash	google	20
-claude-agent/haiku	anthropic	-
-claude-agent/sonnet	anthropic	-

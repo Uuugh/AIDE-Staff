@@ -8,6 +8,7 @@ Exit: 0 ok, 1 refused or store error, 2 usage error.
 """
 import datetime
 import os
+import re
 import subprocess
 import sys
 import zoneinfo
@@ -71,25 +72,43 @@ def sandbox_calls():
     return [(r[1], int(r[2])) for r in rows if len(r) == 3 and r[0] == today and r[2].isdigit() and len(r[2]) < 6]
 
 
+PROVIDERS = {'github-copilot': 'copilot', 'claude-agent': 'anthropic'}
+
+
+def rows_of_ladder():
+    """[(model, provider, calls a day or None, not before or None)] from the table of usage-ladder.md, in its order.
+    A row counts when its model cell names one model in backticks. "Retry after" is none, a date, or never."""
+    path = os.environ.get('AIDE_MODELS_FILE') or os.path.join(HERE, '..', 'usage-ladder.md')
+    out = []
+    with open(path, encoding='utf-8') as f:
+        for text in f:
+            cell = [x.strip() for x in text.strip().strip('|').split('|')]
+            name = re.match(r'`([A-Za-z0-9._/#-]+)`', cell[1]) if len(cell) >= 5 else None
+            if not name or cell[-1].startswith('never'):
+                continue
+            model = re.sub(r'#low$', '', name.group(1))
+            prefix = model.split('/', 1)[0]
+            limit = re.search(r'(\d+) RPD', cell[3])
+            day = re.match(r'\d{4}-\d{2}-\d{2}', cell[-1])
+            out.append((model, PROVIDERS.get(prefix, prefix), int(limit.group(1)) if limit else None,
+                        day.group(0) + 'T00:00:00Z' if day else None))
+    return out
+
+
 def daily():
     """[(model, calls today or None, limit)] of each model with a daily limit."""
-    with open(os.environ.get('AIDE_MODELS_FILE') or os.path.join(HERE, 'models.tsv'), encoding='utf-8') as f:
-        rows = [x.split('\t') for x in f.read().splitlines() if x and not x.startswith('#')]
     used, extra = calls_today(), sandbox_calls()
     if used is None and extra:
         used = {}   # a lower bound is better than no count
     for model, n in extra:
         used[model] = used.get(model, 0) + n
-    return [(r[0], None if used is None else used.get(r[0].split('/', 1)[-1], 0), int(r[2]))
-            for r in rows if len(r) > 2 and r[2].isdigit()]
+    return [(m, None if used is None else used.get(m.split('/', 1)[-1], 0), limit)
+            for m, _, limit, _ in rows_of_ladder() if limit]
 
 
 def ladder():
-    path = os.environ.get('AIDE_MODELS_FILE') or os.path.join(HERE, 'models.tsv')
-    with open(path, encoding='utf-8') as f:
-        rows = [x.split('\t') for x in f.read().splitlines() if x and not x.startswith('#') and '\t' in x]
     t = datetime.datetime.now(datetime.timezone.utc)
-    return [(r[0], r[1]) for r in rows if len(r) < 4 or moment(r[3]) <= t]
+    return [(m, p) for m, p, _, since in rows_of_ladder() if not since or moment(since) <= t]
 
 
 def pick(c, type_, difficulty):
