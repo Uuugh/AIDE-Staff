@@ -99,7 +99,7 @@ def finish_if_done(c, task):
     t = task_row(c, task)
     if t['parent'] is not None:
         c.execute("UPDATE task SET phase = 'closed', state = 'filed' WHERE id = ?", (task,))
-        log(c, task, 'staff.db', 'validated')
+        log(c, task, 'staff.db', 'validated', level='info')
         return 'done: validation passed; record the score and close %s' % t['parent']
     open_validation(c, t)
     return 'done: start the reviewer on task %s' % child(task)
@@ -146,7 +146,9 @@ def begin(c, task, o):
         c.execute("UPDATE subtask SET state = 'active' WHERE task_id = ? AND pos = ?", (task, s['pos']))
         c.execute('INSERT INTO run (task_id, pos, model, started, pct_start, session, tok_start) VALUES (?, ?, ?, ?, ?, ?, ?)',
                   (task, s['pos'], t['model'], staffdb.now(), quota_of(o), staffdb.session(), staffdb.token_count()))
-        log(c, task, t['agent'], 'begin', str(s['pos']))
+        log(c, task, t['agent'], 'begin', str(s['pos']), 'info')
+    else:
+        log(c, task, t['agent'], 'begin', str(s['pos']), 'debug')
     return out
 
 
@@ -172,7 +174,8 @@ def complete(c, task, o):
               (staffdb.now(), quota_of(o), staffdb.token_count(), task, s['pos']))
     c.execute('UPDATE subtask SET state = ?, note = ?, evidence = ? WHERE task_id = ? AND pos = ?',
               ('waiting' if s['gate'] else 'passed', note, evidence, task, s['pos']))
-    log(c, task, t['agent'], 'complete', '%d: %s' % (s['pos'], note))
+    level = 'error' if (t['parent'] is not None and note.startswith('FAIL')) else 'info'
+    log(c, task, t['agent'], 'complete', '%d: %s' % (s['pos'], note), level)
     if s['gate']:
         return ['wait: subtask %d needs the assistant (subtask_gate %s pass|fail)' % (s['pos'], task)]
     return [finish_if_done(c, task)]
@@ -191,7 +194,7 @@ def gate(c, task, verdict, o):
             raise Refuse('the verdict is FAIL: run subtask_gate %s fail --pos N, or fail %s to redo the check'
                          % (t['parent'], task))
         c.execute("UPDATE subtask SET state = 'passed', reason = '' WHERE task_id = ? AND pos = ?", (task, s['pos']))
-        log(c, task, 'assistant', 'pass', str(s['pos']))
+        log(c, task, 'assistant', 'pass', str(s['pos']), 'info')
         word = finish_if_done(c, task)
         return ['passed %s %d' % (task, s['pos']),
                 'resume the subagent: run subtask_begin %s' % task if word == 'continue' else word]
@@ -223,9 +226,9 @@ def gate(c, task, verdict, o):
     for table, column in (('task', 'id'), ('subtask', 'task_id'), ('dashboard', 'task_id'), ('score', 'task_id')):
         # The old verdict and score are void. History keeps them.
         c.execute('DELETE FROM %s WHERE %s = ?' % (table, column), (child(task) if table != 'score' else task,))
-    log(c, task, 'assistant', 'fail', '%d cause=%s: %s' % (s['pos'], o['cause'], reason))
+    log(c, task, 'assistant', 'fail', '%d cause=%s: %s' % (s['pos'], o['cause'], reason), 'warning')
     if body != s['body']:   # after the fail, so the new text starts with no tries against it
-        log(c, task, 'assistant', 'amend', '%d was: %s' % (s['pos'], s['body']))
+        log(c, task, 'assistant', 'amend', '%d was: %s' % (s['pos'], s['body']), 'warning')
     return ['failed %s %d (cause: %s)' % (task, s['pos'], o['cause']),
             'resume the subagent: run subtask_begin %s' % task]
 
@@ -243,7 +246,7 @@ def close(c, task):
     if not c.execute('SELECT 1 FROM score WHERE task_id = ?', (task,)).fetchone():
         raise Refuse('no quality score: usage.py record %s 1-5' % task)
     c.execute("UPDATE task SET phase = 'closed', state = 'filed' WHERE id = ?", (task,))
-    log(c, task, 'assistant', 'close')
+    log(c, task, 'assistant', 'close', 'info')
     paths = [s['evidence'] for s in subtasks(c, task) if s['evidence']]
     return ['closed %s' % task, staffdb.tokens_line(c, task)] + ['evidence: %s' % p for p in dict.fromkeys(paths)]
 
