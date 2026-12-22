@@ -13,12 +13,16 @@ subagent:
 FILE: one subtask per line; a line ending in [gate] waits for the assistant. # starts a comment.
 The validate task TASK.validate appears after the last subtask. Its last subtask is a gate.
 Exit: 0 ok, 1 refused or store error, 2 usage error.
+A free model refuses a prompt with a secret or personal data.
 """
 import os
 import shlex
+import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PII_CHECK = os.path.join(HERE, '..', '..', 'aide-core-skill-pii', 'scripts', 'pii-check.sh')
 for _s in ('staffdb', 'usage'):
     sys.path.insert(0, os.path.join(HERE, '..', '..', 'aide-core-skill-%s' % _s, 'scripts'))
 import staffdb  # noqa: E402
@@ -109,6 +113,22 @@ def quota_of(o):
     return usage.pct(o['quota']) if 'quota' in o else None
 
 
+def refuse_pii(text):
+    """Refuse a free-model prompt when the local PII check finds anything."""
+    fd, path = tempfile.mkstemp(prefix='aide-pii-')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8', errors='surrogateescape') as f:
+            f.write(text)
+        p = subprocess.run(['sh', PII_CHECK, path], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
+    finally:
+        os.unlink(path)
+    if p.returncode == 10:
+        raise Refuse('personal data or a secret in the prompt: use --private yes')
+    if p.returncode != 0:
+        raise Refuse('pii check failed')
+
+
 def dispatch(c, task, o):
     if '.' in task:
         raise Refuse('a task id has no dot; a dot marks its validate task')
@@ -118,13 +138,16 @@ def dispatch(c, task, o):
     if private == 'yes' and o.get('model') and usage.is_free(o['model']):
         raise Refuse('%s is a free model; a private task never goes to one' % o['model'])
     model = o.get('model') or usage.pick(c, o['type'], o['difficulty'], private == 'yes')[0]
+    out = ['task: %s' % task, 'agent: %s' % o['agent'], 'model: %s' % model, '--- prompt ---',
+           prompt(task, line(o['title'], 200))]
+    if usage.is_free(model):
+        refuse_pii('\n'.join(out))
     staffdb.create(c, task, o['title'], o['agent'], steps_from(o['steps']), o['type'], o['difficulty'], model)
     if 'checks' in o:
         for pos, (body, gate) in enumerate(steps_from(o['checks']), 1):
             c.execute('INSERT INTO subtask (task_id, pos, body, gate) VALUES (?, ?, ?, ?)',
                       (task + '#checks', pos, line(body), int(gate)))
-    return ['task: %s' % task, 'agent: %s' % o['agent'], 'model: %s' % model, '--- prompt ---',
-            prompt(task, line(o['title'], 200))]
+    return out
 
 
 def begin(c, task, o):

@@ -394,6 +394,19 @@ expect('private dispatch', 0, 'model: m/paid', 'task', *dispatch('pv1', type='x'
 expect('private with a free model named', 1, 'never goes to one', 'task', *dispatch('pv2', type='x', model='m/free'), '--private', 'yes')
 env['AIDE_MODELS_FILE'] = write('priv2.md', rung('m/free', cost='free'))
 expect('private with only free', 1, 'no paid model', 'usage', 'pick', 'x', '1', '--private')
+
+# free models refuse secrets and personal data in the prompt
+env['AIDE_MODELS_FILE'] = write('pii.md', rung('m/free', cost='free') + rung('m/paid', cost='paid, cheapest'))
+secret = 'Task for alice.smith@example.co.uk'
+expect('free refuses a secret in the prompt', 1, 'personal data or a secret in the prompt: use --private yes',
+       'task', *dispatch('pii1', type='x', title=secret))
+failed += [] if sql("SELECT COUNT(*) FROM task WHERE id='pii1'") == [(0,)] else ['refused pii left a row']
+expect('private uses a paid model for the same prompt', 0, 'model: m/paid',
+       'task', *dispatch('pii2', type='x', title=secret), '--private', 'yes')
+expect('paid model allows the same prompt', 0, 'model: m/paid',
+       'task', *dispatch('pii3', type='x', title=secret, model='m/paid'))
+expect('free model allows clean text', 0, 'model: m/free',
+       'task', *dispatch('pii4', type='x', title='Clean title'))
 env['AIDE_MODELS_FILE'] = fixed
 
 # history levels and refusal logging (brief 3)
