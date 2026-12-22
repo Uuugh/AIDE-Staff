@@ -3,7 +3,7 @@
 
 assistant:
   task.py dispatch TASK --agent A --type T --difficulty 0-5 --title TEXT --steps FILE
-                        [--checks FILE] [--model M]
+                        [--checks FILE] [--model M] [--private yes]
   task.py subtask_gate TASK pass
   task.py subtask_gate TASK fail --cause work|subtask --reason TEXT [--amend TEXT] [--pos N]
   task.py close TASK
@@ -112,7 +112,12 @@ def quota_of(o):
 def dispatch(c, task, o):
     if '.' in task:
         raise Refuse('a task id has no dot; a dot marks its validate task')
-    model = o.get('model') or usage.pick(c, o['type'], o['difficulty'])[0]
+    private = o.get('private', 'no')
+    if private not in ('yes', 'no'):
+        raise Refuse('--private is yes or no')
+    if private == 'yes' and o.get('model') and usage.is_free(o['model']):
+        raise Refuse('%s is a free model; a private task never goes to one' % o['model'])
+    model = o.get('model') or usage.pick(c, o['type'], o['difficulty'], private == 'yes')[0]
     staffdb.create(c, task, o['title'], o['agent'], steps_from(o['steps']), o['type'], o['difficulty'], model)
     if 'checks' in o:
         for pos, (body, gate) in enumerate(steps_from(o['checks']), 1):
@@ -251,7 +256,7 @@ def main(a):
     task, rest = staffdb.check_id(rest[0]), rest[1:]
     with staffdb.transaction() as c:
         if cmd == 'dispatch':
-            out = dispatch(c, task, options(rest, ('agent', 'type', 'difficulty', 'title', 'steps', 'checks', 'model'),
+            out = dispatch(c, task, options(rest, ('agent', 'type', 'difficulty', 'title', 'steps', 'checks', 'model', 'private'),
                                             ('agent', 'type', 'difficulty', 'title', 'steps')))
         elif cmd == 'subtask_begin':
             out = begin(c, task, options(rest, ('quota',)))

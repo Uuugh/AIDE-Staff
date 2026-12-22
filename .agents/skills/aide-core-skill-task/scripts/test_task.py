@@ -71,8 +71,8 @@ if real:
     shutil.copy(real, os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
     before = old_lines(run(OLD, 'status')[1])
 
-def rung(model, after='none', note='', use='any'):
-    return '| 1 | `%s` | %s | cost | %s | %s |\n' % (model, use, note, after)
+def rung(model, after='none', note='', use='any', cost='cost'):
+    return '| 1 | `%s` | %s | %s | %s | %s |\n' % (model, use, cost, note, after)
 
 
 env['AIDE_MODELS_FILE'] = fixed = write('ladder.md', rung('claude-agent/haiku#low') + rung('claude-agent/sonnet#low')
@@ -385,6 +385,16 @@ expect('counted per provider', 0, 'b/oss:free: 0 of 3', 'usage', 'check')
 expect('spent provider skipped', 0, 'b/oss:free (', 'usage', 'pick', 'new', '1')
 expect('colon name can be dispatched', 0, 'model: b/oss:free', 'task', *dispatch('colon', type='new'))
 env['AIDE_MODELS_FILE'], env['AIDE_OPENCODE_DB'] = fixed, os.path.join(tmp, 'oc.db')
+
+# private tasks never go to a free model
+env['AIDE_MODELS_FILE'] = write('priv.md', rung('m/free', cost='free') + rung('m/paid', cost='paid, cheapest'))
+expect('normal takes the free one', 0, 'm/free', 'usage', 'pick', 'x', '1')
+expect('private skips it', 0, 'm/paid', 'usage', 'pick', 'x', '1', '--private')
+expect('private dispatch', 0, 'model: m/paid', 'task', *dispatch('pv1', type='x'), '--private', 'yes')
+expect('private with a free model named', 1, 'never goes to one', 'task', *dispatch('pv2', type='x', model='m/free'), '--private', 'yes')
+env['AIDE_MODELS_FILE'] = write('priv2.md', rung('m/free', cost='free'))
+expect('private with only free', 1, 'no paid model', 'usage', 'pick', 'x', '1', '--private')
+env['AIDE_MODELS_FILE'] = fixed
 
 # old tool and new on one database
 expect('old tool still runs', 0, '', OLD, 'status')
