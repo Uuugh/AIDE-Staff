@@ -20,6 +20,7 @@ ID_OK = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$')
 TASK_COLUMNS = (('type', 'TEXT'), ('difficulty', 'INTEGER'), ('model', 'TEXT'), ('parent', 'TEXT'),
                 ('phase', 'TEXT'))   # open, validating, closed; state stays open or filed
 # task and history must stay as the old tools create them: one database, both readers.
+HISTORY_LEVELS = ('debug', 'info', 'warning', 'error', 'critical')
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS task (id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '',
        agent TEXT NOT NULL, created TEXT NOT NULL,
@@ -27,7 +28,8 @@ SCHEMA = (
        flow TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', sha TEXT NOT NULL DEFAULT '')""",
     """CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT,
        task_id TEXT NOT NULL REFERENCES task(id), ts TEXT NOT NULL, actor TEXT NOT NULL,
-       event TEXT NOT NULL, text TEXT NOT NULL DEFAULT '')""",
+       event TEXT NOT NULL, text TEXT NOT NULL DEFAULT '',
+       level TEXT NOT NULL DEFAULT 'info' CHECK (level IN ('debug','info','warning','error','critical')))""",
     """CREATE TRIGGER IF NOT EXISTS history_no_update BEFORE UPDATE ON history
        BEGIN SELECT RAISE(ABORT, 'history is append only'); END""",
     """CREATE TRIGGER IF NOT EXISTS history_no_delete BEFORE DELETE ON history
@@ -43,6 +45,19 @@ SCHEMA = (
        quality INTEGER NOT NULL, at TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS quota (provider TEXT NOT NULL, win TEXT NOT NULL, pct_left REAL NOT NULL,
        resets_at TEXT NOT NULL DEFAULT '', read_at TEXT NOT NULL, PRIMARY KEY (provider, win))""",
+    # Refusal rows may have no task. history.task_id has a FK, so they go here (old table not altered).
+    """CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT,
+       task_id TEXT NOT NULL DEFAULT '', ts TEXT NOT NULL, actor TEXT NOT NULL,
+       event TEXT NOT NULL, text TEXT NOT NULL DEFAULT '',
+       level TEXT NOT NULL DEFAULT 'info' CHECK (level IN ('debug','info','warning','error','critical')))""",
+    """CREATE TRIGGER IF NOT EXISTS log_no_update BEFORE UPDATE ON log
+       BEGIN SELECT RAISE(ABORT, 'log is append only'); END""",
+    """CREATE TRIGGER IF NOT EXISTS log_no_delete BEFORE DELETE ON log
+       BEGIN SELECT RAISE(ABORT, 'log is append only'); END""",
+    """CREATE VIEW IF NOT EXISTS history_all AS
+       SELECT id, task_id, ts, actor, event, text, level, 'history' AS source FROM history
+       UNION ALL
+       SELECT id, task_id, ts, actor, event, text, level, 'log' AS source FROM log""",
 )
 
 
@@ -66,6 +81,10 @@ def _ready(c):
     for name, kind in TASK_COLUMNS:
         if name not in have:
             c.execute('ALTER TABLE task ADD COLUMN %s %s' % (name, kind))
+    have_h = {r['name'] for r in c.execute('PRAGMA table_info(history)')}
+    if 'level' not in have_h:
+        c.execute("ALTER TABLE history ADD COLUMN level TEXT NOT NULL DEFAULT 'info' "
+                  "CHECK (level IN ('debug','info','warning','error','critical'))")
 
 
 @contextlib.contextmanager
@@ -199,9 +218,18 @@ def line(text, limit=4000):
     return re.sub(r'[\x00-\x1f\x7f]+', ' ', text or '').strip()[:limit]
 
 
-def log(c, task, actor, event, text=''):
-    c.execute('INSERT INTO history (task_id, ts, actor, event, text) VALUES (?, ?, ?, ?, ?)',
-              (task, now(), actor, event, text))
+def log(c, task, actor, event, text='', level='info'):
+    if level not in HISTORY_LEVELS:
+        raise Refuse('bad log level: %r' % level)
+    t = task or ''
+    exists = t and c.execute('SELECT 1 FROM task WHERE id = ?', (t,)).fetchone()
+    if exists:
+        c.execute('INSERT INTO history (task_id, ts, actor, event, text, level) VALUES (?, ?, ?, ?, ?, ?)',
+                  (t, now(), actor, event, text, level))
+    else:
+        # no task row (or empty): history.task_id has FK, so store in log table with empty id.
+        c.execute('INSERT INTO log (task_id, ts, actor, event, text, level) VALUES (?, ?, ?, ?, ?, ?)',
+                  ('', now(), actor, event, line(text, 500), level))
 
 
 def task_row(c, task):
@@ -232,7 +260,7 @@ def create(c, task, title, agent, steps, type_, difficulty, model, parent=None):
         c.execute('INSERT INTO subtask (task_id, pos, body, gate) VALUES (?, ?, ?, ?)',
                   (task, pos, line(body), 1 if gate else 0))
     c.execute('INSERT INTO dashboard (task_id) VALUES (?)', (task,))
-    log(c, task, 'assistant', 'create', agent)
+    log(c, task, 'assistant', 'create', agent, 'info')
 
 
 def describe(c, task=None):
@@ -247,8 +275,13 @@ def describe(c, task=None):
         for s in subtasks(c, t['id']):
             out.append('  %d %s%s %s' % (s['pos'], s['state'], ' [gate]' if s['gate'] else '', s['body']))
         out.append('  ' + tokens_line(c, t['id']))
-        out += ['  STALLED? subtask %d: no activity for %d minutes; stop it: subtask_gate %s fail --pos %d --cause work --reason stalled'
-                % (pos, mins, t['id'], pos) for pos, mins in stalled(c, t['id'])]
+        for pos, mins in stalled(c, t['id']):
+            out.append('  STALLED? subtask %d: no activity for %d minutes; stop it: subtask_gate %s fail --pos %d --cause work --reason stalled'
+                       % (pos, mins, t['id'], pos))
+            seen = c.execute("SELECT 1 FROM history WHERE task_id = ? AND event = 'stalled' AND text = ?",
+                             (t['id'], str(pos))).fetchone()
+            if not seen:
+                log(c, t['id'], 'staff.db', 'stalled', str(pos), 'warning')
     return out
 
 
@@ -263,7 +296,32 @@ def edit(c, task, field, value):
     else:
         raise Refuse('only title, type and difficulty can be edited')
     c.execute('UPDATE task SET %s = ? WHERE id = ?' % field, (value, task))
-    log(c, task, 'assistant', 'edit', '%s=%s' % (field, value))
+    log(c, task, 'assistant', 'edit', '%s=%s' % (field, value), 'warning')
+
+
+def warn_after_refusal(task, actor, event, text, level='warning'):
+    """Write a refusal row after a rolled-back transaction, on a second connection.
+
+    A refused command rolls back. This writes the warning on a new connection.
+    """
+    t = task if (ID_OK.match(task or '') and not task.endswith('#checks')) else ''
+    try:
+        os.makedirs(os.path.dirname(db_path()), exist_ok=True)
+        c = sqlite3.connect(db_path(), timeout=30, isolation_level=None)
+        c.row_factory = sqlite3.Row
+        try:
+            c.execute('BEGIN IMMEDIATE')
+            try:
+                _ready(c)
+                log(c, t, actor, event, line(text, 500), level)
+                c.execute('COMMIT')
+            except BaseException:
+                c.execute('ROLLBACK')
+                raise
+        finally:
+            c.close()
+    except Exception:
+        pass   # logging must never hide the original refusal
 
 
 def run_cli(main):
@@ -271,9 +329,25 @@ def run_cli(main):
     try:
         sys.exit(main(sys.argv[1:]) or 0)
     except Refuse as e:
+        task = sys.argv[2] if len(sys.argv) > 2 and ID_OK.match(sys.argv[2]) else ''
+        actor = session() or 'user'
+        event = sys.argv[1] if len(sys.argv) > 1 else 'refused'
+        msg = str(e)
+        is_worker = 'not_the_worker' in msg or msg.startswith('this session worked on')
+        if is_worker:
+            level = 'critical'
+        elif 'validation' in msg.lower() or 'fail' in msg.lower():
+            level = 'error'
+        else:
+            level = 'warning'
+        warn_after_refusal(task, actor, event, msg, level)
         sys.stderr.write('refused: %s\n' % e)
         sys.exit(1)
     except (sqlite3.Error, OSError) as e:
+        task = sys.argv[2] if len(sys.argv) > 2 and ID_OK.match(sys.argv[2]) else ''
+        actor = session() or 'user'
+        event = sys.argv[1] if len(sys.argv) > 1 else 'error'
+        warn_after_refusal(task, actor, event, str(e), 'error')
         sys.stderr.write('store error: %s\n' % e)
         sys.exit(1)
 
