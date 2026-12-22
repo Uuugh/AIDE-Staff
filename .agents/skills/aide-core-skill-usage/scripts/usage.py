@@ -156,7 +156,7 @@ def record(c, task, quality):
         raise staffdb.Refuse('validation of %s has not passed; score it after that' % task)
     c.execute('INSERT OR REPLACE INTO score (task_id, model, quality, at) VALUES (?, ?, ?, ?)',
               (task, t['model'], int(quality), staffdb.now()))
-    staffdb.log(c, task, 'usage', 'score', str(quality))
+    staffdb.log(c, task, 'usage', 'score', str(quality), 'info')
 
 
 def main(a):
@@ -169,6 +169,7 @@ def main(a):
                 c.execute('INSERT OR REPLACE INTO quota VALUES (?, ?, ?, ?, ?)', (
                     staffdb.check_word(a[1], 'provider'), staffdb.check_word(a[2], 'window'), pct(a[3]),
                     resets, staffdb.now()))
+                staffdb.log(c, a[1], 'usage', 'quota', '%s %s=%s' % (a[1], a[2], a[3]), 'debug')
             rows = c.execute('SELECT * FROM quota ORDER BY provider, win').fetchall()
         for r in rows:
             print('%s %s: %g%% left, resets %s, read %s' % (
