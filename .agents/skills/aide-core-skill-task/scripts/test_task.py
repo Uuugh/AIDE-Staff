@@ -396,6 +396,94 @@ env['AIDE_MODELS_FILE'] = write('priv2.md', rung('m/free', cost='free'))
 expect('private with only free', 1, 'no paid model', 'usage', 'pick', 'x', '1', '--private')
 env['AIDE_MODELS_FILE'] = fixed
 
+# history levels and refusal logging (brief 3)
+# levels of normal events
+run('task', *dispatch('lev', steps=write('levs', 'One\nTwo [gate]\nThree\n')))
+failed += [] if sql("SELECT level FROM history WHERE task_id='lev' AND event='create'") == [('info',)] else ['create level']
+run('task', 'subtask_begin', 'lev')
+failed += [] if sql("SELECT level FROM history WHERE task_id='lev' AND event='begin'") == [('info',)] else ['begin level']
+run('task', 'subtask_begin', 'lev')  # repeated begin
+failed += [] if sql("SELECT level FROM history WHERE task_id='lev' AND event='begin' ORDER BY id") == [('info',), ('debug',)] else ['repeated begin debug']
+run('task', 'subtask_complete', 'lev', '--note', 'done')
+failed += [] if sql("SELECT level FROM history WHERE task_id='lev' AND event='complete'") == [('info',)] else ['complete level']
+run('task', 'subtask_begin', 'lev')
+run('task', 'subtask_complete', 'lev', '--note', 'done')
+expect('gate fail', 0, 'failed lev 2', 'task', 'subtask_gate', 'lev', 'fail', '--cause', 'work', '--reason', 'r')
+failed += [] if sql("SELECT level FROM history WHERE task_id='lev' AND event='fail'") == [('warning',)] else ['fail level']
+run('task', 'subtask_begin', 'lev')
+run('task', 'subtask_complete', 'lev', '--note', 'done')
+expect('amend', 0, 'failed lev 2', 'task', 'subtask_gate', 'lev', 'fail', '--cause', 'subtask', '--reason', 'r', '--amend', 'Two fixed [gate]')
+failed += [] if sql("SELECT level FROM history WHERE task_id='lev' AND event='amend' ORDER BY id DESC LIMIT 1") == [('warning',)] else ['amend level']
+run('task', 'subtask_begin', 'lev')
+run('task', 'subtask_complete', 'lev', '--note', 'done')
+expect('gate pass', 0, 'passed lev 2', 'task', 'subtask_gate', 'lev', 'pass')
+failed += [] if sql("SELECT level FROM history WHERE task_id='lev' AND event='pass'") == [('info',)] else ['pass level']
+run('task', 'subtask_begin', 'lev')
+run('task', 'subtask_complete', 'lev', '--note', 'done')
+# validation FAIL gives error-level complete
+run('task', 'subtask_begin', 'lev.validate')
+run('task', 'subtask_complete', 'lev.validate', '--note', 'FAIL bad')
+failed += [] if sql("SELECT level FROM history WHERE task_id='lev.validate' AND event='complete'") == [('error',)] else ['failed validation level']
+# close happy path for score/close levels
+run('task', *dispatch('lev2', steps=write('lev2s', 'Only\n')))
+run('task', 'subtask_begin', 'lev2')
+run('task', 'subtask_complete', 'lev2', '--note', 'ok')
+run('task', 'subtask_begin', 'lev2.validate')
+run('task', 'subtask_complete', 'lev2.validate', '--note', 'PASS good')
+run('task', 'subtask_gate', 'lev2.validate', 'pass')
+expect('score recorded', 0, 'recorded lev2 quality 4', 'usage', 'record', 'lev2', '4')
+failed += [] if sql("SELECT level FROM history WHERE task_id='lev2' AND event='score'") == [('info',)] else ['score level']
+expect('close lev2', 0, 'closed lev2', 'task', 'close', 'lev2')
+failed += [] if sql("SELECT level FROM history WHERE task_id='lev2' AND event='close'") == [('info',)] else ['close level']
+# quota reading is debug
+run('usage', 'check', 'testprov', 'week', '50')
+c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
+try:
+    q = c.execute("SELECT level, event, text, source FROM history_all WHERE event='quota'").fetchall()
+finally:
+    c.close()
+failed += [] if any(r[0] == 'debug' and r[2].startswith('testprov') for r in q) else ['quota debug level: %r' % (q,)]
+# old rows default to info (simulate old row with no level by checking default on fresh insert path is covered; check schema gives default)
+c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
+try:
+    cols = {r[1]: r for r in c.execute("PRAGMA table_info(history)").fetchall()}
+    failed += [] if 'level' in cols else ['no level column']
+    # default is info
+    failed += [] if cols['level'][4] == "'info'" else ['level default not info: %r' % (cols['level'][4],)]
+finally:
+    c.close()
+
+# refusal warning present after a refusal (rolled back command, warning logged on second connection)
+# use a bad transition that is refused: close early on t1-like task
+run('task', *dispatch('ref1', steps=write('ref1s', 'Do\n')))
+before = sql("SELECT COUNT(*) FROM history WHERE task_id='ref1'")
+expect('close refused', 1, 'is open', 'task', 'close', 'ref1')
+after = sql("SELECT level, event FROM history WHERE task_id='ref1' ORDER BY id")
+# only create + refusal warning should exist (close was rolled back / never wrote)
+failed += [] if after == [('info', 'create'), ('warning', 'close')] else ['refusal warning missing or close leaked: %r' % (after,)]
+
+# unknown task refusal goes to log table with empty task_id (history FK would reject)
+expect('unknown refused', 1, 'no such task', 'task', 'subtask_begin', 'ghost_task')
+c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
+try:
+    log_rows = c.execute("SELECT task_id, level, event, source FROM history_all WHERE source='log' AND event='subtask_begin' ORDER BY id DESC LIMIT 1").fetchall()
+    failed += [] if log_rows and log_rows[0][0] == '' and log_rows[0][1] == 'warning' else ['unknown refusal not in log: %r' % (log_rows,)]
+finally:
+    c.close()
+
+# critical on worker bypass (not_the_worker)
+run('task', *dispatch('wb', steps=write('wbs', 'Do\n')))
+as_session('ses_wb', 'wb begin', 0, 'subtask 1/1', 'task', 'subtask_begin', 'wb')
+as_session('ses_wb', 'wb complete', 0, 'start the reviewer', 'task', 'subtask_complete', 'wb', '--note', 'n')
+as_session('ses_wb', 'worker cannot close', 1, 'only the assistant', 'task', 'close', 'wb')
+failed += [] if sql("SELECT level FROM history WHERE task_id='wb' AND event='close' ORDER BY id DESC LIMIT 1") == [('critical',)] else ['worker bypass not critical']
+# worker cannot edit/clear also critical
+as_session('ses_wb', 'worker cannot edit', 1, 'only the assistant', 'staffdb', 'edit', 'wb', 'difficulty', '1')
+failed += [] if sql("SELECT level FROM history WHERE task_id='wb' AND event='edit' ORDER BY id DESC LIMIT 1") == [('critical',)] else ['worker edit not critical']
+as_session('ses_wb', 'worker cannot clear', 1, 'only the assistant', 'staffdb', 'clear', 'wb')
+# clear logs refusal on second connection too
+failed += [] if sql("SELECT level FROM history WHERE task_id='wb' AND event='clear' ORDER BY id DESC LIMIT 1") == [('critical',)] else ['worker clear not critical']
+
 # old tool and new on one database
 expect('old tool still runs', 0, '', OLD, 'status')
 expect('old assign', 0, '', OLD, 'assign', 'old1', 'aide-coder', 'x')
