@@ -20,7 +20,8 @@ One task is one branch, `task/NAME`.
    - Is there no example to copy?
    - Can code checks not verify it?
    - Is the cause or the requirement unclear?
-4. Read the usage (`usage.py check`).
+4. Decide if the task holds personal data, secrets, images or private code. If so, add `--private yes`.
+   Then read the usage (`usage.py check`).
    Then run `dispatch TASK --agent A --type T --difficulty N --title TEXT --steps FILE --checks FILE`.
 5. Check the printed prompt against the request. Start the subagent with the printed model and prompt.
 6. On `wait`, check the evidence. To pass: `subtask_gate TASK pass`. Then resume the subagent.

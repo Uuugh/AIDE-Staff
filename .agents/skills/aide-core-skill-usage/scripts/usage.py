@@ -2,7 +2,7 @@
 """What is left per provider, which model to use, and how good each run was.
 
 usage: usage.py check [PROVIDER WINDOW PCT_LEFT [RESETS_AT]]   record a reading, or show all
-       usage.py pick TYPE DIFFICULTY
+       usage.py pick TYPE DIFFICULTY [--private]   (private: never a free model)
        usage.py record TASK QUALITY(1-5)
 Exit: 0 ok, 1 refused or store error, 2 usage error.
 """
@@ -92,7 +92,8 @@ def rows_of_ladder():
             day = re.match(r'\d{4}-\d{2}-\d{2}', cell[-1])
             out.append((model, PROVIDERS.get(prefix, prefix), int(limit.group(1)) if limit else None,
                         day.group(0) + 'T00:00:00Z' if day else None,
-                        {w.strip() for w in cell[2].lower().split(',')}))
+                        {w.strip() for w in cell[2].lower().split(',')},
+                        cell[3].lower().startswith('free')))
     return out
 
 
@@ -104,23 +105,28 @@ def daily():
     for model, n in extra:   # the sandbox reports bare Gemini names
         used['google/' + model] = used.get('google/' + model, 0) + n
     return [(m, None if used is None else used.get(m.split('#', 1)[0], 0), limit)
-            for m, _, limit, _, _ in rows_of_ladder() if limit]
+            for m, _, limit, _, _, _ in rows_of_ladder() if limit]
 
 
 def ladder():
     t = datetime.datetime.now(datetime.timezone.utc)
-    return [(m, p, uses) for m, p, _, since, uses in rows_of_ladder() if not since or moment(since) <= t]
+    return [(m, p, uses, free) for m, p, _, since, uses, free in rows_of_ladder() if not since or moment(since) <= t]
 
 
-def pick(c, type_, difficulty):
+def is_free(model):
+    return any(m == model and free for m, _, _, _, _, free in rows_of_ladder())
+
+
+def pick(c, type_, difficulty, private=False):
     """(model, why). Best scored quality for this type and difficulty, then the cheaper (earlier) ladder entry, else the ladder."""
     staffdb.check_word(type_, 'type')
     difficulty = staffdb.check_difficulty(difficulty)
     out_of = exhausted(c)
     spent = {m for m, n, limit in daily() if n is not None and n >= limit * STOP_AT}
-    free = [(m, uses) for m, p, uses in ladder() if p not in out_of and m not in spent]
+    free = [(m, uses) for m, p, uses, is_free in ladder()
+            if p not in out_of and m not in spent and not (private and is_free)]
     if not free:
-        raise staffdb.Refuse('no model has usage left: under %d%% or at the daily limit' % MIN_LEFT)
+        raise staffdb.Refuse('no %smodel has usage left: under %d%% or at the daily limit' % ('paid ' if private else '', MIN_LEFT))
     # rows meant for this kind of task first, each group in ladder order; easy tasks also take the "easy" rows
     wanted = {type_, 'any'} | ({'easy'} if difficulty <= 1 else set())
     allowed = [m for m, uses in sorted(free, key=lambda f: not f[1] & wanted)]
@@ -171,9 +177,9 @@ def main(a):
             print('no reading')
         for model, n, limit in daily():
             print('%s: %s of %d calls today' % (model, 'unknown' if n is None else n, limit))
-    elif a[:1] == ['pick'] and len(a) == 3:
+    elif a[:1] == ['pick'] and len(a) in (3, 4) and a[3:] in ([], ['--private']):
         with staffdb.transaction() as c:
-            model, why = pick(c, a[1], a[2])
+            model, why = pick(c, a[1], a[2], len(a) == 4)
         print('%s (%s)' % (model, why))
     elif a[:1] == ['record'] and len(a) == 3:
         with staffdb.transaction() as c:
