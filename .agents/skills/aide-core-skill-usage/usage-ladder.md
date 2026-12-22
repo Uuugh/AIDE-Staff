@@ -9,8 +9,9 @@ Status notes record what was actually observed. Re-test before trusting old note
 | 2 | OpenAI models (`openai/*`) | any | free (ChatGPT login) | NONE ACCEPTED so far. 2026-12-14 `model_not_found: not supported when using Codex with a ChatGPT account` for `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6.1-terra`. Untested: `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-6-astra`. | never until re-tested |
 | 2a | `google/gemini-3.5-flash-lite#low` | summary, extraction | free tier listed; no quota reading; limits per project (see SKILL.md) | Added by the user 2026-12-17. For file summaries and structured extraction. 10 RPM, 250K TPM, 500 RPD (researcher-reported 2026-12-20). | none |
 | 2b | `google/gemini-3.8-flash#low` | code | free tier listed; no quota reading; limits per project (see SKILL.md) | Added by the user 2026-12-17. Candidate for coding help. 5 RPM, 250K TPM, 20 RPD (researcher-reported 2026-12-20). | none |
-| 2c | `opencode/big-pickle` | any | free (OpenCode Zen) | WORKS. Ran sandbox trials and reviews on 2026-12-21. Daily limit not published; training use not checked, so send no secrets. | none |
-| 2d | `opencode/deepseek-v4.1-flash-free` | any | free (OpenCode Zen) | In the models list on 2026-12-21. Not yet run. Same cautions as 2c. | none |
+| 2c | `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` | code, research | free (OpenRouter) | Attached 2026-12-22. 50 RPD, shared by every :free model (1000 RPD after 10 credits bought); 20 per minute. Send no secrets: training use not checked. | none |
+| 2d | `opencode/big-pickle` | any | free (OpenCode Zen) | WORKS. Ran sandbox trials and reviews on 2026-12-21. Daily limit not published; training use not checked, so send no secrets. | none |
+| 2e | `opencode/deepseek-v4.1-flash-free` | any | free (OpenCode Zen) | In the models list on 2026-12-21. Not yet run. Same cautions as 2c. | none |
 | 3 | `claude-agent/haiku#low` | research, easy | paid, cheapest Claude | Exists in the models list. Not yet run for research (2026-12-14). All research and easy subtasks (user 2026-12-17). | none |
 | 4 | `claude-agent/sonnet#low` | code, research | paid | WORKS. Used for research subagents on 2026-12-14. Use for code and harder research. | none |
 
