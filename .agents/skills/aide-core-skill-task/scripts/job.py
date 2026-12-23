@@ -3,7 +3,7 @@
 
 assistant:
   job.py dispatch --agent A --skill S --type T --difficulty 0-5 --title TEXT --steps FILE
-                   [--requirements FILE] [--model M] [--private yes] [--status backlog]
+                   [--requirements FILE] [--model M] [--private yes] [--status backlog] [--assignment TEXT]
   job.py dispatch --job JOB_ID --steps FILE [--requirements FILE] [--model M] [--private yes]
                    (attach steps to an existing backlog job instead of creating a new one;
                    refuses if meta.depends_on names a job that is not yet done or closed)

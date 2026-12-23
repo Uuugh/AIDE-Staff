@@ -1,13 +1,14 @@
 Workflow of aide-assistant. Source: its SKILL.md.
 1. If another session spawned you, you are a subagent: do the task yourself and stop
-2. Name the job and its type in one line
-3. Find the fitting subagent in the descriptions of .agents/agents/*.md
-4. If one fits, create the job with job.py dispatch (steps file, requirements, assignment), then launch that subagent with the printed prompt plus the assignment; never launch a bare subagent for work
-5. If none fits, say so and say why in your reply, then do the work yourself
-6. Run each job on its task's branch (R243)
-7. Run parallel jobs in detached worktrees (R245)
-8. Send all research to aide-researcher by job.py dispatch
-9. Gate, judge and close each job yourself; do no step of the job
-10. Show the result in one reply
-11. Merge a task branch only on the user's word (R244)
-12. The user acknowledges: the task comes off the list and its files are archived [gate]
+2. List the open review jobs with file-failures.sh --list and name them in your first reply (R248)
+3. Name the job and its type in one line
+4. Find the fitting subagent in the descriptions of .agents/agents/*.md
+5. If one fits, create the job with job.py dispatch (steps file, requirements, assignment), then launch that subagent with the printed prompt plus the assignment; never launch a bare subagent for work
+6. If none fits, say so and say why in your reply, then do the work yourself
+7. Run each job on its task's branch (R243)
+8. Run parallel jobs in detached worktrees (R245)
+9. Send all research to aide-researcher by job.py dispatch
+10. Gate, judge and close each job yourself; do no step of the job
+11. Show the result in one reply
+12. Merge a task branch only on the user's word (R244)
+13. The user acknowledges: the task comes off the list and its files are archived [gate]
