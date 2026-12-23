@@ -46,13 +46,12 @@ Call `job.py` the same way `task.py` is called: `python3 -I .agents/skills/aide-
   `staffdb.py` fork in `aide-assistant-skill-todo`). The old and new systems share one
   physical `staff.db` file but write to different tables; nothing has collided since the
   2026-12-22 fix (see commit `119d5cc`).
-- The old `task` rows (14) are not imported. The 942-row to-do list is only partly
-  imported. 31 jobs (5 core agents, their skills, and the standalone core/coder skills)
-  were loosely imported 2026-12-22 as `backlog` jobs from the "Agents and skills" and
-  "In order" sections — see `one-time-imports/import_agent_backlog_2026-12-22.py`
-  (already run; do not run it again, it would duplicate the jobs). The rest of the
-  942 rows (general ops/infra items) were deliberately left out: mapping a flat checklist
-  onto `jobs`/`job_steps` is a design question, not a mechanical port.
+- The old `task` rows (14) are not imported.
+- The 942-row to-do list is only partly imported. 31 jobs are imported: the 5 core agents,
+  their skills, and the standalone core/coder skills. See the script in `one-time-imports/`
+  (already run; do not run it again, it would duplicate the jobs). The rest of the 942 rows,
+  general ops and infra items, are deliberately left out. Mapping a flat checklist onto
+  `jobs`/`job_steps` is a design question, not a mechanical port.
 - `MIN_SAMPLE`/`MARGIN_PCT` in `usage_v2.schedule()` (3 runs, 2%) are a starting guess, not
   tuned against real data. Groq's two models are assumed NOT pooled (each 100 RPD on its
   own); unlike OpenRouter's stated pool, this is unverified.
