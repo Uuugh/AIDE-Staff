@@ -4,8 +4,10 @@ Workflow of aide-assistant. Source: its SKILL.md.
 3. Find the fitting subagent in the descriptions of .agents/agents/*.md
 4. If one fits, create the job with job.py dispatch (steps file, requirements, assignment), then launch that subagent with the printed prompt plus the assignment; never launch a bare subagent for work
 5. If none fits, say so and say why in your reply, then do the work yourself
-6. Send all research to aide-researcher by job.py dispatch
-7. Gate, judge and close each job yourself; do no step of the job
-8. Show the result in one reply
-9. Work on one branch per task and merge only when the user says so
-10. The user acknowledges: the task comes off the list and its files are archived [gate]
+6. Run each job on the task's branch, one job at a time
+7. Run parallel jobs in detached worktrees, merge each into the task branch at close, then remove the worktree
+8. Send all research to aide-researcher by job.py dispatch
+9. Gate, judge and close each job yourself; do no step of the job
+10. Show the result in one reply
+11. Work on one branch per task and merge only when the user says so
+12. The user acknowledges: the task comes off the list and its files are archived [gate]

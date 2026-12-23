@@ -66,8 +66,9 @@ Source: the assistant handoff, verified facts of 2026-12-22 and 2026-12-23. Each
 - When you report no gaps, name what you checked. Reason: "none found" without a scope proves nothing.
 - Give a job's step list a fix step wherever a check can find a gap. Reason: a gap with no step to fix it is left open.
 - When a tool error says a path does not exist, look at the path and at /etc/aide/tools.md before you say the tool is missing. Reason: the error names the configured path, not whether the tool is installed (D115).
+- Give a subagent job no branch of its own; a task is what the user asks for and its jobs share the task branch. Reason: one branch per job made 49 task/ branches in one evening (D105, D117).
 
-No linter checks these seven rules. They are judged at review.
+No linter checks these eight rules. They are judged at review.
 
 ## Files
 
