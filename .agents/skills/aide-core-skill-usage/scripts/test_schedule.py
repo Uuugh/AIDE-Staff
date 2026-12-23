@@ -9,6 +9,13 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'aide-core-skill-staffdb', 'scripts'))
 tmp = tempfile.mkdtemp()
 os.environ['AIDE_STATE_DIR'] = os.path.join(tmp, 'state')
+os.environ['AIDE_OPENCODE_DB'] = ocdb = os.path.join(tmp, 'oc.db')
+# an empty but valid opencode.db: isolates calls_today() from the real one, and gives a
+# deterministic "0 requests today" (not None/unknown) so request-based groups are testable
+import sqlite3 as _sqlite3
+_c = _sqlite3.connect(ocdb)
+_c.execute("CREATE TABLE session_message (type TEXT, data TEXT, time_created INTEGER)")
+_c.commit(); _c.close()
 os.environ.pop('OPENCODE_SESSION_ID', None)
 import staffdb_v2 as staffdb  # noqa: E402
 import usage_v2 as usage  # noqa: E402

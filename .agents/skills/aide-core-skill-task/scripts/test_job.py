@@ -183,7 +183,7 @@ rj = out.split('job: ')[1].split('\n')[0].strip()
 run('task', 'step_begin', rj, sid='ses_worker5')
 expect('reset needs reason', 1, '--reason is needed', 'task', 'step_reset', rj)
 expect('reset', 0, 'reset %s step 1' % rj, 'task', 'step_reset', rj, '--reason', 'provider failed before any work')
-failed += [] if sql("SELECT status, session_id FROM job_steps WHERE job_id=%s AND step_seq=1" % rj) == [('waiting', '')] else ['reset did not clear the step']
+failed += [] if sql("SELECT status, session_id FROM job_steps WHERE job_id=%s AND step_seq=1 ORDER BY step_id DESC LIMIT 1" % rj) == [('waiting', '')] else ['reset did not create a clean new row']
 failed += [] if sql("SELECT outcome FROM usage_runs WHERE job_id=%s" % rj) == [('stalled',)] else ['reset did not close the old run as stalled']
 expect('reset again refused: nothing running', 1, 'no running step', 'task', 'step_reset', rj, '--reason', 'again')
 expect('a fresh worker can begin after reset', 0, 'step 1/3', 'task', 'step_begin', rj, sid='ses_worker5b')
@@ -191,6 +191,87 @@ run('task', 'step_complete', rj, '--note', 'a done', sid='ses_worker5b')
 run('task', 'step_begin', rj, sid='ses_worker5b'); run('task', 'step_complete', rj, '--note', 'b done', sid='ses_worker5b')   # gate step -> waiting_approval
 expect('reset refuses a gated (waiting_approval) step: use step_gate fail instead', 1, 'no running step',
        'task', 'step_reset', rj, '--reason', 'x')
+
+# --- bugs found by independent review (2026-12-22), confirmed and fixed ---
+# cost_pct sign: begin at 50, complete at 48 must store +2 (quota spent), not -2
+out = expect('dispatch 6', 0, 'model:', 'task', *dispatch(title='CostSign'))
+rj = out.split('job: ')[1].split('\n')[0].strip()
+run('task', 'step_begin', rj, '--quota', '50')
+run('task', 'step_complete', rj, '--note', 'a', '--quota', '48')
+failed += [] if sql("SELECT cost_pct FROM usage_runs WHERE job_id=%s" % rj) == [(2.0,)] else ['cost_pct sign is wrong']
+# only one side given: cost stays NULL (unknown), not a nonsense number
+run('task', 'step_begin', rj)
+run('task', 'step_complete', rj, '--note', 'b')
+failed += [] if sql("SELECT cost_pct FROM usage_runs WHERE job_id=%s ORDER BY run_id DESC LIMIT 1" % rj) == [(None,)] else ['cost_pct should be NULL when only one reading exists']
+# usage_runs carries type/difficulty/provider from the start, not only when usage.record runs
+failed += [] if sql("SELECT type, difficulty, provider FROM usage_runs WHERE job_id=%s LIMIT 1" % rj) == [('code', 2, 'claude-agent')] else ['usage_runs missing type/difficulty/provider at step_begin']
+
+# empty --steps on activate is refused, not silently left waiting with no steps
+out = expect('backlog dispatch 6', 0, 'status: backlog', 'task', 'dispatch', '--agent', 'coder', '--type', 'code',
+             '--difficulty', '1', '--title', 'EmptySteps', '--status', 'backlog')
+eb = out.split('job: ')[1].split('\n')[0].strip()
+expect('activate with empty steps file refused', 1, 'no real lines', 'task', 'dispatch', '--job', eb,
+       '--steps', write('empty2.txt', '# only comments\n\n'))
+
+# a job with zero requirements goes straight to done, not stuck in judging forever
+out = expect('dispatch 7, no requirements file', 0, 'model:', 'task', 'dispatch', '--agent', 'coder', '--type', 'code',
+             '--difficulty', '1', '--title', 'NoReqs', '--steps', write('onestep.txt', 'Do one thing\n'), '--requirements',
+             write('noreqs.txt', '# nothing here\n'))
+nr = out.split('job: ')[1].split('\n')[0].strip()
+run('task', 'step_begin', nr)
+expect('finishes straight to done with no requirements', 0, 'no requirements to judge', 'task', 'step_complete', nr, '--note', 'done')
+failed += [] if sql("SELECT status FROM jobs WHERE job_id=%s" % nr) == [('done',)] else ['job with 0 requirements did not reach done']
+
+# a bad validation id refuses cleanly instead of crashing (needs a job actually in judging)
+out = expect('dispatch 8, for judge crash test', 0, 'model:', 'task', 'dispatch', '--agent', 'coder', '--type', 'code',
+             '--difficulty', '1', '--title', 'JudgeCrash', '--steps', write('onestep2.txt', 'Do one thing\n'))
+jc = out.split('job: ')[1].split('\n')[0].strip()
+run('task', 'step_begin', jc); run('task', 'step_complete', jc, '--note', 'done')
+expect('bad validation id refused, not a crash', 1, 'bad requirement id', 'task', 'judge', jc, 'notanumber', 'pass', '--judge', 'human')
+
+# --- step_reset must work even when the ASSISTANT's own session accidentally claimed the step ---
+# (the real incident: the assistant ran step_begin itself to inspect state, claiming it)
+out = expect('dispatch 9, for self-claim test', 0, 'model:', 'task', 'dispatch', '--agent', 'coder', '--type', 'code',
+             '--difficulty', '1', '--title', 'SelfClaim', '--steps', write('onestep3.txt', 'Do one thing\n'))
+sc = out.split('job: ')[1].split('\n')[0].strip()
+run('task', 'step_begin', sc)   # no sid kwarg: this is "the assistant's own session" in this test harness
+expect('assistant can reset its own accidental claim', 0, 'reset %s step 1' % sc, 'task', 'step_reset', sc, '--reason', 'accidental claim')
+expect('a worker can begin after the assistant self-resets', 0, 'step 1/1', 'task', 'step_begin', sc, sid='ses_fresh')
+
+# Known, bounded limitation (also flagged by independent review): step_reset cannot perfectly tell
+# the assistant's own accidental claim apart from a worker resetting its own step, since both share
+# the same session-id signal. It IS bounded: the same session self-resetting the SAME step a second
+# time is refused (the earlier rejected row still carries that session), and the shared MAX_TRIES
+# budget caps how many times any one step_seq can be redone at all, by either path.
+out = expect('dispatch 10, bounded self-reset', 0, 'model:', 'task', 'dispatch', '--agent', 'coder', '--type', 'code',
+             '--difficulty', '1', '--title', 'RealWorker', '--steps', write('onestep4.txt', 'Do one thing\n'))
+rw = out.split('job: ')[1].split('\n')[0].strip()
+run('task', 'step_begin', rw, sid='ses_realworker')
+expect('a session may reset the one step it just began (bounded, not a security boundary)', 0, 'reset %s step 1' % rw,
+       'task', 'step_reset', rw, '--reason', 'retrying', sid='ses_realworker')
+run('task', 'step_begin', rw, sid='ses_realworker')
+expect('the SAME session cannot reset the same step a second time', 1, 'this session worked on job',
+       'task', 'step_reset', rw, '--reason', 'again', sid='ses_realworker')
+
+# --- human override after a job already reached done or failed ---
+out = expect('dispatch 11, for override test', 0, 'model:', 'task', 'dispatch', '--agent', 'coder', '--type', 'code',
+             '--difficulty', '1', '--title', 'Override', '--steps', write('onestep5.txt', 'Do one thing\n'),
+             '--requirements', write('onereq.txt', 'Looks right\n'))
+ov = out.split('job: ')[1].split('\n')[0].strip()
+ovv = sql("SELECT validation_id FROM job_validations WHERE job_id=%s" % ov)[0][0]
+run('task', 'step_begin', ov); run('task', 'step_complete', ov, '--note', 'done')
+expect('model judge fails it', 0, 'job %s is failed' % ov, 'task', 'judge', ov, str(ovv), 'fail', '--judge', 'some-model')
+failed += [] if sql("SELECT status FROM jobs WHERE job_id=%s" % ov) == [('failed',)] else ['job did not fail']
+expect('a model cannot reopen a failed job', 1, 'only --judge human may revise', 'task', 'judge', ov, str(ovv), 'pass', '--judge', 'some-model')
+expect('a human CAN reopen it and flip it to done', 0, 'job %s is done' % ov, 'task', 'judge', ov, str(ovv), 'pass', '--judge', 'human')
+failed += [] if sql("SELECT status FROM jobs WHERE job_id=%s" % ov) == [('done',)] else ['human override did not flip the job back to done']
+
+# --- end-to-end: usage_estimates must reflect real begin()/complete() writes, not just hand-seeded rows ---
+# (the independent review found the earlier tests only ever hand-inserted usage_runs rows with
+# type/difficulty already set, which hid the real bug: step_begin itself wrote neither)
+run('usage', 'record', nr, '5')   # nr: the earlier 'NoReqs' job, already done
+failed += [] if sql("SELECT model, type, difficulty, n FROM usage_estimates WHERE model='claude-agent/sonnet'") else \
+    ['usage_estimates has no row from a real dispatch+begin+complete+record flow']
 
 if failed:
     print('FAILED %d of %d' % (len(failed), len(failed) + passed))

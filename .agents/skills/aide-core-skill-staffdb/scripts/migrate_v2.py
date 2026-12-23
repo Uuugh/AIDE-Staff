@@ -25,12 +25,14 @@ import staffdb_v2 as staffdb  # noqa: E402
 #   excluded from the predictive scheduler the same way, until a limit is known.
 # - Claude: one account-wide pool per window, shared by every claude-agent/* model. Two rows
 #   per model (five_hour, week) since schedule() requires a candidate to fit every window it draws on.
+# model: the full id as it appears in jobs.model / usage_runs.model (provider/name, no #low:
+# usage.pick()/ladder() always strip a trailing #low before storing a model id).
 SEED = (
-    ('google', 'gemini-3.5-flash-lite', 'google:3.5-flash-lite', 'requests', 500, 'day'),
-    ('google', 'gemini-3.8-flash', 'google:3.8-flash', 'requests', 20, 'day'),
-    ('openrouter', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter:free-pool', 'requests', 50, 'day'),
-    ('groq', 'openai/gpt-oss-120b', 'groq:gpt-oss-120b', 'requests', 100, 'day'),
-    ('groq', 'openai/gpt-oss-20b', 'groq:gpt-oss-20b', 'requests', 100, 'day'),
+    ('google', 'google/gemini-3.5-flash-lite', 'google:3.5-flash-lite', 'requests', 500, 'day'),
+    ('google', 'google/gemini-3.8-flash', 'google:3.8-flash', 'requests', 20, 'day'),
+    ('openrouter', 'openrouter/nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter:free-pool', 'requests', 50, 'day'),
+    ('groq', 'groq/openai/gpt-oss-120b', 'groq:gpt-oss-120b', 'requests', 100, 'day'),
+    ('groq', 'groq/openai/gpt-oss-20b', 'groq:gpt-oss-20b', 'requests', 100, 'day'),
     ('anthropic', 'claude-agent/haiku', 'anthropic:five_hour', 'pct', 100, 'five_hour'),
     ('anthropic', 'claude-agent/haiku', 'anthropic:weekly', 'pct', 100, 'week'),
     ('anthropic', 'claude-agent/sonnet', 'anthropic:five_hour', 'pct', 100, 'five_hour'),

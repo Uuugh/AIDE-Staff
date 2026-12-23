@@ -285,9 +285,9 @@ def depends_on(c, job_id):
         return []
     try:
         ids = json.loads(row['meta']).get('depends_on', [])
-    except (ValueError, AttributeError):
+        return [int(i) for i in ids] if isinstance(ids, list) else []
+    except (ValueError, TypeError, AttributeError):
         return []
-    return [int(i) for i in ids] if isinstance(ids, list) else []
 
 
 def unmet_dependencies(c, job_id):
@@ -300,10 +300,19 @@ def unmet_dependencies(c, job_id):
     return out
 
 
-def not_the_worker(c, job_id):
-    """Refuse a gate, judge, score or close from a session that worked a step of this job."""
+def not_the_worker(c, job_id, except_step_id=None):
+    """Refuse a gate, judge, score or close from a session that worked a step of this job.
+    except_step_id: ignore that one step when checking (step_reset's own target: the assistant
+    may have accidentally claimed it with a diagnostic step_begin, which is the case it exists to fix)."""
     sid = session()
-    if sid and c.execute('SELECT 1 FROM job_steps WHERE job_id = ? AND session_id = ?', (job_id, sid)).fetchone():
+    if not sid:
+        return
+    q = 'SELECT 1 FROM job_steps WHERE job_id = ? AND session_id = ?'
+    args = [job_id, sid]
+    if except_step_id is not None:
+        q += ' AND step_id != ?'
+        args.append(except_step_id)
+    if c.execute(q, args).fetchone():
         raise Refuse('this session worked on job %s; only the assistant may gate, judge or close it' % job_id)
 
 
