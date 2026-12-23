@@ -83,12 +83,14 @@ def requirements_from(path):
     return out
 
 
-def prompt(job_id, title):
+def prompt(job_id, title, assignment=''):
     me = shlex.quote(os.path.join(HERE, 'job.py'))
     base = os.environ.get('AIDE_STATE_DIR')
     run = ('AIDE_STATE_DIR=%s ' % shlex.quote(base) if base else '') + 'python3 -I ' + me
-    return '\n'.join([
-        'Job %s: %s' % (job_id, title),
+    head = ['Job %s: %s' % (job_id, title)]
+    if assignment:
+        head.append('Assignment: %s' % assignment)
+    return '\n'.join(head + [
         'You get one step at a time. Do only that one.',
         '1. Run: %s step_begin %s' % (run, job_id),
         '2. Do the step it prints.',
@@ -150,7 +152,7 @@ def dispatch(c, o):
                       (job_id, line(req), kind, 'open', now))
         log(c, job_id, 'assistant', 'activate', 'from backlog', 'info')
         out = ['job: %s' % job_id, 'agent: %s' % j['agent'], 'model: %s' % model, '--- prompt ---',
-               prompt(job_id, line(j['title'], 200))]
+               prompt(job_id, line(j['title'], 200), line(j['assignment'], 4000))]
         if usage.is_free(model):
             refuse_pii('\n'.join(out))
         return out
@@ -166,7 +168,7 @@ def dispatch(c, o):
     job_id = staffdb.create(c, o['title'], o['agent'], o.get('skill', 'none'), steps, requirements,
                              o['type'], o['difficulty'], model, assignment=o.get('assignment', ''))
     out = ['job: %s' % job_id, 'agent: %s' % o['agent'], 'model: %s' % model, '--- prompt ---',
-           prompt(job_id, line(o['title'], 200))]
+           prompt(job_id, line(o['title'], 200), line(o.get('assignment', ''), 4000))]
     if usage.is_free(model):
         refuse_pii('\n'.join(out))
     return out
