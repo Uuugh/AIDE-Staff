@@ -13,6 +13,7 @@ Usage: review.sh [--root DIR] [--verbose] TARGET...
 Runs lint.sh on each TARGET (file, folder, or a skill or agent name) and prints one line per finding:
   FAIL ID path: evidence      a check failed
   PASS ID path                a check passed (with --verbose)
+  FAIL ID path: line N: name  a function or class has no comment (one line per miss)
   JUDGE ID: rule text         no check exists; the reviewer judges it by hand
   JUDGE ID path: line N: text a check flags this line; the reviewer judges it (not a fail)
   NOCHECK path                nothing was checked; never report a pass
@@ -40,7 +41,7 @@ done
 [ -z "$ROOT" ] || [ -d "$ROOT" ] || { echo "review: no such folder: $ROOT" >&2; exit 2; }
 if [ ! -f "$LINT" ] || [ ! -f "$REQ" ]; then echo "review: linter or requirements.sh not found" >&2; exit 1; fi
 
-nfail=0 npass=0 njudge=0 nnocheck=0
+nfail=0 npass=0 njudge=0 nnocheck=0 tools=
 HERE_ROOT=$(cd "$(dirname "$0")/../../../.." && pwd)
 for t in "$@"; do
   # A bare name (aide-help) is a skill folder or an agent file of this staff.
@@ -61,6 +62,17 @@ for t in "$@"; do
   out=$(sh "$LINT" ${ROOT:+--root "$ROOT"} $VERBOSE "$t" 2>&1) || true
   while IFS= read -r line; do
     case $line in
+      "FAIL R252 "*)
+        # One FAIL per missing comment: the check joins its misses with "; ".
+        head=${line%%: missing comment: *}; rest=${line#*: missing comment: }
+        if [ "$rest" = "$line" ]; then echo "$line"; nfail=$((nfail + 1)); else
+          while [ -n "$rest" ]; do
+            one=${rest%%; *}
+            echo "$head: $one"; nfail=$((nfail + 1))
+            case $rest in *"; "*) rest=${rest#*; } ;; *) rest= ;; esac
+          done
+        fi
+        tools=1 ;;
       "FAIL "*) echo "$line"; nfail=$((nfail + 1)) ;;
       "PASS "*) echo "$line"; npass=$((npass + 1)) ;;
       "NOCHECK "*) echo "$line"; nnocheck=$((nnocheck + 1)) ;;
@@ -84,6 +96,8 @@ for t in "$@"; do
 $out
 EOF
 done
+# A tool file was checked: the checks cover functions and classes only.
+case $tools in 1) echo "NOTE blocks inside functions are judged by the reader (R252)" ;; esac
 if [ "$nfail" -gt 0 ]; then res=fail; elif [ "$nnocheck" -gt 0 ]; then res=incomplete; elif [ "$njudge" -gt 0 ]; then res=judge; else res=pass; fi
 echo "result=$res fail=$nfail pass=$npass judge=$njudge nocheck=$nnocheck"
 [ "$nfail" -eq 0 ] && [ "$nnocheck" -eq 0 ]

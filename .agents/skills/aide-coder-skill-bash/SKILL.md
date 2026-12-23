@@ -52,6 +52,8 @@ by interpolating one string. Keep stdout for data and stderr for diagnostics/log
 Never put secrets in arguments or debug logs; prefer an environment variable or
 protected file and disable tracing around secret handling.
 
+Comment every function and each block of lines with one purpose in plain words, for a reader who does not know shell (R252).
+
 ## 3. Make side effects explicit and reversible
 
 Put every mutating external command behind a function such as:
