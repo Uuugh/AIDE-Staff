@@ -179,6 +179,11 @@ main() {
       printf 'created: %s\n' "$file"
       ;;
     show)
+      # A pending merge pointer from the installer comes first, so the first agent sees it.
+      if [ -f "$aide_state/aide-merge-handoff.md" ]; then
+        cat -- "$aide_state/aide-merge-handoff.md"
+        printf '\n---\n'
+      fi
       if [ ! -f "$file" ] && [ -z "$explicit" ]; then
         alt=$(newest_file)
         if [ -n "$alt" ]; then
