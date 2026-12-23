@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Known results and attacks for job.py / staffdb_v2.py / usage.py. Run: python3 -I test_job.py"""
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SKILLS = os.path.join(HERE, '..', '..')
+TOOLS = {n: os.path.join(SKILLS, 'aide-core-skill-%s' % n, 'scripts', f)
+         for n, f in (('task', 'job.py'), ('usage', 'usage_v2.py'), ('staffdb', 'staffdb_v2.py'))}
+failed, passed = [], 0
+tmp = tempfile.mkdtemp()
+env = dict(os.environ, AIDE_STATE_DIR=os.path.join(tmp, 'state'), AIDE_OPENCODE_DB=os.path.join(tmp, 'oc.db'))
+env.pop('OPENCODE_SESSION_ID', None)
+
+
+def run(tool, *args, sid=None):
+    e = dict(env)
+    if sid is not None:
+        e['OPENCODE_SESSION_ID'] = sid
+    p = subprocess.run([sys.executable, '-I', TOOLS.get(tool, tool), *args], env=e, capture_output=True, text=True)
+    return p.returncode, p.stdout + p.stderr
+
+
+def expect(name, code, text, tool, *args, sid=None):
+    global passed
+    got, out = run(tool, *args, sid=sid)
+    if got == code and text in out and 'Traceback' not in out:
+        passed += 1
+    else:
+        failed.append('%s: exit %d want %d, want %r in: %s' % (name, got, code, text, out.strip()[-600:]))
+    return out
+
+
+def write(name, text):
+    path = os.path.join(tmp, name)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text)
+    return path
+
+
+def sql(q):
+    c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
+    try:
+        return c.execute(q).fetchall()
+    finally:
+        c.close()
+
+
+steps = write('steps.txt', '# comment\nWrite a.txt\nWrite b.txt [gate]\nWrite c.txt\n')
+reqs = write('reqs.txt', '# comment\na.txt exists [mechanical]\nLooks clean\n')
+evid = write('a.txt', 'x')
+
+
+def rung(model, after='none', note='', use='any', cost='cost'):
+    return '| 1 | `%s` | %s | %s | %s | %s |\n' % (model, use, cost, note, after)
+
+
+env['AIDE_MODELS_FILE'] = fixed = write('ladder.md', rung('claude-agent/haiku#low') + rung('claude-agent/sonnet#low')
+    + rung('google/gemini-3.5-flash-lite#low', note='500 RPD', cost='free tier') + rung('google/gemini-3.8-flash#low', note='20 RPD', cost='free tier'))
+
+
+def dispatch(**o):
+    d = dict(agent='coder', type='code', difficulty='2', title='Demo', steps=steps, requirements=reqs,
+              model='claude-agent/sonnet')
+    d.update(o)
+    return ['dispatch'] + [x for k, v in d.items() for x in ('--' + k, v)]
+
+
+# --- dispatch ---
+out = expect('dispatch', 0, 'model: claude-agent/sonnet', 'task', *dispatch())
+assert_hidden = 'Write b.txt' not in out.split('--- prompt ---')[0]
+failed += [] if assert_hidden else ['dispatch leaks the step list before the prompt section']
+failed += [] if sql("SELECT cleared FROM dashboard WHERE job_id=1") == [(0,)] else ['no dashboard row']
+failed += [] if sql("SELECT COUNT(*) FROM job_steps WHERE job_id=1") == [(3,)] else ['wrong step count']
+failed += [] if sql("SELECT COUNT(*) FROM job_validations WHERE job_id=1") == [(2,)] else ['wrong requirement count']
+
+for bad in ('6', '-1', '2.5', '', 'x', '02'):
+    expect('difficulty %r' % bad, 1, '', 'task', *dispatch(difficulty=bad, title='bad%s' % bad))
+expect('empty steps', 1, 'at least one', 'task', *dispatch(steps=write('empty.txt', '# only\n\n'), title='e1'))
+expect('missing file', 1, 'store error', 'task', *dispatch(steps='/no/such', title='e2'))
+failed += [] if sql("SELECT COUNT(*) FROM jobs") == [(1,)] else ['a refused dispatch left rows']
+failed += [] if sql("SELECT COUNT(*) FROM dashboard") == [(1,)] else ['a refused dispatch left a dashboard row']
+
+# --- order: nothing out of turn ---
+expect('complete before begin', 1, 'job 1 is waiting', 'task', 'step_complete', '1', '--note', 'n')
+expect('gate before work', 1, 'no step of job', 'task', 'step_gate', '1', 'pass')
+expect('close early', 1, 'not done', 'task', 'close', '1')
+expect('score early', 1, 'after it is done', 'usage', 'record', '1', '5')
+expect('unknown job', 1, 'no such job', 'task', 'step_begin', '999')
+expect('bad job id', 1, 'bad job id', 'task', 'step_begin', 'nope')
+
+out = expect('begin 1', 0, 'step 1/3: Write a.txt', 'task', 'step_begin', '1', '--quota', '50')
+expect('begin again', 0, 'step 1/3', 'task', 'step_begin', '1', '--quota', '50')
+failed += [] if sql("SELECT COUNT(*) FROM usage_runs WHERE job_id=1") == [(1,)] else ['repeated begin started a second run']
+expect('bad quota', 1, 'percent', 'task', 'step_complete', '1', '--note', 'n', '--quota', 'nan')
+expect('empty note', 1, '--note', 'task', 'step_complete', '1', '--note', '   ')
+expect('false evidence', 1, 'no such evidence', 'task', 'step_complete', '1', '--note', 'n', '--evidence', '/no')
+expect('complete 1', 0, 'continue', 'task', 'step_complete', '1', '--note', "it's\ndone; DROP", '--evidence', evid, '--quota', '48')
+expect('double complete', 1, 'run step_begin first', 'task', 'step_complete', '1', '--note', 'again')
+
+# --- self-approval: the session that worked a step cannot gate/judge/close/score it ---
+expect('begin 2 as worker', 0, 'step 2/3 [gate]', 'task', 'step_begin', '1', sid='ses_worker1')
+expect('complete 2 as worker', 0, 'wait:', 'task', 'step_complete', '1', '--note', 'b done', sid='ses_worker1')
+expect('same session cannot gate', 1, 'only the assistant', 'task', 'step_gate', '1', 'pass', sid='ses_worker1')
+expect('assistant (no session) can gate', 0, 'passed 1 step 2', 'task', 'step_gate', '1', 'pass')
+expect('begin 3', 0, 'step 3/3: Write c.txt', 'task', 'step_begin', '1')
+expect('complete 3: job judging', 0, 'is judging', 'task', 'step_complete', '1', '--note', 'c done')
+
+# --- judging ---
+expect('judge needs --judge', 1, '--judge is needed', 'task', 'judge', '1', '1', 'pass')
+expect('judge req 1', 0, 'judged 1: passed', 'task', 'judge', '1', '1', 'pass', '--judge', 'script')
+expect('judge req 2 fails job', 0, 'job 1 is failed', 'task', 'judge', '1', '2', 'fail', '--judge', 'claude-agent/sonnet', '--reason', 'messy')
+failed += [] if sql("SELECT status FROM jobs WHERE job_id=1") == [('failed',)] else ['job did not fail when a requirement failed']
+expect('score a failed job', 1, 'job 1 is failed', 'usage', 'record', '1', '5')
+
+# --- redo path on a fresh job: step_gate fail creates a new row, keeps the old ---
+out = expect('dispatch 2', 0, 'job: 2', 'task', *dispatch(title='Redo'))
+run('task', 'step_begin', '2'); run('task', 'step_complete', '2', '--note', 'a done')
+run('task', 'step_begin', '2'); run('task', 'step_complete', '2', '--note', 'bad b')
+expect('gate fail needs reason', 1, '--reason is needed', 'task', 'step_gate', '2', 'fail')
+expect('gate fail', 0, 'redo created', 'task', 'step_gate', '2', 'fail', '--reason', 'not good enough')
+failed += [] if sql("SELECT COUNT(*) FROM job_steps WHERE job_id=2 AND step_seq=2") == [(2,)] else ['no redo row created']
+failed += [] if sql("SELECT status FROM job_steps WHERE job_id=2 AND step_seq=2 ORDER BY step_id LIMIT 1") == [('rejected',)] else ['old attempt not marked rejected']
+expect('begin after redo', 0, 'step 2/3 [gate]', 'task', 'step_begin', '2')
+expect('redo shows old reason', 0, 'it failed before: not good enough', 'task', 'step_begin', '2')
+
+# MAX_TRIES: fail the same step body repeatedly (2 rows exist already: original + 1 redo)
+run('task', 'step_complete', '2', '--note', 'still bad')
+expect('2nd redo (tries=2, under max)', 0, 'redo created', 'task', 'step_gate', '2', 'fail', '--reason', 'try 1')
+run('task', 'step_begin', '2'); run('task', 'step_complete', '2', '--note', 'still bad')
+expect('max tries', 1, 'failed 3 times', 'task', 'step_gate', '2', 'fail', '--reason', 'try 2')
+
+# --- backlog: a job with no steps yet ---
+expect('backlog dispatch', 0, 'status: backlog', 'task', 'dispatch', '--agent', 'coder', '--type', 'code',
+       '--difficulty', '1', '--title', 'Later', '--status', 'backlog')
+failed += [] if sql("SELECT COUNT(*) FROM job_steps WHERE job_id=(SELECT job_id FROM jobs WHERE title='Later')") == [(0,)] else ['backlog job got steps']
+
+# --- private never a free model ---
+expect('private refuses free model', 1, 'never goes to one', 'task', *dispatch(
+    title='Priv', model='google/gemini-3.5-flash-lite', private='yes'))
+
+# --- usage.pick ---
+env['AIDE_MODELS_FILE'] = write('use.md', rung('m/sum', use='summary') + rung('m/code', use='code') + rung('m/easy', use='research, easy'))
+expect('matches the task type', 0, 'm/code', 'usage', 'pick', 'code', '3')
+expect('easy tasks take easy rows', 0, 'm/easy', 'usage', 'pick', 'chore', '1')
+expect('no match: ladder order', 0, 'm/sum', 'usage', 'pick', 'chore', '4')
+env['AIDE_MODELS_FILE'] = fixed
+
+# --- usage.check readings ---
+expect('check reading', 0, 'anthropic', 'usage', 'check', 'anthropic', 'weekly', '42')
+expect('check shows reading', 0, '42%', 'usage', 'check')
+
+if failed:
+    print('FAILED %d of %d' % (len(failed), len(failed) + passed))
+    for f in failed:
+        print(' -', f)
+    sys.exit(1)
+print('passed %d' % passed)

@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+"""Run one job from dispatch to close. staff.db hands out one step at a time.
+
+assistant:
+  job.py dispatch --agent A --skill S --type T --difficulty 0-5 --title TEXT --steps FILE
+                   [--requirements FILE] [--model M] [--private yes] [--status backlog]
+  job.py step_gate JOB_ID pass
+  job.py step_gate JOB_ID fail --reason TEXT [--amend TEXT]
+  job.py judge JOB_ID VALIDATION_ID pass|fail --judge NAME [--reason TEXT]
+  job.py close JOB_ID
+subagent:
+  job.py step_begin JOB_ID [--quota PCT_LEFT]
+  job.py step_complete JOB_ID --note TEXT [--evidence PATH] [--quota PCT_LEFT]
+STEPS FILE: one step per line; a line ending in [gate] waits for the assistant. # starts a comment.
+REQUIREMENTS FILE: one requirement per line; a line ending in [mechanical] or [observable] is
+  checked by script, anything else is [judged] (the default). # starts a comment.
+Exit: 0 ok, 1 refused or store error, 2 usage error.
+A free model refuses a prompt with a secret or personal data.
+"""
+import os
+import shlex
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PII_CHECK = os.path.join(HERE, '..', '..', 'aide-core-skill-pii', 'scripts', 'pii-check.sh')
+for _s in ('staffdb', 'usage'):
+    sys.path.insert(0, os.path.join(HERE, '..', '..', 'aide-core-skill-%s' % _s, 'scripts'))
+import staffdb_v2 as staffdb  # noqa: E402
+import usage_v2 as usage  # noqa: E402
+from staffdb_v2 import Refuse, line, log  # noqa: E402
+
+MAX_TRIES = 3   # our choice; queues set a cap, none gives a right number
+DEFAULT_REQUIREMENTS = [('Each step was done as asked, with evidence that a script can check.', 'judged')]
+
+
+def options(a, names, required=()):
+    out, i = {}, 0
+    while i < len(a):
+        key = a[i][2:] if a[i].startswith('--') else None
+        if key not in names or i + 1 >= len(a) or key in out:
+            raise Refuse('bad option: %s' % a[i])
+        out[key] = a[i + 1]
+        i += 2
+    for key in required:
+        if not out.get(key, '').strip():
+            raise Refuse('--%s is needed' % key)
+    return out
+
+
+def lines_from(path):
+    with open(path, 'rb') as f:
+        text = f.read(200000).decode('utf-8', 'replace')
+    out = []
+    for raw in text.split('\n'):
+        s = raw.strip()
+        if not s or s.startswith('#'):
+            continue
+        out.append(s)
+    return out
+
+
+def steps_from(path):
+    out = []
+    for s in lines_from(path):
+        gate = s.endswith('[gate]')
+        out.append((s[:-6].strip() if gate else s, gate))
+    return out
+
+
+def requirements_from(path):
+    out = []
+    for s in lines_from(path):
+        kind = 'judged'
+        for tag in ('mechanical', 'observable'):
+            if s.endswith('[%s]' % tag):
+                s, kind = s[:-len(tag) - 2].strip(), tag
+        out.append((s, kind))
+    return out
+
+
+def prompt(job_id, title):
+    me = shlex.quote(os.path.join(HERE, 'job.py'))
+    base = os.environ.get('AIDE_STATE_DIR')
+    run = ('AIDE_STATE_DIR=%s ' % shlex.quote(base) if base else '') + 'python3 -I ' + me
+    return '\n'.join([
+        'Job %s: %s' % (job_id, title),
+        'You get one step at a time. Do only that one.',
+        '1. Run: %s step_begin %s' % (run, job_id),
+        '2. Do the step it prints.',
+        '3. Run: %s step_complete %s --note "what you did" --evidence PATH' % (run, job_id),
+        '4. continue: go to 1. wait or done: return what it printed, and stop.',
+        'Never run step_gate, judge or close: only the assistant does.'])
+
+
+def quota_of(o):
+    return usage.pct(o['quota']) if 'quota' in o else None
+
+
+def refuse_pii(text):
+    fd, path = tempfile.mkstemp(prefix='aide-pii-')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8', errors='surrogateescape') as f:
+            f.write(text)
+        p = subprocess.run(['sh', PII_CHECK, path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    finally:
+        os.unlink(path)
+    if p.returncode == 10:
+        raise Refuse('personal data or a secret in the prompt: use --private yes')
+    if p.returncode != 0:
+        raise Refuse('pii check failed')
+
+
+def dispatch(c, o):
+    private = o.get('private', 'no')
+    if private not in ('yes', 'no'):
+        raise Refuse('--private is yes or no')
+    if private == 'yes' and o.get('model') and usage.is_free(o['model']):
+        raise Refuse('%s is a free model; a private task never goes to one' % o['model'])
+    status = o.get('status', 'waiting')
+    if status == 'backlog':
+        job_id = staffdb.create(c, o['title'], o['agent'], o.get('skill', 'none'), [], [],
+                                 o['type'], o['difficulty'], o.get('model', 'none'),
+                                 assignment=o.get('assignment', ''), status='backlog')
+        return ['job: %s' % job_id, 'status: backlog (no steps yet; dispatch again with --status waiting to start it)']
+    model = o.get('model') or usage.pick(c, o['type'], o['difficulty'], private == 'yes')[0]
+    steps = steps_from(o['steps'])
+    requirements = requirements_from(o['requirements']) if 'requirements' in o else list(DEFAULT_REQUIREMENTS)
+    job_id = staffdb.create(c, o['title'], o['agent'], o.get('skill', 'none'), steps, requirements,
+                             o['type'], o['difficulty'], model, assignment=o.get('assignment', ''))
+    out = ['job: %s' % job_id, 'agent: %s' % o['agent'], 'model: %s' % model, '--- prompt ---',
+           prompt(job_id, line(o['title'], 200))]
+    if usage.is_free(model):
+        refuse_pii('\n'.join(out))
+    return out
+
+
+def begin(c, job_id, o):
+    j = staffdb.job_row(c, job_id)
+    if j['status'] not in ('waiting', 'running'):
+        raise Refuse('job %s is %s' % (job_id, j['status']))
+    s = staffdb.current_step(c, job_id)
+    if s is None:
+        raise Refuse('job %s has no open step' % job_id)
+    if s['status'] == 'waiting_approval':
+        raise Refuse('step %d waits for the assistant' % s['step_seq'])
+    out = ['step %d/%d%s: %s' % (s['step_seq'], len(set(r['step_seq'] for r in staffdb.steps_of(c, job_id))),
+                                  ' [gate]' if s['gate'] else '', s['step'])]
+    if s['reason']:
+        out.append('it failed before: %s' % s['reason'])
+    if s['status'] == 'waiting':
+        c.execute("UPDATE job_steps SET status = 'running', session_id = ?, updated = ? WHERE step_id = ?",
+                  (staffdb.session(), staffdb.now(), s['step_id']))
+        c.execute('INSERT INTO usage_runs (step_id, job_id, model, started, cost_pct, session_id, tok_start) '
+                  'VALUES (?, ?, ?, ?, ?, ?, ?)',
+                  (s['step_id'], job_id, j['model'], staffdb.now(), quota_of(o), staffdb.session(), staffdb.token_count()))
+        c.execute("UPDATE jobs SET status = 'running', updated = ? WHERE job_id = ?", (staffdb.now(), job_id))
+        log(c, job_id, j['agent'], 'begin', str(s['step_seq']), 'info', step_id=s['step_id'])
+    else:
+        log(c, job_id, j['agent'], 'begin', str(s['step_seq']), 'debug', step_id=s['step_id'])
+    return out
+
+
+def complete(c, job_id, o):
+    j = staffdb.job_row(c, job_id)
+    if j['status'] != 'running':
+        raise Refuse('job %s is %s' % (job_id, j['status']))
+    s = staffdb.current_step(c, job_id)
+    if s is None or s['status'] != 'running':
+        raise Refuse('step is not running; run step_begin first')
+    run = c.execute('SELECT session_id FROM usage_runs WHERE step_id = ? AND ended IS NULL', (s['step_id'],)).fetchone()
+    if run and run['session_id'] and staffdb.session() and run['session_id'] != staffdb.session():
+        raise Refuse('another session works on this step; the assistant can stop it with step_gate fail')
+    note, evidence = line(o['note'], 500), line(o.get('evidence', ''), 500)
+    if not note:
+        raise Refuse('--note is empty')
+    if evidence and not os.path.exists(evidence):
+        raise Refuse('no such evidence: %s' % evidence)
+    evidence = os.path.abspath(evidence) if evidence else ''
+    now = staffdb.now()
+    c.execute('UPDATE usage_runs SET ended = ?, cost_pct = COALESCE(?, cost_pct) - COALESCE(cost_pct, 0), '
+              'tok_end = ? WHERE step_id = ? AND ended IS NULL',
+              (now, quota_of(o), staffdb.token_count(), s['step_id']))
+    new_status = 'waiting_approval' if s['gate'] else 'done'
+    c.execute('UPDATE job_steps SET status = ?, output = ?, evidence = ?, updated = ? WHERE step_id = ?',
+              (new_status, note, evidence, now, s['step_id']))
+    log(c, job_id, j['agent'], 'complete', '%d: %s' % (s['step_seq'], note), 'info', step_id=s['step_id'])
+    if s['gate']:
+        return ['wait: step %d needs the assistant (step_gate %s pass|fail)' % (s['step_seq'], job_id)]
+    nxt = staffdb.current_step(c, job_id)
+    if nxt is None:
+        c.execute("UPDATE jobs SET status = 'judging', updated = ? WHERE job_id = ?", (now, job_id))
+        return ['done: all steps complete; job %s is judging (requirements to check: %d)'
+                % (job_id, len(staffdb.validations_of(c, job_id)))]
+    return ['continue']
+
+
+def gate(c, job_id, verdict, o):
+    j = staffdb.job_row(c, job_id)
+    staffdb.not_the_worker(c, job_id)
+    if j['status'] == 'closed':
+        raise Refuse('job %s is closed' % job_id)
+    s = staffdb.current_step(c, job_id)
+    if s is None or s['status'] != 'waiting_approval':
+        raise Refuse('no step of job %s waits for a gate' % job_id)
+    if verdict == 'pass':
+        if o:
+            raise Refuse('pass takes no options')
+        c.execute("UPDATE job_steps SET status = 'done' WHERE step_id = ?", (s['step_id'],))
+        log(c, job_id, 'assistant', 'pass', str(s['step_seq']), 'info', step_id=s['step_id'])
+        nxt = staffdb.current_step(c, job_id)
+        if nxt is None:
+            c.execute("UPDATE jobs SET status = 'judging', updated = ? WHERE job_id = ?", (staffdb.now(), job_id))
+            return ['passed %s step %d' % (job_id, s['step_seq']), 'done: job %s is judging' % job_id]
+        c.execute("UPDATE jobs SET status = 'running', updated = ? WHERE job_id = ?", (staffdb.now(), job_id))
+        return ['passed %s step %d' % (job_id, s['step_seq']), 'resume the subagent: step_begin %s' % job_id]
+    reason = line(o.get('reason', ''), 500)
+    if not reason:
+        raise Refuse('--reason is needed')
+    tries = c.execute('SELECT COUNT(*) FROM job_steps WHERE job_id = ? AND step_seq = ?',
+                      (job_id, s['step_seq'])).fetchone()[0]
+    body = line(o['amend']) if 'amend' in o else s['step']
+    if not body:
+        raise Refuse('--amend is empty')
+    if tries >= MAX_TRIES and body == s['step']:
+        raise Refuse('step %d failed %d times: change it with --amend, or ask the user' % (s['step_seq'], tries))
+    c.execute("UPDATE job_steps SET status = 'rejected' WHERE step_id = ?", (s['step_id'],))
+    c.execute('UPDATE usage_runs SET ended = COALESCE(ended, ?) WHERE step_id = ?', (staffdb.now(), s['step_id']))
+    c.execute('INSERT INTO job_steps (job_id, step_seq, step, gate, status, redo_of_step_id, reason, updated) '
+              'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+              (job_id, s['step_seq'], body, s['gate'], 'waiting', s['step_id'], reason, staffdb.now()))
+    c.execute("UPDATE jobs SET status = 'running', updated = ? WHERE job_id = ?", (staffdb.now(), job_id))
+    log(c, job_id, 'assistant', 'fail', '%d: %s' % (s['step_seq'], reason), 'warning', step_id=s['step_id'])
+    if body != s['step']:
+        log(c, job_id, 'assistant', 'amend', '%d was: %s' % (s['step_seq'], s['step']), 'warning', step_id=s['step_id'])
+    return ['failed %s step %d (redo created)' % (job_id, s['step_seq']),
+            'resume the subagent: step_begin %s' % job_id]
+
+
+def judge(c, job_id, validation_id, verdict, o):
+    j = staffdb.job_row(c, job_id)
+    staffdb.not_the_worker(c, job_id)
+    if j['status'] not in ('judging', 'waiting_approval'):
+        raise Refuse('job %s is %s, not judging' % (job_id, j['status']))
+    v = c.execute('SELECT * FROM job_validations WHERE validation_id = ? AND job_id = ?',
+                  (validation_id, job_id)).fetchone()
+    if v is None:
+        raise Refuse('no such requirement %s on job %s' % (validation_id, job_id))
+    if verdict not in ('pass', 'fail'):
+        raise Refuse('verdict must be pass or fail')
+    judge_name = o.get('judge', '')
+    if not judge_name:
+        raise Refuse('--judge is needed')
+    reason = line(o.get('reason', ''), 500)
+    c.execute('INSERT INTO verdicts (validation_id, judge, verdict, reason, at) VALUES (?, ?, ?, ?, ?)',
+              (validation_id, judge_name, verdict, reason, staffdb.now()))
+    # a human verdict is final; otherwise the latest verdict wins
+    final = verdict
+    if judge_name != 'human':
+        human = c.execute("SELECT verdict FROM verdicts WHERE validation_id = ? AND judge = 'human' "
+                          "ORDER BY verdict_id DESC LIMIT 1", (validation_id,)).fetchone()
+        if human:
+            final = human['verdict']
+    status = 'passed' if final == 'pass' else 'failed'
+    c.execute('UPDATE job_validations SET status = ?, updated = ? WHERE validation_id = ?',
+              (status, staffdb.now(), validation_id))
+    log(c, job_id, judge_name, 'judge', '%s: %s (%s)' % (verdict, v['requirement'], reason),
+        'info' if verdict == 'pass' else 'warning', validation_id=validation_id)
+    remaining = c.execute("SELECT COUNT(*) FROM job_validations WHERE job_id = ? AND status = 'open'",
+                          (job_id,)).fetchone()[0]
+    if remaining == 0:
+        failed = c.execute("SELECT COUNT(*) FROM job_validations WHERE job_id = ? AND status = 'failed'",
+                           (job_id,)).fetchone()[0]
+        new_status = 'failed' if failed else 'done'
+        c.execute('UPDATE jobs SET status = ?, time_finished = ?, updated = ? WHERE job_id = ?',
+                  (new_status, staffdb.now(), staffdb.now(), job_id))
+        return ['judged %s: %s' % (validation_id, status),
+                'done: job %s is %s%s' % (job_id, new_status, '; record the score and close' if new_status == 'done' else '')]
+    return ['judged %s: %s' % (validation_id, status), '%d requirement(s) still open' % remaining]
+
+
+def close(c, job_id):
+    j = staffdb.job_row(c, job_id)
+    staffdb.not_the_worker(c, job_id)
+    if j['status'] != 'done':
+        raise Refuse('job %s is %s, not done' % (job_id, j['status']))
+    if not c.execute('SELECT 1 FROM usage_runs WHERE job_id = ? AND quality IS NOT NULL', (job_id,)).fetchone():
+        raise Refuse('no quality score: usage.py record %s 1-5' % job_id)
+    c.execute("UPDATE jobs SET status = 'closed', updated = ? WHERE job_id = ?", (staffdb.now(), job_id))
+    log(c, job_id, 'assistant', 'close', '', 'info')
+    paths = [s['evidence'] for s in staffdb.steps_of(c, job_id) if s['evidence']]
+    return ['closed %s' % job_id, staffdb.tokens_line(c, job_id)] + ['evidence: %s' % p for p in dict.fromkeys(paths)]
+
+
+def main(a):
+    cmd, rest = (a[0], a[1:]) if a else ('', [])
+    if cmd not in ('dispatch', 'step_begin', 'step_complete', 'step_gate', 'judge', 'close') or not rest:
+        sys.stderr.write(__doc__)
+        return 2
+    if cmd == 'dispatch':
+        with staffdb.transaction() as c:
+            out = dispatch(c, options(rest, ('agent', 'skill', 'type', 'difficulty', 'title', 'steps',
+                                             'requirements', 'model', 'private', 'status', 'assignment'),
+                                      ('agent', 'type', 'difficulty', 'title')))
+        print('\n'.join(out))
+        return
+    job_id, rest = staffdb.check_job_id(rest[0]), rest[1:]
+    with staffdb.transaction() as c:
+        if cmd == 'step_begin':
+            out = begin(c, job_id, options(rest, ('quota',)))
+        elif cmd == 'step_complete':
+            out = complete(c, job_id, options(rest, ('note', 'evidence', 'quota'), ('note',)))
+        elif cmd == 'step_gate' and rest[:1] in (['pass'], ['fail']):
+            out = gate(c, job_id, rest[0], options(rest[1:], ('reason', 'amend')))
+        elif cmd == 'judge' and len(rest) >= 2 and rest[1] in ('pass', 'fail'):
+            out = judge(c, job_id, int(rest[0]), rest[1], options(rest[2:], ('judge', 'reason')))
+        elif cmd == 'close' and not rest:
+            out = close(c, job_id)
+        else:
+            sys.stderr.write(__doc__)
+            return 2
+    print('\n'.join(out))
+
+
+if __name__ == '__main__':
+    staffdb.run_cli(main)
