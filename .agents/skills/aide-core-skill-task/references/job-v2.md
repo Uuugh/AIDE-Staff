@@ -46,7 +46,7 @@ Call `job.py` the same way `task.py` is called: `python3 -I .agents/skills/aide-
   `staffdb.py` fork in `aide-assistant-skill-todo`). The old and new systems share one
   physical `staff.db` file but write to different tables; nothing has collided since the
   2026-12-22 fix (see commit `119d5cc`).
-- The old `task` rows (14) are not imported; the 942-row to-do list is only partly
+- The old `task` rows (14) are not imported. The 942-row to-do list is only partly
   imported. 31 jobs (5 core agents, their skills, and the standalone core/coder skills)
   were loosely imported 2026-12-22 as `backlog` jobs from the "Agents and skills" and
   "In order" sections — see `one-time-imports/import_agent_backlog_2026-12-22.py`
@@ -65,7 +65,7 @@ Call `job.py` the same way `task.py` is called: `python3 -I .agents/skills/aide-
   does not solve it. Treat `--judge human` as trusted only when you control every caller.
 - `step_reset` cannot fully tell the assistant's own accidental claim apart from a worker
   resetting its own step. Both look identical: same session, status `running`, nothing
-  completed yet. It is bounded, not prevented: the same session can self-reset a step only
+  completed yet. It is bounded, not prevented. The same session can self-reset a step only
   once, since the earlier rejected row blocks a second attempt from that session. Every
   reset, like every `step_gate fail`, spends from the same shared `MAX_TRIES` budget.
 
