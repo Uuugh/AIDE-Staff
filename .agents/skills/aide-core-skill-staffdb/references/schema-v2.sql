@@ -6,6 +6,7 @@ CREATE TABLE jobs(
   type TEXT, difficulty INT, agent TEXT,
   assignment TEXT,                                -- the assignment as given (the saved prompt for the job)
   status TEXT,                                    -- backlog, waiting, running, waiting_approval, done, failed, closed
+  model TEXT,
   time_start TEXT, time_finished TEXT, updated TEXT,
   meta TEXT CHECK(meta IS NULL OR json_valid(meta)));
 CREATE TABLE job_steps(                               -- the workflow: ordered steps, one row per attempt
@@ -45,7 +46,8 @@ CREATE TABLE usage_runs(                          -- one row per model call-grou
   provider TEXT, model TEXT, type TEXT, difficulty INT,
   started TEXT, ended TEXT, cost_pct REAL, tokens INT,
   outcome TEXT,                                   -- ok, rate_limit, overload, error, stalled
-  error TEXT, retry_after TEXT, quality INT);
+  error TEXT, retry_after TEXT, quality INT,
+  session_id TEXT, tok_start TEXT, tok_end TEXT);  -- tok_start/tok_end: JSON token totals, start and end of the run
 CREATE TABLE quota_groups(                       -- DATA: which models share one usage ceiling (the only provider-specific "config")
   provider TEXT, model TEXT, group_name TEXT, unit TEXT, limit_per_window REAL, window TEXT,
   PRIMARY KEY(provider, model, window));         -- a model can draw on more than one window (Claude: five_hour AND weekly)

@@ -62,9 +62,9 @@ def main(a):
         print('db: %s' % staffdb.db_path())
         print('existed before: %s' % before)
         print('v2 tables/views present: %s' % ', '.join(sorted(
-            t for t in new_tables if t in ('jobs', 'job_steps', 'job_validations', 'verdicts', 'usage_runs',
-                                            'usage_readings', 'quota_groups', 'model_cooldowns', 'usage_promos',
-                                            'usage_estimates', 'dashboard', 'todo_item'))))
+            t for t in new_tables if t in ('jobs', 'job_steps', 'job_validations', 'verdicts', 'job_history',
+                                            'usage_runs', 'usage_readings', 'quota_groups', 'model_cooldowns',
+                                            'usage_promos', 'usage_estimates', 'job_dashboard', 'todo_item'))))
         print('quota_groups rows added this run: %d' % added)
     return 0
 
