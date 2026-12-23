@@ -1,0 +1,16 @@
+<!-- Light/dark toggle for hand-built HTML pages (artifacts, diagrams). Paste this block just before </body>. Scribe pages already have it (default.css and default.js). -->
+<style>
+#theme-toggle{position:fixed;top:.6rem;right:.8rem;z-index:2147483647;font:13px system-ui,sans-serif;padding:.3rem .7rem;border:1px solid #888;border-radius:6px;background:#fff;color:#222;cursor:pointer}
+html[data-theme=dark]{filter:invert(1) hue-rotate(180deg);background:#fff}
+html[data-theme=dark] img,html[data-theme=dark] video,html[data-theme=dark] canvas{filter:invert(1) hue-rotate(180deg)}
+@media print{#theme-toggle{display:none}html[data-theme=dark]{filter:none}}
+</style>
+<script>
+(function(){var r=document.documentElement,K='aide-theme',d=null;
+try{d=localStorage.getItem(K)}catch(e){}
+var dark=d?d==='dark':!!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
+var b=document.createElement('button');b.id='theme-toggle';b.type='button';
+function a(){r.setAttribute('data-theme',dark?'dark':'light');b.textContent=dark?'Light mode':'Dark mode';b.setAttribute('aria-pressed',String(dark))}
+b.onclick=function(){dark=!dark;try{localStorage.setItem(K,dark?'dark':'light')}catch(e){}a()};
+document.body.appendChild(b);a()})();
+</script>
