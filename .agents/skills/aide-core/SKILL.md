@@ -45,14 +45,11 @@ The decision log script is `decisions.sh` in the skill `aide-assistant-skill-dec
 
 ## Commit
 
-- The same commit rules apply to AIDE-Staff and AIDE-Office; only delivery differs (docker pull for the Office image, aide-staff-update for staff).
 - When the user says "commit", run `sh scripts/commit.sh status`. Read the changed files.
 - Write the message from the changes. Show it to the user and wait for a yes.
 - Then run `commit.sh commit -m "MESSAGE" --approved`. It commits and pushes.
 - When you work on one task, run `commit.sh task start NAME` first. It makes branch `task/NAME`.
-- A task is what the user asks for. A subagent job is a subtask and gets no branch of its own.
-- Jobs of a task run one at a time on its branch. Parallel jobs use detached worktrees.
-- The assistant merges the commits of a parallel job into the task branch at job close, then removes the worktree.
+- Branch and repo rules: R243, R244, R245, R246.
 - Run `commit.sh task merge` only when the user says so.
 - Never commit if a gate fails. Report the gate message to the user.
 - All sessions share the same clone. A branch switch changes the files for every session.

@@ -241,3 +241,7 @@ R239	A rule in an agent file must hold for every skill of that agent. A rule tha
 R240	Keep an agent file to 40 lines or fewer. Condense a rule before you add one.	D88: a short file is read in full and checked; the aide-assistant core (R234) uses the same 40-line limit.	agent,lint-agents.sh	active		agent/size
 R241	Write a value with a unit, such as 40 lines, in one place. Point to its rule instead of copying the value.	D88: a copied value drifts when the rule changes.	skill,agent,lint-common.sh	active		document/value-once
 R242	Write a rule as the present state. Do not write its history, such as an old app or a legacy path.	D88: history belongs in the decision log, where a reader can find it.	skill,agent,lint-common.sh	active		document/history
+R243	A task is what the user asks for and has one branch task/NAME; its subagent jobs get no branch and run one at a time.	D105, D117: one branch per job made 49 task/ branches in one evening.	all	active		
+R244	Merge a task branch only when the user says so.	D105: the user decides when work reaches main.	all	active		
+R245	Parallel jobs use detached worktrees with no branch; the assistant merges their commits into the task branch at job close, then removes the worktree.	D117: parallel jobs cannot share one checkout, and a branch per job floods the repo.	all	active		
+R246	AIDE-Staff and AIDE-Office follow the same commit rules; only delivery differs: docker pull for the Office image, aide-staff-update for staff.	D118: one rule set for both repos avoids drift.	all	active		
