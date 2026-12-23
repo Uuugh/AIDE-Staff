@@ -24,6 +24,7 @@ REQUIREMENTS FILE: one requirement per line; a line ending in [mechanical] or [o
 Exit: 0 ok, 1 refused or store error, 2 usage error.
 A free model refuses a prompt with a secret or personal data.
 """
+import json
 import os
 import shlex
 import subprocess
@@ -117,6 +118,15 @@ def quota_of(o):
     return usage.pct(o['quota']) if 'quota' in o else None
 
 
+def mark_private(c, job_id, is_private):
+    """Persist --private in meta, so it survives past dispatch (e.g. for an audit trail,
+    or a future scheduler that must also never route a private job to a free model)."""
+    row = c.execute('SELECT meta FROM jobs WHERE job_id = ?', (job_id,)).fetchone()
+    meta = json.loads(row['meta']) if row and row['meta'] else {}
+    meta['private'] = is_private
+    c.execute('UPDATE jobs SET meta = ? WHERE job_id = ?', (json.dumps(meta), job_id))
+
+
 def refuse_pii(text):
     fd, path = tempfile.mkstemp(prefix='aide-pii-')
     try:
@@ -158,6 +168,7 @@ def dispatch(c, o):
         now = staffdb.now()
         c.execute("UPDATE jobs SET status = 'waiting', model = ?, time_start = ?, updated = ? WHERE job_id = ?",
                   (model, now, now, job_id))
+        mark_private(c, job_id, private == 'yes')
         for pos, (body, gate) in enumerate(steps, 1):
             if not line(body):
                 raise Refuse('step %d is empty' % pos)
@@ -177,12 +188,14 @@ def dispatch(c, o):
         job_id = staffdb.create(c, o['title'], o['agent'], o.get('skill', 'none'), [], [],
                                  o['type'], o['difficulty'], o.get('model', 'none'),
                                  assignment=o.get('assignment', ''), status='backlog')
+        mark_private(c, job_id, private == 'yes')
         return ['job: %s' % job_id, 'status: backlog (no steps yet; dispatch again with --job JOB_ID --steps FILE to start it)']
     model = o.get('model') or usage.pick(c, o['type'], o['difficulty'], private == 'yes')[0]
     steps = steps_from(o['steps'])
     requirements = requirements_from(o['requirements']) if 'requirements' in o else list(DEFAULT_REQUIREMENTS)
     job_id = staffdb.create(c, o['title'], o['agent'], o.get('skill', 'none'), steps, requirements,
                              o['type'], o['difficulty'], model, assignment=o.get('assignment', ''))
+    mark_private(c, job_id, private == 'yes')
     out = ['job: %s' % job_id, 'agent: %s' % o['agent'], 'model: %s' % model, '--- prompt ---',
            prompt(job_id, line(o['title'], 200), line(o.get('assignment', ''), 4000))]
     if usage.is_free(model):

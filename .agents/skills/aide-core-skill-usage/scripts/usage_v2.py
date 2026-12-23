@@ -8,6 +8,7 @@ usage: usage.py check [PROVIDER WINDOW PCT_LEFT [RESETS_AT]]   record a reading,
 Exit: 0 ok, 1 refused or store error, 2 usage error.
 """
 import datetime
+import json
 import os
 import re
 import subprocess
@@ -194,7 +195,7 @@ def schedule(c, now_=None, margin_pct=MARGIN_PCT):
     groups = {r['group_name'] for r in c.execute('SELECT DISTINCT group_name FROM quota_groups')}
     pct_left = {g: v for g in groups if (v := group_pct_left(c, g)) is not None}
     cooling = {r['model'] for r in c.execute('SELECT model FROM model_cooldowns WHERE until > ?', (now_,))}
-    jobs = c.execute("SELECT job_id, type, difficulty, title FROM jobs WHERE status = 'backlog' "
+    jobs = c.execute("SELECT job_id, type, difficulty, title, meta FROM jobs WHERE status = 'backlog' "
                      "ORDER BY difficulty DESC, job_id ASC").fetchall()
     plan = []
     for j in jobs:
@@ -203,10 +204,16 @@ def schedule(c, now_=None, margin_pct=MARGIN_PCT):
             plan.append({'job_id': j['job_id'], 'title': j['title'], 'model': None, 'group': None, 'cost_pct': None,
                         'reason': 'blocked_on %s' % ','.join(str(d) for d in unmet)})
             continue
+        is_private = False
+        if j['meta']:
+            try:
+                is_private = bool(json.loads(j['meta']).get('private'))
+            except (ValueError, AttributeError):
+                pass
         chosen = None
         for cand in candidate_models(c, j['type'], j['difficulty']):
             model = cand['model']
-            if model in cooling:
+            if model in cooling or (is_private and is_free(model)):
                 continue
             # a model can draw on more than one window (Claude: five_hour AND weekly): it
             # must fit in ALL of them, since using it spends from every window at once

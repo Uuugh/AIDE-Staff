@@ -33,9 +33,9 @@ def check(name, cond):
 
 with staffdb.transaction() as c:
     for stmt in (
-        "INSERT INTO quota_groups VALUES ('google','gemini-3.5-flash-lite','google:3.5-flash-lite','requests',500,'day')",
-        "INSERT INTO quota_groups VALUES ('google','gemini-3.8-flash','google:3.8-flash','requests',20,'day')",
-        "INSERT INTO quota_groups VALUES ('openrouter','nemotron-3-ultra:free','openrouter:free-pool','requests',50,'day')",
+        "INSERT INTO quota_groups VALUES ('google','google/gemini-3.5-flash-lite','google:3.5-flash-lite','requests',500,'day')",
+        "INSERT INTO quota_groups VALUES ('google','google/gemini-3.8-flash','google:3.8-flash','requests',20,'day')",
+        "INSERT INTO quota_groups VALUES ('openrouter','openrouter/nvidia/nemotron-3-ultra-550b-a55b:free','openrouter:free-pool','requests',50,'day')",
         "INSERT INTO quota_groups VALUES ('anthropic','claude-agent/sonnet','anthropic:weekly','pct',100,'week')",
         "INSERT INTO jobs (title, type, difficulty, status, model) VALUES ('Research A', 'research', 2, 'backlog', 'none')",
         "INSERT INTO jobs (title, type, difficulty, status, model) VALUES ('Code B', 'code', 4, 'backlog', 'none')",
@@ -44,9 +44,9 @@ with staffdb.transaction() as c:
     ):
         c.execute(stmt)
     base = [
-        ('gemini-3.5-flash-lite', 'research', 2, [1.0, 1.1, 0.9, 1.0, 1.0]),
-        ('nemotron-3-ultra:free', 'code', 4, [2.0, 2.1, 1.9, 2.0, 2.0]),
-        ('nemotron-3-ultra:free', 'code', 3, [1.5, 1.6, 1.4, 1.5, 1.5]),
+        ('google/gemini-3.5-flash-lite', 'research', 2, [1.0, 1.1, 0.9, 1.0, 1.0]),
+        ('openrouter/nvidia/nemotron-3-ultra-550b-a55b:free', 'code', 4, [2.0, 2.1, 1.9, 2.0, 2.0]),
+        ('openrouter/nvidia/nemotron-3-ultra-550b-a55b:free', 'code', 3, [1.5, 1.6, 1.4, 1.5, 1.5]),
         ('claude-agent/sonnet', 'code', 5, [90.0, 91.0, 89.0, 90.0, 90.0]),  # too costly for the room we seed
     ]
     for model, t, d, costs in base:
@@ -56,26 +56,26 @@ with staffdb.transaction() as c:
                       'VALUES (?, ?, ?, ?, ?, ?, ?)', (provider, model, t, d, staffdb.now(), cost, 'ok'))
     # one model with too few samples: must be excluded (min sample rule)
     c.execute("INSERT INTO usage_runs (provider, model, type, difficulty, started, cost_pct, outcome) "
-              "VALUES ('google','gemini-3.8-flash','code',4,?,3.0,'ok')", (staffdb.now(),))
+              "VALUES ('google','google/gemini-3.8-flash','code',4,?,3.0,'ok')", (staffdb.now(),))
     c.execute("INSERT INTO usage_readings (provider, window, pct_left, at, source) VALUES "
               "('anthropic','week',5.0,?,'test')", (staffdb.now(),))   # almost spent: too-costly job can't fit
     plan = usage.schedule(c)
 
 by_title = {p['title']: p for p in plan}
-check('research scheduled on the only trusted candidate', by_title['Research A']['model'] == 'gemini-3.5-flash-lite')
-check('code B scheduled on the pooled free model', by_title['Code B']['model'] == 'nemotron-3-ultra:free')
-check('code C scheduled on the pooled free model too', by_title['Code C']['model'] == 'nemotron-3-ultra:free')
+check('research scheduled on the only trusted candidate', by_title['Research A']['model'] == 'google/gemini-3.5-flash-lite')
+check('code B scheduled on the pooled free model', by_title['Code B']['model'] == 'openrouter/nvidia/nemotron-3-ultra-550b-a55b:free')
+check('code C scheduled on the pooled free model too', by_title['Code C']['model'] == 'openrouter/nvidia/nemotron-3-ultra-550b-a55b:free')
 check('harder job (5) scheduled before easier ones (greedy order)', [p['title'] for p in plan][0] == 'Too Costly')
 check('too costly: claude group almost spent, waits', by_title['Too Costly']['model'] is None)
 check('too costly reason is wait_for_reset', by_title['Too Costly']['reason'] == 'wait_for_reset')
-check('gemini-3.8-flash excluded: only 1 sample, under MIN_SAMPLE', 'gemini-3.8-flash' not in [p.get('model') for p in plan])
+check('gemini-3.8-flash excluded: only 1 sample, under MIN_SAMPLE', 'google/gemini-3.8-flash' not in [p.get('model') for p in plan])
 
 with staffdb.transaction() as c:
-    c.execute("INSERT INTO model_cooldowns VALUES ('nemotron-3-ultra:free', ?, 'rate limit')",
+    c.execute("INSERT INTO model_cooldowns VALUES ('openrouter/nvidia/nemotron-3-ultra-550b-a55b:free', ?, 'rate limit')",
               (staffdb.now().replace('2026', '2099'),))
     plan2 = usage.schedule(c)
 by_title2 = {p['title']: p for p in plan2}
-check('a cooling-down model is skipped entirely', by_title2['Code B']['model'] != 'nemotron-3-ultra:free')
+check('a cooling-down model is skipped entirely', by_title2['Code B']['model'] != 'openrouter/nvidia/nemotron-3-ultra-550b-a55b:free')
 
 # a model with two windows (Claude: five_hour and weekly) must fit BOTH, even if one looks roomy
 with staffdb.transaction() as c:
@@ -109,6 +109,14 @@ with staffdb.transaction() as c:
     plan5 = usage.schedule(c)
 unblocked = next(p for p in plan5 if p['title'] == 'Blocked Job')
 check('once the blocker is closed, the job is a normal candidate again', unblocked['reason'] != ('blocked_on %d' % blocker_id))
+
+# a private job (meta.private=true) is never scheduled onto a free model, even if it fits
+with staffdb.transaction() as c:
+    c.execute("INSERT INTO jobs (title, type, difficulty, status, model, meta) VALUES "
+              "('Private Job', 'research', 2, 'backlog', 'none', '{\"private\": true}')")
+    plan6 = usage.schedule(c)
+priv = next(p for p in plan6 if p['title'] == 'Private Job')
+check('a private job never gets the free model that would otherwise fit', priv['model'] != 'google/gemini-3.5-flash-lite')
 
 if failed:
     print('FAILED %d of %d' % (len(failed), len(failed) + passed))

@@ -273,6 +273,14 @@ run('usage', 'record', nr, '5')   # nr: the earlier 'NoReqs' job, already done
 failed += [] if sql("SELECT model, type, difficulty, n FROM usage_estimates WHERE model='claude-agent/sonnet'") else \
     ['usage_estimates has no row from a real dispatch+begin+complete+record flow']
 
+# --- --private is persisted in meta, not just checked at dispatch time and forgotten ---
+out = expect('private job persists it', 0, 'model:', 'task', *dispatch(title='PrivJob', model='claude-agent/sonnet', private='yes'))
+pj = out.split('job: ')[1].split('\n')[0].strip()
+failed += [] if sql("SELECT meta FROM jobs WHERE job_id=%s" % pj) == [('{"private": true}',)] else ['--private yes was not persisted in meta']
+out = expect('non-private job persists it too', 0, 'model:', 'task', *dispatch(title='NotPriv'))
+npj = out.split('job: ')[1].split('\n')[0].strip()
+failed += [] if sql("SELECT meta FROM jobs WHERE job_id=%s" % npj) == [('{"private": false}',)] else ['private: false was not persisted']
+
 if failed:
     print('FAILED %d of %d' % (len(failed), len(failed) + passed))
     for f in failed:
