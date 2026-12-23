@@ -74,6 +74,7 @@ sub-question, the run folder, and these rules.
 - Never guess a URL. Find it through search first.
 - After each search or fetch: `sh $DR/budget.sh --dir "$RUN" tick`.
   Exit code 3 means stop searching and go to step 4.
+- Append every search query to `$RUN/queries.tsv` as sub-question number, a tab, then the query text. The row count must equal the budget calls.
 
 ## 3. Read and record
 
