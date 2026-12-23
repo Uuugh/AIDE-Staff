@@ -40,6 +40,16 @@ Call `job.py` the same way `task.py` is called: `python3 -I .agents/skills/aide-
 | No backlog | `jobs.status = 'backlog'`, no steps until picked up | An assignment can be parked before it's scheduled |
 | No prediction | `usage_v2.py schedule` packs backlog jobs onto models that still have room (see `aide-core-skill-usage/references/scheduler.md`) | Reactive-only usage was a named hazard |
 
+## The instantiated workflow is fixed (user decision, 2026-12-22)
+
+Once a job's `job_steps` are written (at dispatch or at `--job` activation), no new
+`step_seq` is ever added. `step_gate fail` and `step_reset` only ever redo an existing step;
+they never add one. If real new work is found mid-job, it becomes a new job, a sub-job via
+`parent_job_id` if it belongs to this one. There is deliberately no "insert a step into a
+running job" command. `current_step()`/`running_step()` are hardened against it anyway
+(a `done` step_seq is permanent, and the running step is found by its own status flag, not
+recomputed), since direct database edits happen in practice even without an API for it.
+
 ## Known gaps, not yet built
 
 - No cutover of `workflow.sh` / `todo.sh` / `backup.sh` (they use a separate, older
