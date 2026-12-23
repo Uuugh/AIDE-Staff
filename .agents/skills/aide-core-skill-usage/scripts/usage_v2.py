@@ -55,7 +55,87 @@ def exhausted(c):
             if r['pct_left'] < MIN_LEFT and not (r['resets_at'] and moment(r['resets_at']) <= t)}
 
 
-STOP_AT = 0.8     # stop a model at this part of its daily calls
+STOP_AT = 0.95    # stop a model at this part of its daily calls (effective ceiling)
+
+
+def effective_limit(limit):
+    """95% of a stated daily limit, rounded down (minimum 0)."""
+    return max(0, int(limit * STOP_AT))
+
+
+def parse_retry_duration(text):
+    """Parse 'retry in 7h47m41s' (any subset of h/m/s) from an error message; return timedelta or None."""
+    if not isinstance(text, str):
+        return None
+    m = re.search(r'retry in\s+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?', text, re.IGNORECASE)
+    if not m or not any(m.groups()):
+        return None
+    hours = int(m.group(1) or 0)
+    minutes = int(m.group(2) or 0)
+    seconds = int(m.group(3) or 0)
+    return datetime.timedelta(hours=hours, minutes=minutes, seconds=seconds)
+
+
+def rate_limit_hits(db_path=None, day=None):
+    """{provider/model: reset_at_iso} for models that hit provider.rate-limit (429) on the Pacific day.
+
+    Read-only scan of OpenCode's session_message table, same source as count-requests.sh.
+    Returns {} when the database cannot be read. reset_at is row time_created + parsed retry duration,
+    or '' when the duration cannot be parsed.
+    """
+    db = db_path or staffdb.opencode_db()
+    if not db or not os.path.exists(db):
+        return {}
+    try:
+        import sqlite3
+        from urllib.parse import quote
+        pt = zoneinfo.ZoneInfo('America/Los_Angeles')
+        target = datetime.date.fromisoformat(day) if day else datetime.datetime.now(pt).date()
+        uri = 'file:' + quote(os.path.abspath(db)) + '?mode=ro'
+        conn = sqlite3.connect(uri, uri=True)
+    except Exception:
+        return {}
+    hits = {}
+    try:
+        cur = conn.execute("SELECT data, time_created FROM session_message WHERE type = ?", ('assistant',))
+        for text, created in cur:
+            if created is None or not isinstance(text, str):
+                continue
+            try:
+                obj = json.loads(text)
+            except ValueError:
+                continue
+            if not isinstance(obj, dict):
+                continue
+            err = obj.get('error')
+            if not isinstance(err, dict) or err.get('type') != 'provider.rate-limit':
+                continue
+            pacific_day = datetime.datetime.fromtimestamp(created / 1000, tz=datetime.timezone.utc).astimezone(pt).date()
+            if pacific_day != target:
+                continue
+            m = obj.get('model')
+            if not isinstance(m, dict):
+                continue
+            model = m.get('id')
+            if not isinstance(model, str) or not model:
+                continue
+            provider = m.get('providerID')
+            key = (provider + '/' + model) if isinstance(provider, str) and provider else model
+            # parse reset time from error message; prefer the latest seen reset_at for the day
+            msg = err.get('message') if isinstance(err.get('message'), str) else ''
+            data_msg = err.get('data', {}).get('message') if isinstance(err.get('data'), dict) else ''
+            dur = parse_retry_duration(msg) or parse_retry_duration(data_msg if isinstance(data_msg, str) else '')
+            reset_at = ''
+            if dur is not None:
+                reset_at = (datetime.datetime.fromtimestamp(created / 1000, tz=datetime.timezone.utc) + dur).isoformat()
+            prev = hits.get(key)
+            if prev is None or reset_at > prev:
+                hits[key] = reset_at
+    except Exception:
+        return hits
+    finally:
+        conn.close()
+    return hits
 
 
 def calls_today():
@@ -132,7 +212,11 @@ def pick(c, type_, difficulty, private=False):
     staffdb.check_word(type_, 'type')
     difficulty = staffdb.check_difficulty(difficulty)
     out_of = exhausted(c)
-    spent = {m for m, n, limit in daily() if n is not None and n >= limit * STOP_AT}
+    limited = {m: limit for m, _, limit, _, _, _ in rows_of_ladder() if limit}
+    hit429 = rate_limit_hits()
+    # exhausted for rest of Pacific day if a 429 was seen today, or at/over 95% of stated daily limit
+    spent = {m for m, n, limit in daily() if n is not None and n >= effective_limit(limit)}
+    spent.update(m for m in hit429 if m in limited)
     cooling = {r['model'] for r in c.execute("SELECT model FROM model_cooldowns WHERE until > ?", (staffdb.now(),))}
     free = [(m, uses) for m, p, uses, is_free in ladder()
             if p not in out_of and m not in spent and m not in cooling and not (private and is_free)]
@@ -176,8 +260,15 @@ def group_pct_left(c, group_name):
         limit = max((r['limit_per_window'] or 0) for r in rows) or None
         if not limit:
             return None
-        spent = sum(used.get(r['model'].split('#', 1)[0], 0) for r in rows)
-        return max(0.0, (limit - spent) / limit)
+        models = [r['model'] for r in rows]
+        hits = rate_limit_hits()
+        if any(m in hits or m.split('#', 1)[0] in hits for m in models):
+            return 0.0   # 429 seen today: exhausted for the rest of the Pacific day
+        spent = sum(used.get(m.split('#', 1)[0], 0) for m in models)
+        ceiling = effective_limit(limit)
+        if spent >= ceiling:
+            return 0.0   # at/over 95% of stated daily limit: treat as exhausted
+        return max(0.0, (ceiling - spent) / limit)
     return None   # e.g. cloudflare neurons: no per-call cost known yet
 
 

@@ -118,6 +118,115 @@ with staffdb.transaction() as c:
 priv = next(p for p in plan6 if p['title'] == 'Private Job')
 check('a private job never gets the free model that would otherwise fit', priv['model'] != 'google/gemini-3.5-flash-lite')
 
+
+# --- 429 rate-limit detection + 95% ceiling (usage_v2.py) ---
+import json as _json
+import sqlite3 as _sqlite3
+from datetime import datetime as _dt, timezone as _tz, timedelta as _td
+from zoneinfo import ZoneInfo as _ZI
+
+_PT = _ZI('America/Los_Angeles')
+_today = _dt.now(_PT).date()
+
+def _ms(day, hour=12):
+    return int(_dt(day.year, day.month, day.day, hour, 0, tzinfo=_PT).timestamp() * 1000)
+
+def _ocdb():
+    return _sqlite3.connect(os.environ['AIDE_OPENCODE_DB'])
+
+def _reset_ocdb():
+    cdb = _ocdb()
+    cdb.execute("DELETE FROM session_message")
+    cdb.commit()
+    cdb.close()
+
+def _add_msg(type_, data, day=None, hour=12):
+    day = day or _today
+    cdb = _ocdb()
+    cdb.execute("INSERT INTO session_message (type, data, time_created) VALUES (?, ?, ?)",
+                (type_, _json.dumps(data), _ms(day, hour)))
+    cdb.commit()
+    cdb.close()
+
+def _add_msgs(type_, data, n, day=None):
+    day = day or _today
+    cdb = _ocdb()
+    for i in range(n):
+        cdb.execute("INSERT INTO session_message (type, data, time_created) VALUES (?, ?, ?)",
+                    (type_, _json.dumps(data), _ms(day, 12) + i))
+    cdb.commit()
+    cdb.close()
+
+# parse_retry_duration
+check('parse_retry_duration parses 7h47m41s', usage.parse_retry_duration('please retry in 7h47m41s.') == _td(hours=7, minutes=47, seconds=41))
+check('parse_retry_duration parses partial 5m', usage.parse_retry_duration('retry in 5m') == _td(minutes=5))
+check('parse_retry_duration returns None when absent', usage.parse_retry_duration('no retry info') is None)
+
+# 429 row today => model exhausted regardless of count
+_reset_ocdb()
+_add_msg('assistant', {
+    'model': {'id': 'gemini-429hit', 'providerID': 'google'},
+    'error': {'type': 'provider.rate-limit', 'message': 'Rate limited, please retry in 7h47m41s.'}
+}, day=_today)
+hits = usage.rate_limit_hits(os.environ['AIDE_OPENCODE_DB'], day=_today.isoformat())
+check('rate_limit_hits detects 429 row today', 'google/gemini-429hit' in hits)
+reset_at = hits.get('google/gemini-429hit', '')
+check('rate_limit_hits parses reset_at from retry duration', reset_at.startswith(_today.isoformat()[:4]) and 'T' in reset_at)
+
+with staffdb.transaction() as c:
+    c.execute("DELETE FROM quota_groups")
+    c.execute("INSERT INTO quota_groups VALUES ('google','google/gemini-429hit','google:gemini-429hit','requests',100,'day')")
+    c.execute("DELETE FROM jobs WHERE title IN ('429 Job','Under95 Job','Over95 Job')")
+    c.execute("DELETE FROM usage_runs WHERE type = 'probe429'")
+    for cost in (1.0, 1.0, 1.0):
+        c.execute("INSERT INTO usage_runs (provider, model, type, difficulty, started, cost_pct, outcome) VALUES ('google','google/gemini-429hit','probe429',1,?,?,'ok')", (staffdb.now(), cost))
+    c.execute("INSERT INTO jobs (title, type, difficulty, status, model) VALUES ('429 Job', 'probe429', 1, 'backlog', 'none')")
+    plan429 = usage.schedule(c, margin_pct=0.0)
+j429 = next(p for p in plan429 if p['title'] == '429 Job')
+check('model with 429 row today is exhausted (not scheduled)', j429['model'] is None)
+
+# near-but-under 95% of limit => not exhausted (no 429)
+_reset_ocdb()
+# limit 100, 94 assistant rows today = 94% < 95% ceiling => should remain usable
+_add_msgs('assistant', {'model': {'id': 'gemini-under95', 'providerID': 'google'}}, 94, day=_today)
+with staffdb.transaction() as c:
+    c.execute("DELETE FROM quota_groups")
+    c.execute("INSERT INTO quota_groups VALUES ('google','google/gemini-under95','google:gemini-under95','requests',100,'day')")
+    c.execute("DELETE FROM jobs WHERE title IN ('429 Job','Under95 Job','Over95 Job')")
+    c.execute("DELETE FROM usage_runs WHERE type = 'probeunder'")
+    for cost in (1.0, 1.0, 1.0):
+        c.execute("INSERT INTO usage_runs (provider, model, type, difficulty, started, cost_pct, outcome) VALUES ('google','google/gemini-under95','probeunder',1,?,?,'ok')", (staffdb.now(), cost))
+    c.execute("INSERT INTO jobs (title, type, difficulty, status, model) VALUES ('Under95 Job', 'probeunder', 1, 'backlog', 'none')")
+    plan_under = usage.schedule(c, margin_pct=0.0)
+j_under = next(p for p in plan_under if p['title'] == 'Under95 Job')
+check('model near-but-under 95% limit is not exhausted', j_under['model'] == 'google/gemini-under95')
+# also verify group_pct_left shows remaining room (94 used of 100 limit, ceiling 95)
+with staffdb.transaction() as c:
+    c.execute("DELETE FROM quota_groups")
+    c.execute("INSERT INTO quota_groups VALUES ('google','google/gemini-under95','google:gemini-under95','requests',100,'day')")
+    pct_left = usage.group_pct_left(c, 'google:gemini-under95')
+check('group_pct_left near-but-under 95% leaves room', pct_left is not None and pct_left > 0)
+
+# at/over 95% without 429 => exhausted
+_reset_ocdb()
+_add_msgs('assistant', {'model': {'id': 'gemini-over95', 'providerID': 'google'}}, 95, day=_today)
+with staffdb.transaction() as c:
+    c.execute("DELETE FROM quota_groups")
+    c.execute("INSERT INTO quota_groups VALUES ('google','google/gemini-over95','google:gemini-over95','requests',100,'day')")
+    c.execute("DELETE FROM jobs WHERE title IN ('429 Job','Under95 Job','Over95 Job')")
+    c.execute("DELETE FROM usage_runs WHERE type = 'probeover'")
+    for cost in (1.0, 1.0, 1.0):
+        c.execute("INSERT INTO usage_runs (provider, model, type, difficulty, started, cost_pct, outcome) VALUES ('google','google/gemini-over95','probeover',1,?,?,'ok')", (staffdb.now(), cost))
+    c.execute("INSERT INTO jobs (title, type, difficulty, status, model) VALUES ('Over95 Job', 'probeover', 1, 'backlog', 'none')")
+    plan_over = usage.schedule(c, margin_pct=0.0)
+j_over = next(p for p in plan_over if p['title'] == 'Over95 Job')
+check('model at/over 95% without 429 is exhausted', j_over['model'] is None)
+with staffdb.transaction() as c:
+    c.execute("DELETE FROM quota_groups")
+    c.execute("INSERT INTO quota_groups VALUES ('google','google/gemini-over95','google:gemini-over95','requests',100,'day')")
+    pct_over = usage.group_pct_left(c, 'google:gemini-over95')
+check('group_pct_left at/over 95% returns 0', pct_over == 0.0)
+
 if failed:
     print('FAILED %d of %d' % (len(failed), len(failed) + passed))
     for f in failed:
