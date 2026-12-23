@@ -22,3 +22,8 @@ Run `python3 -I .agents/skills/aide-core-skill-staffdb/scripts/staffdb.py COMMAN
 - Do not edit staff.db by hand or with SQL. Reason: the scripts keep the order, the gates and the history.
 
 The agreed workflow and names are in `references/design.md`.
+
+A new schema (jobs/job_steps/job_validations) is being built alongside this one, in
+`staffdb_v2.py`. It is not yet the default. See `references/rosetta.md` for a full index of
+its tables and commands, `references/schema-v2.sql` for the exact SQL, and
+`aide-core-skill-task/references/job-v2.md` for the cutover status.

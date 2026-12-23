@@ -28,3 +28,8 @@ The tool is `scripts/usage.py`; start it with `python3 -I` and a command from th
 - Cost per subtask is the session's token count, read from OpenCode's database. It needs no action.
 - In other tools no token count exists; `--quota` can record a percent instead.
 - The ladder is `usage-ladder.md`, errors are `usage-errors.md`, and the older quota steps are `references/quota.md`.
+
+A new tool (`usage_v2.py`, with `schedule`: a predictive packer for the whole backlog) is
+being built alongside this one. It is not yet the default. See `references/scheduler.md` for
+how it decides, and `aide-core-skill-staffdb/references/rosetta.md` for a full index of
+every table and command across the new system.

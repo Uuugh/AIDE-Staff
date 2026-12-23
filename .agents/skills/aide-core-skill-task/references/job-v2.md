@@ -3,7 +3,8 @@
 Built 2026-12-22 alongside the old `task.py`. Not yet the default: `task.py` is still what
 `SKILL.md` documents and what the manager's `workflow.sh` calls. This is where the new tool
 lives until the cutover is approved. Read `aide-core-skill-staffdb/references/schema-v2.sql`
-for the full table shapes.
+for the full table shapes, or `aide-core-skill-staffdb/references/rosetta.md` for a one-page
+index of every table, column and command (this doc included).
 
 Call `job.py` the same way `task.py` is called: `python3 -I .agents/skills/aide-core-skill-task/scripts/job.py COMMAND`, `--help` prints the forms.
 
@@ -44,11 +45,11 @@ Call `job.py` the same way `task.py` is called: `python3 -I .agents/skills/aide-
 
 Once a job's `job_steps` are written (at dispatch or at `--job` activation), no new
 `step_seq` is ever added. `step_gate fail` and `step_reset` only ever redo an existing step.
-Neither ever adds one. If real new work is found mid-job, it becomes a new job, a sub-job
-via `parent_job_id` if it belongs to this one. There is deliberately no "insert a step into
-a running job" command. `current_step()`/`running_step()` are hardened against it anyway
-(a `done` step_seq is permanent, and the running step is found by its own status flag, not
-recomputed), since direct database edits happen in practice even without an API for it.
+Neither ever adds one. Real new work found mid-job becomes a new job, a sub-job via
+`parent_job_id` if it belongs to this one. There is deliberately no "insert a step into a
+running job" command. `current_step()`/`running_step()` are hardened against it anyway. A
+`done` step_seq is permanent, and the running step is found by its own status flag, not
+recomputed. Direct database edits happen in practice even without an API for it.
 
 ## Known gaps, not yet built
 

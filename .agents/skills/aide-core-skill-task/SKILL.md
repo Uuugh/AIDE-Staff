@@ -45,3 +45,8 @@ One task is one branch, `task/NAME`.
 - Token cost per subtask is recorded by itself. Nobody passes numbers. Reason: hand-passed numbers get forgotten.
 - After 3 failed tries of one subtask, change it with `--amend` or ask the user. Reason: a retry loop wastes usage.
 - A failed subtask reopens it and every later one. Reason: later work was built on it.
+
+A new tool (`job.py`, over jobs/job_steps/job_validations) is being built alongside this
+one. It is not yet the default. See `references/job-v2.md` for its status and what changed,
+and `aide-core-skill-staffdb/references/rosetta.md` for a full index of every table and
+command across the new system.
