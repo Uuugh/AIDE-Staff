@@ -227,6 +227,27 @@ with staffdb.transaction() as c:
     pct_over = usage.group_pct_left(c, 'google:gemini-over95')
 check('group_pct_left at/over 95% returns 0', pct_over == 0.0)
 
+# provider.free-limit (OpenCode Zen free models, no stated daily limit) => exhausted
+_reset_ocdb()
+_add_msg('assistant', {
+    'model': {'id': 'big-pickle', 'providerID': 'opencode'},
+    'error': {'type': 'provider.free-limit', 'message': 'Free usage limit reached.'}
+}, day=_today)
+_add_msg('assistant', {'model': {'id': 'quiet-free', 'providerID': 'opencode'}}, day=_today)
+fhits = usage.rate_limit_hits(os.environ['AIDE_OPENCODE_DB'], day=_today.isoformat())
+check('rate_limit_hits detects provider.free-limit row today', 'opencode/big-pickle' in fhits)
+check('free-limit reset_at is a UTC midnight', fhits.get('opencode/big-pickle', '').endswith('T00:00:00+00:00'))
+check('rate-limit still detected alongside free-limit', 'google/gemini-429hit' not in fhits and len(fhits) == 1)
+check('no limit and no error row is not a hit', 'opencode/quiet-free' not in fhits)
+with staffdb.transaction() as c:
+    c.execute("DELETE FROM quota_groups")
+    c.execute("INSERT INTO quota_groups VALUES ('opencode','opencode/big-pickle','oc:big-pickle','requests',NULL,'day')")
+    c.execute("INSERT INTO quota_groups VALUES ('opencode','opencode/quiet-free','oc:quiet-free','requests',NULL,'day')")
+    pct_free = usage.group_pct_left(c, 'oc:big-pickle')
+    pct_quiet = usage.group_pct_left(c, 'oc:quiet-free')
+check('group_pct_left free-limit hit with no limit returns 0', pct_free == 0.0)
+check('group_pct_left no limit and no error is not falsely exhausted', pct_quiet != 0.0)
+
 if failed:
     print('FAILED %d of %d' % (len(failed), len(failed) + passed))
     for f in failed:

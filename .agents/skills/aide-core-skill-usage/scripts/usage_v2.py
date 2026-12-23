@@ -76,8 +76,11 @@ def parse_retry_duration(text):
     return datetime.timedelta(hours=hours, minutes=minutes, seconds=seconds)
 
 
+LIMIT_ERROR_TYPES = ('provider.rate-limit', 'provider.free-limit')   # Google 429 / OpenCode Zen free models
+
+
 def rate_limit_hits(db_path=None, day=None):
-    """{provider/model: reset_at_iso} for models that hit provider.rate-limit (429) on the Pacific day.
+    """{provider/model: reset_at_iso} for models that hit provider.rate-limit (429) or provider.free-limit on the Pacific day.
 
     Read-only scan of OpenCode's session_message table, same source as count-requests.sh.
     Returns {} when the database cannot be read. reset_at is row time_created + parsed retry duration,
@@ -108,7 +111,7 @@ def rate_limit_hits(db_path=None, day=None):
             if not isinstance(obj, dict):
                 continue
             err = obj.get('error')
-            if not isinstance(err, dict) or err.get('type') != 'provider.rate-limit':
+            if not isinstance(err, dict) or err.get('type') not in LIMIT_ERROR_TYPES:
                 continue
             pacific_day = datetime.datetime.fromtimestamp(created / 1000, tz=datetime.timezone.utc).astimezone(pt).date()
             if pacific_day != target:
@@ -126,8 +129,13 @@ def rate_limit_hits(db_path=None, day=None):
             data_msg = err.get('data', {}).get('message') if isinstance(err.get('data'), dict) else ''
             dur = parse_retry_duration(msg) or parse_retry_duration(data_msg if isinstance(data_msg, str) else '')
             reset_at = ''
-            if dur is not None:
-                reset_at = (datetime.datetime.fromtimestamp(created / 1000, tz=datetime.timezone.utc) + dur).isoformat()
+            created_utc = datetime.datetime.fromtimestamp(created / 1000, tz=datetime.timezone.utc)
+            if err.get('type') == 'provider.free-limit':
+                # no parseable duration: next 00:00 UTC is the best-known reset boundary
+                reset_at = (created_utc.replace(hour=0, minute=0, second=0, microsecond=0)
+                            + datetime.timedelta(days=1)).isoformat()
+            elif dur is not None:
+                reset_at = (created_utc + dur).isoformat()
             prev = hits.get(key)
             if prev is None or reset_at > prev:
                 hits[key] = reset_at
@@ -216,7 +224,7 @@ def pick(c, type_, difficulty, private=False):
     hit429 = rate_limit_hits()
     # exhausted for rest of Pacific day if a 429 was seen today, or at/over 95% of stated daily limit
     spent = {m for m, n, limit in daily() if n is not None and n >= effective_limit(limit)}
-    spent.update(m for m in hit429 if m in limited)
+    spent.update(hit429)   # also models with no stated daily limit (opencode/* free)
     cooling = {r['model'] for r in c.execute("SELECT model FROM model_cooldowns WHERE until > ?", (staffdb.now(),))}
     free = [(m, uses) for m, p, uses, is_free in ladder()
             if p not in out_of and m not in spent and m not in cooling and not (private and is_free)]
@@ -254,16 +262,16 @@ def group_pct_left(c, group_name):
         hit = [r for r in latest_readings(c) if r['provider'] == provider and r['window'] == window]
         return hit[0]['pct_left'] / 100.0 if hit else None
     if unit == 'requests':
+        models = [r['model'] for r in rows]
+        hits = rate_limit_hits()
+        if any(m in hits or m.split('#', 1)[0] in hits for m in models):
+            return 0.0   # 429 / free-limit seen today: exhausted, even with no stated limit
         used = calls_today()
         if used is None:
             return None
         limit = max((r['limit_per_window'] or 0) for r in rows) or None
         if not limit:
             return None
-        models = [r['model'] for r in rows]
-        hits = rate_limit_hits()
-        if any(m in hits or m.split('#', 1)[0] in hits for m in models):
-            return 0.0   # 429 seen today: exhausted for the rest of the Pacific day
         spent = sum(used.get(m.split('#', 1)[0], 0) for m in models)
         ceiling = effective_limit(limit)
         if spent >= ceiling:
