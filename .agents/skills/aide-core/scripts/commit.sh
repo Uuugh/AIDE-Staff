@@ -17,6 +17,7 @@ NL='
 REPOS=''
 MSG=''
 HAVE_M=0
+JOB=''
 DRY=0
 APPROVED=0
 POS=''
@@ -29,7 +30,7 @@ usage() {
   cat <<'EOF'
 Usage:
   commit.sh status [--repo PATH]...
-  commit.sh commit -m MESSAGE [--repo PATH]... [--dry-run | --approved]
+  commit.sh commit (-m MESSAGE | --job N) [--repo PATH]... [--dry-run | --approved]
   commit.sh task start NAME [--repo PATH]
   commit.sh task merge [--repo PATH] [--dry-run]
 
@@ -58,10 +59,13 @@ task merge        On branch task/NAME only. Refuses with uncommitted changes.
                   remote task branch, chown, verify.
 
 Options: -m, --message TEXT   commit message (not empty)
+         --job N              message is "Job N: <title>", the title of job N in staff.db
+                              (read only); not with -m. Unknown job: exit 1. Not a number: exit 2.
          --repo PATH          repo to use; repeat for more (task: one)
          --dry-run            show the steps, change nothing
          -h, --help           this text
 Environment: AIDE_LINT_CMD replaces the lint gate command (for tests).
+             AIDE_STATE_DIR is the folder of staff.db (default HOME/.local/state/aide).
 Exit: 0 ok, 1 runtime problem or refused, 2 usage error.
 EOF
 }
@@ -89,6 +93,10 @@ parse_opts() {
         [ $# -ge 2 ] || usage_error "missing value for $1"
         MSG=$2; HAVE_M=1; shift 2 ;;
       --message=*) MSG=${1#*=}; HAVE_M=1; shift ;;
+      --job)
+        [ $# -ge 2 ] || usage_error "missing value for --job"
+        JOB=$2; shift 2 ;;
+      --job=*) JOB=${1#*=}; shift ;;
       --repo)
         [ $# -ge 2 ] || usage_error "missing value for --repo"
         add_repo "$2"; shift 2 ;;
@@ -257,10 +265,29 @@ push_branch() {
 }
 
 # ---- commit ----
+# Sets MSG to "Job N: title" from the jobs table of staff.db (read only).
+job_message() {
+  case $JOB in ''|*[!0-9]*) usage_error "--job needs a job number, got: $JOB" ;; esac
+  db=${AIDE_STATE_DIR:-${HOME}/.local/state/aide}/staff.db
+  [ -f "$db" ] || die "staff.db not found: $db"
+  need_cmds python3
+  title=$(python3 -I -c "
+import sqlite3, sys
+c = sqlite3.connect('file:' + sys.argv[1] + '?mode=ro', uri=True)
+r = c.execute('select title from jobs where job_id=?', (int(sys.argv[2]),)).fetchone()
+if r is None or not (r[0] or '').strip():
+    sys.exit(3)
+print(' '.join(r[0].split()))
+" "$db" "$JOB") || die "job $JOB not found or has no title in $db"
+  MSG="Job $((JOB + 0)): $title"
+}
+
 cmd_commit() {
   parse_opts "$@"
   [ "$NPOS" -eq 0 ] || usage_error "unexpected argument for commit"
-  [ "$HAVE_M" -eq 1 ] || usage_error "commit needs -m MESSAGE"
+  [ -z "$JOB" ] || [ "$HAVE_M" -eq 0 ] || usage_error "--job and -m exclude each other"
+  [ -n "$JOB" ] || [ "$HAVE_M" -eq 1 ] || usage_error "commit needs -m MESSAGE or --job N"
+  [ -z "$JOB" ] || job_message
   case $MSG in *[![:space:]]*) ;; *) usage_error "the commit message is empty" ;; esac
   [ -n "$REPOS" ] || REPOS=$DEFAULT_REPOS
   [ "$APPROVED" -eq 1 ] || DRY=1
@@ -336,7 +363,7 @@ cmd_task() {
     *) usage_error "unknown task command: $sub" ;;
   esac
   parse_opts "$@"
-  [ "$HAVE_M" -eq 0 ] || usage_error "task takes no -m"
+  { [ "$HAVE_M" -eq 0 ] && [ -z "$JOB" ]; } || usage_error "task takes no -m or --job"
   case $REPOS in *"$NL"*) usage_error "task takes one --repo" ;; esac
   [ -n "$REPOS" ] || REPOS=${DEFAULT_REPOS%%"$NL"*}
   REPO=$REPOS

@@ -249,3 +249,4 @@ R247	Name agents aide-<agent> and skills aide-<agent|core>-skill[-<addon>[-<tool
 R248	Every reviewer FAIL is filed as one backlog job, and the assistant lists the open review jobs at the start of each task.	D121	all	retired	D123	
 R249	The reviewer runs a full review of AIDE-Staff and AIDE-Office the same way at least every 24 hours and files one backlog job per report.	D122, D123: both repos get one limit, and one report is one backlog item.	all	active		
 R250	The assistant lists the open review report job and a STALE full review at the start of each task.	D123: one open job shows the review state, and a stale review needs a run.	all	active		
+R251	A commit message is the title of its job, written 'Job N: title', built by commit.sh from staff.db; one job makes one commit.	D126	all	active		

@@ -50,6 +50,7 @@ The decision log script is `decisions.sh` in the skill `aide-assistant-skill-dec
 - Then run `commit.sh commit -m "MESSAGE" --approved`. It commits and pushes.
 - When you work on one task, run `commit.sh task start NAME` first. It makes branch `task/NAME`.
 - Branch and repo rules: R243, R244, R245, R246.
+- Commit message ("Job N: title", `commit.sh commit --job N`): R251.
 - Run `commit.sh task merge` only when the user says so.
 - Never commit if a gate fails. Report the gate message to the user.
 - All sessions share the same clone. A branch switch changes the files for every session.
