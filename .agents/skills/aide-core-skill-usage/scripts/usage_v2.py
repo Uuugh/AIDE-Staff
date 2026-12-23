@@ -4,6 +4,7 @@
 usage: usage.py check [PROVIDER WINDOW PCT_LEFT [RESETS_AT]]   record a reading, or show all
        usage.py pick TYPE DIFFICULTY [--private]   (private: never a free model)
        usage.py record JOB_ID QUALITY(1-5)
+       usage.py schedule   predictive: assign each backlog job the cheapest model that still fits
 Exit: 0 ok, 1 refused or store error, 2 usage error.
 """
 import datetime
@@ -153,6 +154,68 @@ def pick(c, type_, difficulty, private=False):
     return max(allowed, key=lambda m: bad[m]), 'every model scored under 3; the best of them'
 
 
+MIN_SAMPLE = 3     # an estimate with fewer runs than this is not trusted
+MARGIN_PCT = 2.0    # a job must fit with this much room to spare
+
+
+def group_pct_left(c, group_name):
+    """pct_left (0-1) of one quota group, or None when it cannot be normalized (no known signal: excluded)."""
+    rows = c.execute('SELECT * FROM quota_groups WHERE group_name = ?', (group_name,)).fetchall()
+    if not rows:
+        return None
+    unit = rows[0]['unit']
+    if unit == 'pct':
+        provider, window = rows[0]['provider'], rows[0]['window']
+        hit = [r for r in latest_readings(c) if r['provider'] == provider and r['window'] == window]
+        return hit[0]['pct_left'] / 100.0 if hit else None
+    if unit == 'requests':
+        used = calls_today()
+        if used is None:
+            return None
+        limit = max((r['limit_per_window'] or 0) for r in rows) or None
+        if not limit:
+            return None
+        spent = sum(used.get(r['model'].split('#', 1)[0], 0) for r in rows)
+        return max(0.0, (limit - spent) / limit)
+    return None   # e.g. cloudflare neurons: no per-call cost known yet
+
+
+def candidate_models(c, type_, difficulty):
+    """Every model with a trusted estimate for this type and difficulty, cheapest first."""
+    rows = c.execute('SELECT model, mean_cost_pct, n FROM usage_estimates WHERE type = ? AND difficulty = ? '
+                     'AND n >= ? ORDER BY mean_cost_pct ASC', (type_, difficulty, MIN_SAMPLE)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def schedule(c, now_=None, margin_pct=MARGIN_PCT):
+    """Greedy predictive scheduler: assign each backlog job the cheapest model whose quota
+    group still has room, hardest jobs first. Returns a plan; writes nothing (a render reads it)."""
+    now_ = now_ or staffdb.now()
+    groups = {r['group_name'] for r in c.execute('SELECT DISTINCT group_name FROM quota_groups')}
+    pct_left = {g: v for g in groups if (v := group_pct_left(c, g)) is not None}
+    cooling = {r['model'] for r in c.execute('SELECT model FROM model_cooldowns WHERE until > ?', (now_,))}
+    jobs = c.execute("SELECT job_id, type, difficulty, title FROM jobs WHERE status = 'backlog' "
+                     "ORDER BY difficulty DESC, job_id ASC").fetchall()
+    plan = []
+    for j in jobs:
+        chosen = None
+        for cand in candidate_models(c, j['type'], j['difficulty']):
+            model = cand['model']
+            if model in cooling:
+                continue
+            g = c.execute('SELECT group_name FROM quota_groups WHERE model = ?', (model,)).fetchone()
+            if g is None or g['group_name'] not in pct_left:
+                continue
+            room = pct_left[g['group_name']] * 100.0
+            if cand['mean_cost_pct'] + margin_pct <= room:
+                chosen = {'model': model, 'group': g['group_name'], 'cost_pct': cand['mean_cost_pct']}
+                pct_left[g['group_name']] -= (cand['mean_cost_pct'] + margin_pct) / 100.0
+                break
+        plan.append({'job_id': j['job_id'], 'title': j['title'], **(chosen or {'model': None, 'group': None, 'cost_pct': None}),
+                    'reason': 'fits' if chosen else 'wait_for_reset'})
+    return plan
+
+
 def record(c, job_id, quality):
     job_id = staffdb.check_job_id(job_id)
     j = staffdb.job_row(c, job_id)
@@ -196,6 +259,14 @@ def main(a):
         with staffdb.transaction() as c:
             record(c, a[1], a[2])
         print('recorded %s quality %s' % (a[1], a[2]))
+    elif a[:1] == ['schedule'] and len(a) == 1:
+        with staffdb.transaction() as c:
+            plan = schedule(c)
+        if not plan:
+            print('no backlog jobs')
+        for p in plan:
+            print('job %s "%s": %s' % (p['job_id'], p['title'],
+                  'wait for reset' if p['model'] is None else '%s (group %s, ~%.1f%%)' % (p['model'], p['group'], p['cost_pct'])))
     else:
         sys.stderr.write(__doc__)
         return 2
