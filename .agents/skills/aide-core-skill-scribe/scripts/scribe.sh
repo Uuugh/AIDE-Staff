@@ -344,6 +344,7 @@ cmd_lint() {
 cmd_publish() {
 	[ $# -eq 1 ] || bad "publish needs exactly one TOPIC"
 	check_topic "$1"
+	cmd_lint "$1" >/dev/null || die "lint failed; fix errors before publishing"
 	BASE=$(base_of "$1")
 	page="$BASE/$1.html"
 	[ -f "$page" ] || die "no page $page; run format first"
