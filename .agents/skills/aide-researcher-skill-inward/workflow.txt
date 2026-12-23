@@ -1,0 +1,7 @@
+Workflow of aide-researcher-skill-inward. Source: its SKILL.md.
+1. Choose 1 to 3 search terms from the question: names, file names, command names
+2. Run inward.sh with the terms, and again with each other spelling of the main term
+3. Read each hit at its source: git show BRANCH:PATH for a branch hit, decisions.sh show for a decision
+4. Write each hit with its place, id and status in the findings of the research task
+5. Say if the inward findings answer the question, answer part of it, or answer none of it
+6. Return the findings and the gap to the caller
