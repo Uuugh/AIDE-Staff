@@ -278,6 +278,28 @@ def create(c, title, agent, skill_name, steps, requirements, type_, difficulty, 
     return job_id
 
 
+def depends_on(c, job_id):
+    """Job ids this job's meta.depends_on lists, or [] if none/unset/unparsable."""
+    row = c.execute('SELECT meta FROM jobs WHERE job_id = ?', (job_id,)).fetchone()
+    if not row or not row['meta']:
+        return []
+    try:
+        ids = json.loads(row['meta']).get('depends_on', [])
+    except (ValueError, AttributeError):
+        return []
+    return [int(i) for i in ids] if isinstance(ids, list) else []
+
+
+def unmet_dependencies(c, job_id):
+    """Ids from depends_on() whose job is not yet done or closed."""
+    out = []
+    for dep in depends_on(c, job_id):
+        row = c.execute('SELECT status FROM jobs WHERE job_id = ?', (dep,)).fetchone()
+        if row is None or row['status'] not in ('done', 'closed'):
+            out.append(dep)
+    return out
+
+
 def not_the_worker(c, job_id):
     """Refuse a gate, judge, score or close from a session that worked a step of this job."""
     sid = session()

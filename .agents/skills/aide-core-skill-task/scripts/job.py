@@ -4,6 +4,9 @@
 assistant:
   job.py dispatch --agent A --skill S --type T --difficulty 0-5 --title TEXT --steps FILE
                    [--requirements FILE] [--model M] [--private yes] [--status backlog]
+  job.py dispatch --job JOB_ID --steps FILE [--requirements FILE] [--model M] [--private yes]
+                   (attach steps to an existing backlog job instead of creating a new one;
+                   refuses if meta.depends_on names a job that is not yet done or closed)
   job.py step_gate JOB_ID pass
   job.py step_gate JOB_ID fail --reason TEXT [--amend TEXT]
   job.py judge JOB_ID VALIDATION_ID pass|fail --judge NAME [--reason TEXT]
@@ -119,11 +122,44 @@ def dispatch(c, o):
     if private == 'yes' and o.get('model') and usage.is_free(o['model']):
         raise Refuse('%s is a free model; a private task never goes to one' % o['model'])
     status = o.get('status', 'waiting')
+
+    if 'job' in o:   # attach steps to an existing backlog job, instead of creating a new one
+        job_id = staffdb.check_job_id(o['job'])
+        j = staffdb.job_row(c, job_id)
+        if j['status'] != 'backlog':
+            raise Refuse('job %s is %s, not backlog' % (job_id, j['status']))
+        unmet = staffdb.unmet_dependencies(c, job_id)
+        if unmet:
+            raise Refuse('job %s depends on %s, not yet done' % (job_id, ', '.join(str(d) for d in unmet)))
+        if 'steps' not in o:
+            raise Refuse('--steps is needed to start job %s' % job_id)
+        model = o.get('model') or usage.pick(c, o.get('type') or j['type'], o.get('difficulty') or j['difficulty'],
+                                              private == 'yes')[0]
+        steps = steps_from(o['steps'])
+        requirements = requirements_from(o['requirements']) if 'requirements' in o else list(DEFAULT_REQUIREMENTS)
+        now = staffdb.now()
+        c.execute("UPDATE jobs SET status = 'waiting', model = ?, time_start = ?, updated = ? WHERE job_id = ?",
+                  (model, now, now, job_id))
+        for pos, (body, gate) in enumerate(steps, 1):
+            if not line(body):
+                raise Refuse('step %d is empty' % pos)
+            c.execute('INSERT INTO job_steps (job_id, step_seq, step, gate, status, updated) VALUES (?, ?, ?, ?, ?, ?)',
+                      (job_id, pos, line(body), 1 if gate else 0, 'waiting', now))
+        for req, kind in requirements:
+            c.execute('INSERT INTO job_validations (job_id, requirement, kind, status, updated) VALUES (?, ?, ?, ?, ?)',
+                      (job_id, line(req), kind, 'open', now))
+        log(c, job_id, 'assistant', 'activate', 'from backlog', 'info')
+        out = ['job: %s' % job_id, 'agent: %s' % j['agent'], 'model: %s' % model, '--- prompt ---',
+               prompt(job_id, line(j['title'], 200))]
+        if usage.is_free(model):
+            refuse_pii('\n'.join(out))
+        return out
+
     if status == 'backlog':
         job_id = staffdb.create(c, o['title'], o['agent'], o.get('skill', 'none'), [], [],
                                  o['type'], o['difficulty'], o.get('model', 'none'),
                                  assignment=o.get('assignment', ''), status='backlog')
-        return ['job: %s' % job_id, 'status: backlog (no steps yet; dispatch again with --status waiting to start it)']
+        return ['job: %s' % job_id, 'status: backlog (no steps yet; dispatch again with --job JOB_ID --steps FILE to start it)']
     model = o.get('model') or usage.pick(c, o['type'], o['difficulty'], private == 'yes')[0]
     steps = steps_from(o['steps'])
     requirements = requirements_from(o['requirements']) if 'requirements' in o else list(DEFAULT_REQUIREMENTS)
@@ -299,10 +335,14 @@ def main(a):
         sys.stderr.write(__doc__)
         return 2
     if cmd == 'dispatch':
+        opts = options(rest, ('agent', 'skill', 'type', 'difficulty', 'title', 'steps', 'requirements',
+                              'model', 'private', 'status', 'assignment', 'job'))
+        if 'job' not in opts:
+            for k in ('agent', 'type', 'difficulty', 'title'):
+                if not opts.get(k, '').strip():
+                    raise Refuse('--%s is needed' % k)
         with staffdb.transaction() as c:
-            out = dispatch(c, options(rest, ('agent', 'skill', 'type', 'difficulty', 'title', 'steps',
-                                             'requirements', 'model', 'private', 'status', 'assignment'),
-                                      ('agent', 'type', 'difficulty', 'title')))
+            out = dispatch(c, opts)
         print('\n'.join(out))
         return
     job_id, rest = staffdb.check_job_id(rest[0]), rest[1:]

@@ -86,6 +86,23 @@ with staffdb.transaction() as c:
 e = next(p for p in plan3 if p['title'] == 'Research E')
 check('two-window model blocked by the tighter window (weekly), despite five_hour room', e['model'] != 'claude-agent/haiku')
 
+# a backlog job with an unmet dependency is never scheduled, even if a model would otherwise fit
+with staffdb.transaction() as c:
+    c.execute("INSERT INTO jobs (title, type, difficulty, status, model) VALUES ('Blocker Job', 'research', 1, 'waiting', 'none')")
+    blocker_id = c.execute('SELECT last_insert_rowid()').fetchone()[0]
+    c.execute("INSERT INTO jobs (title, type, difficulty, status, model, meta) VALUES "
+              "('Blocked Job', 'research', 1, 'backlog', 'none', ?)", ('{"depends_on": [%d]}' % blocker_id,))
+    plan4 = usage.schedule(c)
+blocked = next(p for p in plan4 if p['title'] == 'Blocked Job')
+check('a job with an unmet dependency is never scheduled', blocked['model'] is None)
+check('its reason names the blocking job', str(blocker_id) in blocked['reason'])
+
+with staffdb.transaction() as c:
+    c.execute("UPDATE jobs SET status = 'closed' WHERE job_id = ?", (blocker_id,))
+    plan5 = usage.schedule(c)
+unblocked = next(p for p in plan5 if p['title'] == 'Blocked Job')
+check('once the blocker is closed, the job is a normal candidate again', unblocked['reason'] != ('blocked_on %d' % blocker_id))
+
 if failed:
     print('FAILED %d of %d' % (len(failed), len(failed) + passed))
     for f in failed:

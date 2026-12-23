@@ -153,6 +153,30 @@ env['AIDE_MODELS_FILE'] = fixed
 expect('check reading', 0, 'anthropic', 'usage', 'check', 'anthropic', 'weekly', '42')
 expect('check shows reading', 0, '42%', 'usage', 'check')
 
+# --- backlog activation: dispatch --job JOB_ID attaches steps instead of creating a new job ---
+out = expect('backlog dispatch 2', 0, 'status: backlog', 'task', 'dispatch', '--agent', 'coder', '--type', 'code',
+             '--difficulty', '2', '--title', 'Later2', '--status', 'backlog')
+backlog_job = out.split('job: ')[1].split('\n')[0].strip()
+expect('activate needs steps', 1, '--steps is needed', 'task', 'dispatch', '--job', backlog_job)
+expect('activate', 0, 'model:', 'task', 'dispatch', '--job', backlog_job, '--steps', steps, '--requirements', reqs)
+failed += [] if sql("SELECT status FROM jobs WHERE job_id=%s" % backlog_job) == [('waiting',)] else ['activate did not move status to waiting']
+failed += [] if sql("SELECT COUNT(*) FROM job_steps WHERE job_id=%s" % backlog_job) == [(3,)] else ['activate did not add steps']
+expect('activate twice refused', 1, 'not backlog', 'task', 'dispatch', '--job', backlog_job, '--steps', steps)
+
+# --- depends_on: a backlog job blocked on another job cannot be activated ---
+out = expect('backlog dispatch 3 (blocker)', 0, 'status: backlog', 'task', 'dispatch', '--agent', 'coder', '--type', 'code',
+             '--difficulty', '1', '--title', 'Blocker', '--status', 'backlog')
+blocker = out.split('job: ')[1].split('\n')[0].strip()
+out = expect('backlog dispatch 4 (blocked)', 0, 'status: backlog', 'task', 'dispatch', '--agent', 'coder', '--type', 'code',
+             '--difficulty', '1', '--title', 'Blocked', '--status', 'backlog')
+blocked = out.split('job: ')[1].split('\n')[0].strip()
+run('staffdb', 'edit', blocked, 'title', 'Blocked')   # no-op edit, just to prove edit still works pre-dependency
+sql_conn_path = os.path.join(env['AIDE_STATE_DIR'], 'staff.db')
+c2 = sqlite3.connect(sql_conn_path)
+c2.execute("UPDATE jobs SET meta = ? WHERE job_id = ?", ('{"depends_on": [%s]}' % blocker, blocked))
+c2.commit(); c2.close()
+expect('blocked activation refused', 1, 'not yet done', 'task', 'dispatch', '--job', blocked, '--steps', steps)
+
 if failed:
     print('FAILED %d of %d' % (len(failed), len(failed) + passed))
     for f in failed:

@@ -198,6 +198,11 @@ def schedule(c, now_=None, margin_pct=MARGIN_PCT):
                      "ORDER BY difficulty DESC, job_id ASC").fetchall()
     plan = []
     for j in jobs:
+        unmet = staffdb.unmet_dependencies(c, j['job_id'])
+        if unmet:
+            plan.append({'job_id': j['job_id'], 'title': j['title'], 'model': None, 'group': None, 'cost_pct': None,
+                        'reason': 'blocked_on %s' % ','.join(str(d) for d in unmet)})
+            continue
         chosen = None
         for cand in candidate_models(c, j['type'], j['difficulty']):
             model = cand['model']
