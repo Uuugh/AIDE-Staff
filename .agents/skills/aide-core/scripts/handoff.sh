@@ -1,7 +1,7 @@
 #!/bin/sh
 # shellcheck disable=SC2154 # the aide_ variables come from paths.sh
 # handoff.sh - read and update the assistant's working-memory handoff file.
-# Shell: POSIX sh. Needs: awk, mktemp, wc, tr, date, mv, cat, dirname.
+# Shell: POSIX sh. Needs: awk, mktemp, wc, tr, date, mv, cat, dirname, ls, sed, head.
 set -eu
 # shellcheck source=/dev/null
 . "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
@@ -13,16 +13,22 @@ usage() {
   cat <<'EOF'
 Usage:
   handoff.sh [--agent NAME] init
-  handoff.sh [--agent NAME] show
+  handoff.sh [--agent NAME] [--session ID] show
+  handoff.sh [--agent NAME] list
   handoff.sh [--agent NAME] add SECTION TEXT...
   handoff.sh [--agent NAME] set SECTION TEXT...
   handoff.sh [--agent NAME] check [--max N]
 The file is NAME-handoff.md in the handoff folder of paths.sh (show prints it).
+With a session id the file is NAME-handoff--ID.md, so two sessions of one agent
+do not overwrite each other. The id is --session ID, else $OPENCODE_SESSION_ID
+(letters, digits, _ and -). With no id the single NAME-handoff.md is used.
 NAME is aide- plus letters, digits and hyphens. The default NAME is aide-assistant.
 --file FILE overrides the path (for tests). AIDE_AGENTS_DIR overrides the folder.
 Sections: Goal, "Verified facts", Done, Decisions, "Open questions", Next, Unverified.
 init   creates the file with empty sections. It never overwrites.
-show   prints the file.
+show   prints the file. Without a session file it prints the newest handoff of
+       the agent (by modified time) and says which file on stderr.
+list   lists the handoff files of the agent with Saved and Session.
 add    appends one bullet to a section. An identical bullet is not added twice.
 set    replaces a section with one bullet (use it for Goal and Next).
        add and set refuse Decisions (exit 2). Use (skill aide-assistant-skill-decisions): decisions.sh add --title T --decision D --why W
@@ -34,6 +40,11 @@ EOF
 
 usage_error() { printf 'handoff.sh: %s\n' "$*" >&2; usage >&2; exit 2; }
 die() { printf 'handoff.sh: %s\n' "$*" >&2; exit 1; }
+newest_file() { # newest NAME-handoff*.md of the agent, empty when none
+  # shellcheck disable=SC2012 # names are built from validated parts
+  ls -t -- "$HANDOFF_DIR/$agent-handoff.md" "$HANDOFF_DIR/$agent-handoff--"*.md 2>/dev/null | head -n 1
+}
+
 cleanup() { [ -z "$WORK" ] || rm -rf -- "$WORK"; }
 
 valid_section() {
@@ -104,6 +115,7 @@ edit_section() { # mode: add|set
 main() {
   file=""
   agent=aide-assistant
+  session=${OPENCODE_SESSION_ID:-}
   max=120
   cmd=''
   section=''
@@ -119,6 +131,10 @@ main() {
         [ $# -ge 2 ] || usage_error "missing value for --agent"
         agent=$2; shift 2 ;;
       --agent=*) agent=${1#*=}; shift ;;
+      --session)
+        [ $# -ge 2 ] || usage_error "missing value for --session"
+        session=$2; shift 2 ;;
+      --session=*) session=${1#*=}; shift ;;
       --max)
         [ $# -ge 2 ] || usage_error "missing value for --max"
         max=$2; shift 2 ;;
@@ -129,10 +145,15 @@ main() {
     esac
   done
   while [ $# -gt 0 ]; do take "$1"; shift; done
-  [ -n "$cmd" ] || usage_error "a command is required (init|show|add|set|check)"
+  [ -n "$cmd" ] || usage_error "a command is required (init|show|list|add|set|check)"
   case $agent in aide-*) ;; *) usage_error "--agent must start with aide-" ;; esac
   case ${agent#aide-} in ''|*[!a-z0-9-]*) usage_error "--agent has bad characters" ;; esac
-  [ -n "$file" ] || file="$HANDOFF_DIR/$agent-handoff.md"
+  case $session in *[!A-Za-z0-9_-]*) usage_error "--session has bad characters" ;; esac
+  explicit=$file
+  if [ -z "$file" ]; then
+    if [ -n "$session" ]; then file="$HANDOFF_DIR/$agent-handoff--$session.md"
+    else file="$HANDOFF_DIR/$agent-handoff.md"; fi
+  fi
   case $max in ''|*[!0-9]*) usage_error "--max must be a non-negative integer" ;; esac
 
   WORK=$(mktemp -d) || die "cannot create a temp folder"
@@ -149,6 +170,7 @@ main() {
       {
         printf '# Handoff: aide-assistant\n\nSaved: %s. Read this first. Then load the skill "aide-assistant".\n' \
           "$(date '+%F %H:%M')"
+        [ -z "$session" ] || printf 'Session: %s\n' "$session"
         for s in "Goal" "Verified facts" "Done" "Decisions" "Open questions" "Next" "Unverified"; do
           printf '\n## %s\n\n(none)\n' "$s"
         done
@@ -157,8 +179,29 @@ main() {
       printf 'created: %s\n' "$file"
       ;;
     show)
+      if [ ! -f "$file" ] && [ -z "$explicit" ]; then
+        alt=$(newest_file)
+        if [ -n "$alt" ]; then
+          printf 'handoff.sh: no handoff for this session; showing newest: %s\n' "$alt" >&2
+          file=$alt
+        fi
+      elif [ -z "$explicit" ] && [ -z "$session" ]; then
+        alt=$(newest_file)
+        if [ "$alt" != "$file" ]; then
+          printf 'handoff.sh: showing newest: %s\n' "$alt" >&2
+          file=$alt
+        fi
+      fi
       [ -f "$file" ] || die "file not found: $file (run init first)"
       cat -- "$file"
+      ;;
+    list)
+      for f in "$HANDOFF_DIR/$agent-handoff.md" "$HANDOFF_DIR/$agent-handoff--"*.md; do
+        [ -f "$f" ] || continue
+        sv=$(sed -n 's/^Saved: \([0-9-]* [0-9:]*\).*/\1/p' "$f" | head -n 1)
+        ss=$(sed -n 's/^Session: //p' "$f" | head -n 1)
+        printf '%s\tsaved=%s\tsession=%s\n' "$f" "${sv:-?}" "${ss:--}"
+      done
       ;;
     add|set)
       edit_section "$cmd"
