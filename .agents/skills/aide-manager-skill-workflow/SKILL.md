@@ -65,8 +65,9 @@ Source: the assistant handoff, verified facts of 2026-12-22 and 2026-12-23. Each
 - Point each evidence path to your own worktree, never to the read-only staff folder. Reason: the gate cannot read evidence that is outside the worktree.
 - When you report no gaps, name what you checked. Reason: "none found" without a scope proves nothing.
 - Give a job's step list a fix step wherever a check can find a gap. Reason: a gap with no step to fix it is left open.
+- When a tool error says a path does not exist, look at the path and at /etc/aide/tools.md before you say the tool is missing. Reason: the error names the configured path, not whether the tool is installed (D115).
 
-No linter checks these six rules. They are judged at review.
+No linter checks these seven rules. They are judged at review.
 
 ## Files
 
