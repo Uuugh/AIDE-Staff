@@ -177,6 +177,21 @@ c2.execute("UPDATE jobs SET meta = ? WHERE job_id = ?", ('{"depends_on": [%s]}' 
 c2.commit(); c2.close()
 expect('blocked activation refused', 1, 'not yet done', 'task', 'dispatch', '--job', blocked, '--steps', steps)
 
+# --- step_reset: a running, not-yet-completed step whose worker is gone ---
+out = expect('dispatch 5', 0, 'model:', 'task', *dispatch(title='Reset'))
+rj = out.split('job: ')[1].split('\n')[0].strip()
+run('task', 'step_begin', rj, sid='ses_worker5')
+expect('reset needs reason', 1, '--reason is needed', 'task', 'step_reset', rj)
+expect('reset', 0, 'reset %s step 1' % rj, 'task', 'step_reset', rj, '--reason', 'provider failed before any work')
+failed += [] if sql("SELECT status, session_id FROM job_steps WHERE job_id=%s AND step_seq=1" % rj) == [('waiting', '')] else ['reset did not clear the step']
+failed += [] if sql("SELECT outcome FROM usage_runs WHERE job_id=%s" % rj) == [('stalled',)] else ['reset did not close the old run as stalled']
+expect('reset again refused: nothing running', 1, 'no running step', 'task', 'step_reset', rj, '--reason', 'again')
+expect('a fresh worker can begin after reset', 0, 'step 1/3', 'task', 'step_begin', rj, sid='ses_worker5b')
+run('task', 'step_complete', rj, '--note', 'a done', sid='ses_worker5b')
+run('task', 'step_begin', rj, sid='ses_worker5b'); run('task', 'step_complete', rj, '--note', 'b done', sid='ses_worker5b')   # gate step -> waiting_approval
+expect('reset refuses a gated (waiting_approval) step: use step_gate fail instead', 1, 'no running step',
+       'task', 'step_reset', rj, '--reason', 'x')
+
 if failed:
     print('FAILED %d of %d' % (len(failed), len(failed) + passed))
     for f in failed:

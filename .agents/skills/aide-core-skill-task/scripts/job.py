@@ -9,6 +9,10 @@ assistant:
                    refuses if meta.depends_on names a job that is not yet done or closed)
   job.py step_gate JOB_ID pass
   job.py step_gate JOB_ID fail --reason TEXT [--amend TEXT]
+  job.py step_reset JOB_ID --reason TEXT
+      (a running, not-yet-completed step whose worker is gone: back to waiting, open run
+      closed as outcome=stalled, session cleared. For a step already waiting_approval,
+      use step_gate fail instead: it keeps the review and makes a redo.)
   job.py judge JOB_ID VALIDATION_ID pass|fail --judge NAME [--reason TEXT]
   job.py close JOB_ID
 subagent:
@@ -276,6 +280,25 @@ def gate(c, job_id, verdict, o):
             'resume the subagent: step_begin %s' % job_id]
 
 
+def reset(c, job_id, o):
+    j = staffdb.job_row(c, job_id)
+    staffdb.not_the_worker(c, job_id)
+    s = staffdb.current_step(c, job_id)
+    if s is None or s['status'] != 'running':
+        raise Refuse('no running step of job %s to reset (waiting_approval? use step_gate fail)' % job_id)
+    reason = line(o.get('reason', ''), 500)
+    if not reason:
+        raise Refuse('--reason is needed')
+    now = staffdb.now()
+    c.execute('UPDATE usage_runs SET ended = ?, outcome = ? WHERE step_id = ? AND ended IS NULL',
+              (now, 'stalled', s['step_id']))
+    c.execute("UPDATE job_steps SET status = 'waiting', session_id = '', updated = ? WHERE step_id = ?",
+              (now, s['step_id']))
+    c.execute("UPDATE jobs SET status = 'waiting', updated = ? WHERE job_id = ?", (now, job_id))
+    log(c, job_id, 'assistant', 'reset', '%d: %s' % (s['step_seq'], reason), 'warning', step_id=s['step_id'])
+    return ['reset %s step %d' % (job_id, s['step_seq']), 'a worker may step_begin %s again' % job_id]
+
+
 def judge(c, job_id, validation_id, verdict, o):
     j = staffdb.job_row(c, job_id)
     staffdb.not_the_worker(c, job_id)
@@ -333,7 +356,7 @@ def close(c, job_id):
 
 def main(a):
     cmd, rest = (a[0], a[1:]) if a else ('', [])
-    if cmd not in ('dispatch', 'step_begin', 'step_complete', 'step_gate', 'judge', 'close') or not rest:
+    if cmd not in ('dispatch', 'step_begin', 'step_complete', 'step_gate', 'step_reset', 'judge', 'close') or not rest:
         sys.stderr.write(__doc__)
         return 2
     if cmd == 'dispatch':
@@ -355,6 +378,8 @@ def main(a):
             out = complete(c, job_id, options(rest, ('note', 'evidence', 'quota'), ('note',)))
         elif cmd == 'step_gate' and rest[:1] in (['pass'], ['fail']):
             out = gate(c, job_id, rest[0], options(rest[1:], ('reason', 'amend')))
+        elif cmd == 'step_reset':
+            out = reset(c, job_id, options(rest, ('reason',), ('reason',)))
         elif cmd == 'judge' and len(rest) >= 2 and rest[1] in ('pass', 'fail'):
             out = judge(c, job_id, int(rest[0]), rest[1], options(rest[2:], ('judge', 'reason')))
         elif cmd == 'close' and not rest:
