@@ -1,0 +1,5 @@
+# D120: names that break R247 today; this list only shrinks. Renaming them is a user decision.
+aide-coder-skill-dart-flutter-feature
+aide-coder-skill-dart-flutter-test
+aide-core-websearch
+aide-requirements

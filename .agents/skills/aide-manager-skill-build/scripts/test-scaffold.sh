@@ -32,6 +32,11 @@ expect "skill without description" 2 'Usage' skill aide-a
 expect "bad name (capital)" 2 'aide-' skill Bad d
 expect "bad name (no prefix)" 2 'aide-' skill foo d
 expect "bad name (double hyphen)" 2 'aide-' skill aide--a d
+expect "bad name (leading hyphen)" 2 'aide-' skill -aide-a d
+expect "bad name (two words in addon level)" 2 'aide-' skill aide-core-skill-two-words-x d
+expect "bad name (agent with two words)" 2 'aide-' agent aide-a-b d
+expect "bad name (agent no prefix)" 2 'aide-' agent foo d
+expect "good name (skill with addon and tool)" 0 'created' skill aide-core-skill-x-y d
 expect "bad mode" 2 'mode' --mode zz agent aide-a d
 expect "skill" 0 'created: .*/aide-a/SKILL.md' skill aide-a "Use when a test needs it"
 expect "skill is never overwritten" 1 'already exists' skill aide-a d

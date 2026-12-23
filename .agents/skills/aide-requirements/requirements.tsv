@@ -32,9 +32,9 @@ R30	Read the SKILL.md of aide-assistant before you build a skill.	The working ru
 R31	Read the SKILL.md of aide-core for the error table and the shared scripts.	The creator needs the known tool errors and the shared scripts.	skill,agent	active		
 R32	Read the SKILL.md of aide-core-skill-usage for the model ladder.	The creator needs the model ladder to choose a model.	skill,agent	active		
 R33	Before you write or change a script, run preflight.sh with --require shellcheck.	The check shows early that the tool for the script test is missing.	skill,agent	active		
-R34	Use the name aide-NAME for each local skill and agent.	The tools find a component by its name, and the prefix shows the origin.	skill,agent	active		skill/prefix,agent/prefix
-R35	Make the folder name (or file name) and the name: field the same.	The tools find a component by its name.	skill,agent,lint-skills.sh	active		skill/name-field,agent/name
-R36	Write a skill name of 1 to 64 characters: a-z, 0-9 and single hyphens, with no leading or trailing hyphen.	It is the Agent Skills name pattern.	skill,lint-skills.sh	active		skill/name-pattern
+R34	Use the name aide-NAME for each local skill and agent.	The tools find a component by its name, and the prefix shows the origin.	skill,agent	retired	D120	skill/prefix,agent/prefix
+R35	Make the folder name (or file name) and the name: field the same.	The tools find a component by its name.	skill,agent,lint-skills.sh	retired	D120	skill/name-field,agent/name
+R36	Write a skill name of 1 to 64 characters: a-z, 0-9 and single hyphens, with no leading or trailing hyphen.	It is the Agent Skills name pattern.	skill,lint-skills.sh	retired	D120	skill/name-pattern
 R37	Give each skill a description in its frontmatter.	The description is what a model reads when it decides to load a skill.	skill,lint-skills.sh	active		skill/description
 R38	Keep the skill description to 1024 characters or fewer.	It is the limit of the Agent Skills spec.	skill,lint-skills.sh	active		skill/description-length
 R39	Keep the skill compatibility field to 500 characters or fewer.	It is the limit of the Agent Skills spec.	skill,lint-skills.sh	active		skill/compatibility
@@ -52,7 +52,7 @@ R50	Do not write rules in capital letters.	A reader who knows the reason can app
 R51	Write in Simplified Technical English and follow aide-assistant/references/ste.md.	Short, clear text is read the same way by each model.	skill,agent	active		
 R52	Write sentences of 25 words or fewer.	It is the STE limit for a sentence.	skill,agent,lint-common.sh	active		document/sentence
 R53	In prose and titles write AIDE and AIDE-NAME, for example AIDE-manage-skill.	The project name is spelled the same way in all text.	skill,agent,lint-common.sh	active		document/aide-word
-R54	Keep file names, folder names, paths, name: fields and ids in lowercase aide-.	The tools find a component by its exact name.	skill,agent	active		
+R54	Keep file names, folder names, paths, name: fields and ids in lowercase aide-.	The tools find a component by its exact name.	skill,agent	retired	D120	
 R55	Put repeated, mechanical work in a script.	A script gives the same result each time.	skill,agent	active		
 R56	Load the skill aide-coder-skill-bash before you write or change a script.	It gives safe shell practice.	skill,agent	active		
 R57	Write each script in POSIX sh.	A POSIX sh script runs in each shell that the tools use.	skill,agent,skill-script	active		skill-script/posix
@@ -88,7 +88,7 @@ R86	When you clean an agent, keep each rule that still holds and its reason.	Age
 R87	Run lint-agents.sh for each agent that you made, changed or cleaned, and fix each FAIL.	It checks the name, the description, the .agents/ paths, the link to AGENTS.md, the four stubs and the handoff in one run.	agent	active		
 R88	Run lint-common.sh and fix each WARN in the agent files that you changed.	It checks the shared rules (repeated wording, reasons, capital words, sentence length) that lint-agents.sh does not check.	agent	active		
 R89	Put the 2 or 3 test prompts of an agent in a scratch file.	An agent has no evals.json.	agent	active		
-R90	Make the name: field in an agent file the same as its file name.	A tool finds the agent by its name, so the two must match.	agent,lint-agents.sh	active		agent/name
+R90	Make the name: field in an agent file the same as its file name.	A tool finds the agent by its name, so the two must match.	agent,lint-agents.sh	retired	D120	agent/name
 R91	Give each agent a description in its frontmatter.	The description tells a tool and a user when to use the agent.	agent,lint-agents.sh	active		agent/description
 R92	Make each agent file mention AGENTS.md or the aide-assistant skill.	The agent must reach the shared rules.	agent,lint-agents.sh	active		agent/shared-rules
 R93	Make each .agents/ path in an agent file point to a file that exists. A handoff path may be missing.	A missing path sends the agent to a file that is not there.	agent,lint-agents.sh	active		agent/paths
@@ -136,7 +136,7 @@ R134	When you change a build file in the AIDE repo (Dockerfile, compose.yaml, .e
 R135	Do not name a skill, agent or template kind so that one name starts with another name and a hyphen.	A variant such as help-short finds its base by name prefix. Overlapping names make that lookup ambiguous and clash in lists.	common	retired	D63	
 R136	Name agents aide-<agent> and skills aide-<agent|core>-skill[-<addon>[-<tool>]], with one word per level.	Names read from general to specific, so each level shows what it belongs to and inherits from.	common	retired	D63	
 R137	Name agents aide-<agent> and skills aide-<agent|core>-skill[-<addon>[-<tool>]], with one word per level.	Names read from general to specific, so each level shows what it belongs to and inherits from.	common,AGENTS.md	retired	D64	
-R138	Name agents aide-<agent> and skills aide-<agent|core>-skill[-<addon>[-<tool>]], with one word per level.	Names read from general to specific, so each level shows what it belongs to and inherits from.	all,AGENTS.md	active		
+R138	Name agents aide-<agent> and skills aide-<agent|core>-skill[-<addon>[-<tool>]], with one word per level.	Names read from general to specific, so each level shows what it belongs to and inherits from.	all,AGENTS.md	retired	D120	
 R139	Write each scribe document as markdown in ROOT/TOPIC.d/TOPIC.md and render it to ROOT/TOPIC.html, where AIDE_DELIVERABLES_DIR overrides ROOT.	The source, the research files and the page stay easy to find, and the root can move.	aide-core-skill-scribe,scribe.sh	active		
 R140	Never let scribe.sh format or lint change the markdown source.	The markdown is the only copy of the text and of the ticked steps.	aide-core-skill-scribe,scribe.sh	active		
 R141	Render each scribe page with pandoc and one frame, templates/default/page.html, that no kind overrides.	One frame keeps title, date, kind, contents and body the same on each page.	aide-core-skill-scribe,scribe.sh	active		
@@ -245,3 +245,4 @@ R243	A task is what the user asks for and has one branch task/NAME; its subagent
 R244	Merge a task branch only when the user says so.	D105: the user decides when work reaches main.	all	active		
 R245	Parallel jobs use detached worktrees with no branch; the assistant merges their commits into the task branch at job close, then removes the worktree.	D117: parallel jobs cannot share one checkout, and a branch per job floods the repo.	all	active		
 R246	AIDE-Staff and AIDE-Office follow the same commit rules; only delivery differs: docker pull for the Office image, aide-staff-update for staff.	D118: one rule set for both repos avoids drift.	all	active		
+R247	Name agents aide-<agent> and skills aide-<agent|core>-skill[-<addon>[-<tool>]]: lowercase a-z, 0-9, single hyphens, 1-64 characters, one word per level, folder or file name equals name: field.	One naming rule, so tools find a component by its name; see D120 and the AGENTS.md convention.	skill,agent	active		skill/name-field,agent/name,skill/name-pattern,skill/prefix,agent/prefix,skill/name-levels,agent/name-levels

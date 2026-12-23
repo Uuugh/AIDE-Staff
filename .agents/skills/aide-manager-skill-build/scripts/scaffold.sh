@@ -29,14 +29,15 @@ EOF
 usage_error() { printf 'scaffold.sh: %s\n' "$*" >&2; usage >&2; exit 2; }
 die() { printf 'scaffold.sh: %s\n' "$*" >&2; exit 1; }
 
+# R247 name pattern, same as the name-levels checks.
+W='[a-z0-9][a-z0-9]*'
+name_pattern() {
+  if [ "$kind" = agent ]; then printf '^aide-%s$' "$W"
+  else printf '^aide-%s(-skill(-%s(-%s)?)?)?$' "$W" "$W" "$W"; fi
+}
 valid_name() {
-  case $1 in aide-*) ;; *) return 1 ;; esac
-  rest=${1#aide-}
-  [ -n "$rest" ] || return 1
-  case $rest in
-    *[!a-z0-9-]*|-*|*-|*--*) return 1 ;;
-  esac
-  return 0
+  [ "${#1}" -le 64 ] || return 1
+  printf '%s\n' "$1" | grep -Eq "$(name_pattern)"
 }
 
 esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
@@ -101,7 +102,7 @@ main() {
     *) usage_error "unknown command: $kind" ;;
   esac
   [ -n "$name" ] || usage_error "NAME is required"
-  valid_name "$name" || usage_error "NAME must be aide- followed by lowercase letters, digits and single hyphens"
+  valid_name "$name" || usage_error "NAME must match $(name_pattern) (1-64 chars, a-z 0-9, one word per level)"
   [ -n "$desc" ] || usage_error "DESCRIPTION is required"
   oneline=$(printf '%s' "$desc" | tr -d '\r\n')
   [ "$oneline" = "$desc" ] || usage_error "DESCRIPTION must be one line"
