@@ -73,7 +73,7 @@ def dispatch(**o):
 out = expect('dispatch', 0, 'model: claude-agent/sonnet', 'task', *dispatch())
 assert_hidden = 'Write b.txt' not in out.split('--- prompt ---')[0]
 failed += [] if assert_hidden else ['dispatch leaks the step list before the prompt section']
-failed += [] if sql("SELECT cleared FROM dashboard WHERE job_id=1") == [(0,)] else ['no dashboard row']
+failed += [] if sql("SELECT cleared FROM job_dashboard WHERE job_id=1") == [(0,)] else ['no dashboard row']
 failed += [] if sql("SELECT COUNT(*) FROM job_steps WHERE job_id=1") == [(3,)] else ['wrong step count']
 failed += [] if sql("SELECT COUNT(*) FROM job_validations WHERE job_id=1") == [(2,)] else ['wrong requirement count']
 
@@ -82,7 +82,7 @@ for bad in ('6', '-1', '2.5', '', 'x', '02'):
 expect('empty steps', 1, 'at least one', 'task', *dispatch(steps=write('empty.txt', '# only\n\n'), title='e1'))
 expect('missing file', 1, 'store error', 'task', *dispatch(steps='/no/such', title='e2'))
 failed += [] if sql("SELECT COUNT(*) FROM jobs") == [(1,)] else ['a refused dispatch left rows']
-failed += [] if sql("SELECT COUNT(*) FROM dashboard") == [(1,)] else ['a refused dispatch left a dashboard row']
+failed += [] if sql("SELECT COUNT(*) FROM job_dashboard") == [(1,)] else ['a refused dispatch left a dashboard row']
 
 # --- order: nothing out of turn ---
 expect('complete before begin', 1, 'job 1 is waiting', 'task', 'step_complete', '1', '--note', 'n')

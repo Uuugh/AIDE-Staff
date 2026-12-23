@@ -32,7 +32,7 @@ CREATE TABLE verdicts(                            -- every opinion on a validati
   validation_id INT NOT NULL REFERENCES job_validations(validation_id),
   judge TEXT,                                     -- script name, model, or 'human'
   verdict TEXT, reason TEXT, at TEXT);
-CREATE TABLE history(                             -- append-only log
+CREATE TABLE job_history(                             -- append-only log
   history_id INTEGER PRIMARY KEY,
   job_id INT REFERENCES jobs(job_id), step_id INT REFERENCES job_steps(step_id), validation_id INT REFERENCES job_validations(validation_id),
   ts TEXT, actor TEXT, level TEXT, event TEXT, text TEXT);
@@ -48,7 +48,7 @@ CREATE TABLE usage_runs(                          -- one row per model call-grou
   error TEXT, retry_after TEXT, quality INT);
 CREATE TABLE quota_groups(                       -- DATA: which models share one usage ceiling (the only provider-specific "config")
   provider TEXT, model TEXT, group_name TEXT, unit TEXT, limit_per_window REAL, window TEXT,
-  PRIMARY KEY(provider, model));
+  PRIMARY KEY(provider, model, window));         -- a model can draw on more than one window (Claude: five_hour AND weekly)
 CREATE TABLE model_cooldowns(model TEXT PRIMARY KEY, until TEXT, reason TEXT);   -- reactive: skip this model until
 CREATE TABLE usage_promos(                        -- a window where a provider counts usage at a different rate (holiday 2x: factor 0.5)
   promo_id INTEGER PRIMARY KEY, provider TEXT, starts TEXT, ends TEXT,
@@ -59,5 +59,5 @@ CREATE VIEW usage_estimates AS                    -- predictive: mean cost at th
          AVG(r.cost_pct / COALESCE(p.factor,1)) AS mean_cost_pct, AVG(r.quality) AS mean_quality
   FROM usage_runs r LEFT JOIN usage_promos p ON p.provider=r.provider AND r.started BETWEEN p.starts AND p.ends
   WHERE r.outcome='ok' AND r.cost_pct IS NOT NULL GROUP BY r.model, r.type, r.difficulty;
-CREATE TABLE dashboard(job_id INTEGER PRIMARY KEY REFERENCES jobs(job_id), cleared INT);
+CREATE TABLE job_dashboard(job_id INTEGER PRIMARY KEY REFERENCES jobs(job_id), cleared INT);
 CREATE TABLE todo_item(item_id INTEGER PRIMARY KEY, pos INT, text TEXT, section TEXT, done INT, updated TEXT);

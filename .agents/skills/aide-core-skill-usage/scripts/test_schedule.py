@@ -70,6 +70,22 @@ with staffdb.transaction() as c:
 by_title2 = {p['title']: p for p in plan2}
 check('a cooling-down model is skipped entirely', by_title2['Code B']['model'] != 'nemotron-3-ultra:free')
 
+# a model with two windows (Claude: five_hour and weekly) must fit BOTH, even if one looks roomy
+with staffdb.transaction() as c:
+    c.execute("INSERT INTO quota_groups VALUES ('anthropic','claude-agent/haiku','anthropic:five_hour','pct',100,'five_hour')")
+    c.execute("INSERT INTO quota_groups VALUES ('anthropic','claude-agent/haiku','anthropic:weekly','pct',100,'week')")
+    for cost in (5.0, 5.2, 4.8, 5.0, 5.0):
+        c.execute("INSERT INTO usage_runs (provider, model, type, difficulty, started, cost_pct, outcome) "
+                  "VALUES ('anthropic','claude-agent/haiku','research',1,?,?,'ok')", (staffdb.now(), cost))
+    c.execute("INSERT INTO usage_readings (provider, window, pct_left, at, source) VALUES "
+              "('anthropic','five_hour',90.0,?,'test')", (staffdb.now(),))   # roomy
+    c.execute("INSERT INTO usage_readings (provider, window, pct_left, at, source) VALUES "
+              "('anthropic','week',1.0,?,'test')", (staffdb.now(),))         # almost spent
+    c.execute("INSERT INTO jobs (title, type, difficulty, status, model) VALUES ('Research E', 'research', 1, 'backlog', 'none')")
+    plan3 = usage.schedule(c)
+e = next(p for p in plan3 if p['title'] == 'Research E')
+check('two-window model blocked by the tighter window (weekly), despite five_hour room', e['model'] != 'claude-agent/haiku')
+
 if failed:
     print('FAILED %d of %d' % (len(failed), len(failed) + passed))
     for f in failed:

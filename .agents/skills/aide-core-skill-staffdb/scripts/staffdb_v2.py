@@ -51,16 +51,16 @@ SCHEMA = (
     """CREATE TABLE IF NOT EXISTS verdicts(
        verdict_id INTEGER PRIMARY KEY, validation_id INTEGER NOT NULL REFERENCES job_validations(validation_id),
        judge TEXT NOT NULL, verdict TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', at TEXT NOT NULL)""",
-    """CREATE TABLE IF NOT EXISTS history(
+    """CREATE TABLE IF NOT EXISTS job_history(
        history_id INTEGER PRIMARY KEY AUTOINCREMENT,
        job_id INT REFERENCES jobs(job_id), step_id INT REFERENCES job_steps(step_id),
        validation_id INT REFERENCES job_validations(validation_id),
        ts TEXT NOT NULL, actor TEXT NOT NULL, level TEXT NOT NULL DEFAULT 'info'
          CHECK(level IN ('debug','info','warning','error','critical')),
        event TEXT NOT NULL, text TEXT NOT NULL DEFAULT '')""",
-    """CREATE TRIGGER IF NOT EXISTS history_no_update BEFORE UPDATE ON history
+    """CREATE TRIGGER IF NOT EXISTS job_history_no_update BEFORE UPDATE ON job_history
        BEGIN SELECT RAISE(ABORT, 'history is append only'); END""",
-    """CREATE TRIGGER IF NOT EXISTS history_no_delete BEFORE DELETE ON history
+    """CREATE TRIGGER IF NOT EXISTS job_history_no_delete BEFORE DELETE ON job_history
        BEGIN SELECT RAISE(ABORT, 'history is append only'); END""",
     """CREATE TABLE IF NOT EXISTS usage_readings(
        reading_id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, window TEXT NOT NULL,
@@ -74,7 +74,7 @@ SCHEMA = (
        tok_start TEXT, tok_end TEXT)""",
     """CREATE TABLE IF NOT EXISTS quota_groups(
        provider TEXT NOT NULL, model TEXT NOT NULL, group_name TEXT NOT NULL, unit TEXT NOT NULL DEFAULT 'requests',
-       limit_per_window REAL, window TEXT NOT NULL DEFAULT 'day', PRIMARY KEY(provider, model))""",
+       limit_per_window REAL, window TEXT NOT NULL DEFAULT 'day', PRIMARY KEY(provider, model, window))""",
     """CREATE TABLE IF NOT EXISTS model_cooldowns(model TEXT PRIMARY KEY, until TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '')""",
     """CREATE TABLE IF NOT EXISTS usage_promos(
        promo_id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, starts TEXT NOT NULL,
@@ -84,7 +84,7 @@ SCHEMA = (
               AVG(r.cost_pct / COALESCE(p.factor, 1)) AS mean_cost_pct, AVG(r.quality) AS mean_quality
        FROM usage_runs r LEFT JOIN usage_promos p ON p.provider = r.provider AND r.started BETWEEN p.starts AND p.ends
        WHERE r.outcome = 'ok' AND r.cost_pct IS NOT NULL GROUP BY r.model, r.type, r.difficulty""",
-    """CREATE TABLE IF NOT EXISTS dashboard(job_id INTEGER PRIMARY KEY REFERENCES jobs(job_id), cleared INTEGER NOT NULL DEFAULT 0)""",
+    """CREATE TABLE IF NOT EXISTS job_dashboard(job_id INTEGER PRIMARY KEY REFERENCES jobs(job_id), cleared INTEGER NOT NULL DEFAULT 0)""",
     """CREATE TABLE IF NOT EXISTS todo_item(
        item_id INTEGER PRIMARY KEY AUTOINCREMENT, pos INTEGER, text TEXT NOT NULL DEFAULT '',
        section TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL DEFAULT '')""",
@@ -215,7 +215,7 @@ def log(c, job_id, actor, event, text='', level='info', step_id=None, validation
         jid = int(job_id)
         if not c.execute('SELECT 1 FROM jobs WHERE job_id = ?', (jid,)).fetchone():
             jid = None   # job gone or never existed: log without the FK rather than block logging
-    c.execute('INSERT INTO history (job_id, step_id, validation_id, ts, actor, level, event, text) '
+    c.execute('INSERT INTO job_history (job_id, step_id, validation_id, ts, actor, level, event, text) '
               'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
               (jid, step_id, validation_id, now(), actor, level, event, line(text, 500)))
 
@@ -273,7 +273,7 @@ def create(c, title, agent, skill_name, steps, requirements, type_, difficulty, 
             kind = 'judged'
         c.execute('INSERT INTO job_validations (job_id, requirement, kind, status, updated) VALUES (?, ?, ?, ?, ?)',
                   (job_id, line(req), kind, 'open', now()))
-    c.execute('INSERT INTO dashboard (job_id) VALUES (?)', (job_id,))
+    c.execute('INSERT INTO job_dashboard (job_id) VALUES (?)', (job_id,))
     log(c, job_id, 'assistant', 'create', agent, 'info')
     return job_id
 
@@ -330,7 +330,7 @@ def describe(c, job_id=None):
         out.append('  ' + tokens_line(c, j['job_id']))
         for step_id, mins in stalled(c, j['job_id']):
             out.append('  STALLED? step %d: no activity for %d minutes' % (step_id, mins))
-            seen = c.execute("SELECT 1 FROM history WHERE job_id = ? AND event = 'stalled' AND text = ?",
+            seen = c.execute("SELECT 1 FROM job_history WHERE job_id = ? AND event = 'stalled' AND text = ?",
                              (j['job_id'], str(step_id))).fetchone()
             if not seen:
                 log(c, j['job_id'], 'staff.db', 'stalled', str(step_id), 'warning', step_id=step_id)
@@ -410,7 +410,7 @@ def main(a):
         with transaction() as c:
             job_row(c, a[1])
             not_the_worker(c, check_job_id(a[1]))
-            c.execute('INSERT OR REPLACE INTO dashboard (job_id, cleared) VALUES (?, ?)',
+            c.execute('INSERT OR REPLACE INTO job_dashboard (job_id, cleared) VALUES (?, ?)',
                       (check_job_id(a[1]), int(a[0] == 'clear')))
     else:
         sys.stderr.write(__doc__)

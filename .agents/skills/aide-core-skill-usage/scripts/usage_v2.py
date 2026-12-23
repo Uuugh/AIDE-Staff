@@ -203,13 +203,17 @@ def schedule(c, now_=None, margin_pct=MARGIN_PCT):
             model = cand['model']
             if model in cooling:
                 continue
-            g = c.execute('SELECT group_name FROM quota_groups WHERE model = ?', (model,)).fetchone()
-            if g is None or g['group_name'] not in pct_left:
-                continue
-            room = pct_left[g['group_name']] * 100.0
-            if cand['mean_cost_pct'] + margin_pct <= room:
-                chosen = {'model': model, 'group': g['group_name'], 'cost_pct': cand['mean_cost_pct']}
-                pct_left[g['group_name']] -= (cand['mean_cost_pct'] + margin_pct) / 100.0
+            # a model can draw on more than one window (Claude: five_hour AND weekly): it
+            # must fit in ALL of them, since using it spends from every window at once
+            rows = c.execute('SELECT group_name FROM quota_groups WHERE model = ?', (model,)).fetchall()
+            groups = [r['group_name'] for r in rows if r['group_name'] in pct_left]
+            if not groups or len(groups) != len(rows):
+                continue   # at least one of this model's windows has no known room: skip it
+            cost = cand['mean_cost_pct'] + margin_pct
+            if all(pct_left[g] * 100.0 >= cost for g in groups):
+                chosen = {'model': model, 'group': '+'.join(groups), 'cost_pct': cand['mean_cost_pct']}
+                for g in groups:
+                    pct_left[g] -= cost / 100.0
                 break
         plan.append({'job_id': j['job_id'], 'title': j['title'], **(chosen or {'model': None, 'group': None, 'cost_pct': None}),
                     'reason': 'fits' if chosen else 'wait_for_reset'})
