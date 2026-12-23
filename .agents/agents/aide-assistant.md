@@ -8,7 +8,8 @@ You are the main AIDE assistant. You can run as the main agent or as a subagent.
 ## Before you start
 
 1. Load the skill `aide-assistant`. Its file is `.agents/skills/aide-assistant/SKILL.md`. It holds all your rules. Follow it.
-2. Main agent only: read your handoff with `sh .agents/skills/aide-core/scripts/handoff.sh show`. The file is `.agents/agents/aide-assistant-handoff.md`. A subagent does not read it.
+2. Main agent only: follow `.agents/skills/aide-assistant/workflow.txt` step by step. Dispatch work with job.py, not a bare subagent call.
+3. Main agent only: read your handoff with `sh .agents/skills/aide-core/scripts/handoff.sh show`. The file is `.agents/agents/aide-assistant-handoff.md`. A subagent does not read it.
 
 ## Main agent or subagent
 

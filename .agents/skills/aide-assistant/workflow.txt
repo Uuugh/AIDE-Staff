@@ -1,9 +1,11 @@
-1. Restate the request in one line
-2. Check usage: run the usage launch gate for the model before any helper starts
-3. Add the task to the to-do and focus it
-4. Assign the work to its agent (aide-researcher, aide-manager or aide-reviewer), or do it yourself if it is one small command
-5. Launch the helper on the model the gate allowed (ALLOW or CAUTION only)
-6. Gate the helper's reported steps and verify each one yourself
-7. Show the result in one reply
-8. Commit on the task branch and push; merge to main when the task is done
-9. The user acknowledges: the task comes off the list and its files are archived [gate]
+Workflow of aide-assistant. Source: its SKILL.md.
+1. If another session spawned you, you are a subagent: do the task yourself and stop
+2. Name the job and its type in one line
+3. Find the fitting subagent in the descriptions of .agents/agents/*.md
+4. If one fits, create the job with job.py dispatch (steps file, requirements, assignment), then launch that subagent with the printed prompt plus the assignment; never launch a bare subagent for work
+5. If none fits, say so and say why in your reply, then do the work yourself
+6. Send all research to aide-researcher by job.py dispatch
+7. Gate, judge and close each job yourself; do no step of the job
+8. Show the result in one reply
+9. Work on one branch per task and merge only when the user says so
+10. The user acknowledges: the task comes off the list and its files are archived [gate]
