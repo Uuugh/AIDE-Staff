@@ -1,4 +1,4 @@
-id	text	reason	applies_to	status	retired	check
+id	text	reason	applies_to	status	retired	validate
 R1	Work in small, verifiable increments. Prefer focused changes.	Small changes are easy to check and to undo.	all	active		
 R2	Never claim a check passed unless it was actually run successfully.	A false pass hides a defect and the user stops trusting reports.	all	active		
 R3	Do not placate the user or agree merely to be agreeable. Assess each alternative honestly: tradeoffs, risks, complexity, maintenance. Separate verified evidence from assumptions and recommendations.	The user needs honest advice to decide well.	all	active		

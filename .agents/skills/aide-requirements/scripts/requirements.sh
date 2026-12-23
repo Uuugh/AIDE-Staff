@@ -15,8 +15,8 @@ usage() {
 Usage: requirements.sh COMMAND [ARGS]
 
 Rules that AIDE agents and skills must follow, in requirements.tsv.
-Columns (tab-separated, header first): id, text, reason, applies_to, status, retired, check.
-check: comma list of KIND/NAME, a check script or ready tool of aide-core-skill-lint. Empty: no check.
+Columns (tab-separated, header first): id, text, reason, applies_to, status, retired, validate.
+validate: comma list of KIND/NAME, a check script or ready tool of aide-core-skill-lint. Empty: no validate.
 
 Commands:
   list [--for TARGET] [--all]   Active rules. With --for: only rules whose applies_to
@@ -64,11 +64,11 @@ check_value() {
   return 0
 }
 
-# add the check column to a file that has the six old columns
+# add the validate column to a file that has the six old columns
 ensure_column() {
   [ "$(awk -F'\t' 'NR == 1 { print NF; exit }' "$FILE")" = 6 ] || return 0
   tmp=$(mktemp "$FILE.XXXXXX")
-  awk -F'\t' -v OFS='\t' '{ $7 = (NR == 1) ? "check" : ""; print }' "$FILE" > "$tmp"
+  awk -F'\t' -v OFS='\t' '{ $7 = (NR == 1) ? "validate" : ""; print }' "$FILE" > "$tmp"
   cat "$tmp" > "$FILE"
   rm -f "$tmp"
 }
@@ -228,7 +228,7 @@ cmd_show() {
   need_file
   awk -F'\t' -v id="$id" '
     NR > 1 && $1 == id { f = 1
-      printf "id:         %s\ntext:       %s\nreason:     %s\napplies_to: %s\nstatus:     %s\nretired:    %s\ncheck:      %s\n", $1, $2, $3, $4, $5, $6, $7 }
+      printf "id:         %s\ntext:       %s\nreason:     %s\napplies_to: %s\nstatus:     %s\nretired:    %s\nvalidate:   %s\n", $1, $2, $3, $4, $5, $6, $7 }
     END { exit !f }
   ' "$FILE" || die "$id not found"
 }
@@ -248,7 +248,7 @@ cmd_check() {
     function err(m) { printf "line %d: %s\n", NR, m; bad = 1 }
     NR == 1 {
       if ($0 == "id\ttext\treason\tapplies_to\tstatus\tretired") cols = 6
-      else if ($0 == "id\ttext\treason\tapplies_to\tstatus\tretired\tcheck") cols = 7
+      else if ($0 == "id\ttext\treason\tapplies_to\tstatus\tretired\tvalidate") cols = 7
       else { cols = 7; err("bad header") }
       next
     }
