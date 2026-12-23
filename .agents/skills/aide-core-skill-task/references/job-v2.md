@@ -46,10 +46,45 @@ Call `job.py` the same way `task.py` is called: `python3 -I .agents/skills/aide-
   `staffdb.py` fork in `aide-assistant-skill-todo`). The old and new systems share one
   physical `staff.db` file but write to different tables; nothing has collided since the
   2026-12-22 fix (see commit `119d5cc`).
-- No import of the old `task`/`list_item` rows into `jobs`. The to-do list alone has 942
-  rows in a dotted hierarchy, with mixed done and not-done status. Mapping that onto
-  `jobs`/`backlog` is a design question: what counts as a job versus a sub-step?
-  It is not a mechanical port, so it is left for a separate decision.
+- The old `task` rows (14) are not imported; the 942-row to-do list is only partly
+  imported. 31 jobs (5 core agents, their skills, and the standalone core/coder skills)
+  were loosely imported 2026-12-22 as `backlog` jobs from the "Agents and skills" and
+  "In order" sections — see `one-time-imports/import_agent_backlog_2026-12-22.py`
+  (already run; do not run it again, it would duplicate the jobs). The rest of the
+  942 rows (general ops/infra items) were deliberately left out: mapping a flat checklist
+  onto `jobs`/`job_steps` is a design question, not a mechanical port.
 - `MIN_SAMPLE`/`MARGIN_PCT` in `usage_v2.schedule()` (3 runs, 2%) are a starting guess, not
   tuned against real data. Groq's two models are assumed NOT pooled (each 100 RPD on its
   own); unlike OpenRouter's stated pool, this is unverified.
+- `pick()` (single-job, reactive) and `schedule()` (backlog-wide, predictive) don't share
+  logic and can disagree; `dispatch --job` always uses `pick()`, never `schedule()`'s plan.
+- Worker identity is only as strong as `OPENCODE_SESSION_ID`. Claude Code, Codex and
+  Copilot set none, so `not_the_worker()` does nothing there. Nothing stops any caller from
+  passing `--judge human` and having it treated as final. This is inherited from the old
+  system's identical design, not introduced here. `step_reset`'s own narrower fix, below,
+  does not solve it. Treat `--judge human` as trusted only when you control every caller.
+- `step_reset` cannot fully tell the assistant's own accidental claim apart from a worker
+  resetting its own step. Both look identical: same session, status `running`, nothing
+  completed yet. It is bounded, not prevented: the same session can self-reset a step only
+  once, since the earlier rejected row blocks a second attempt from that session. Every
+  reset, like every `step_gate fail`, spends from the same shared `MAX_TRIES` budget.
+
+## 2026-12-22: independent review found real bugs, since fixed
+
+An Opus review (a different model, reviewing process and product) found several real
+defects, verified and fixed the same day.
+
+- `cost_pct`'s sign was flipped.
+- `step_begin` never wrote `type`/`difficulty`/`provider` to `usage_runs`, so
+  `usage_estimates` could never fill from real work. All scheduler tests had hand-seeded
+  that data directly, hiding the bug.
+- The migration's `quota_groups` seed was missing provider prefixes, so it could never
+  match a real job's model id.
+- A job with zero requirements got stuck in `judging` forever.
+- A bad `validation_id` crashed instead of refusing.
+- A `done`/`failed` job had no path for a human to revise a verdict.
+- `schema-v2.sql` and `migrate_v2.py` had already drifted from the live code.
+
+See commits `74aa3d6`, `2f13bd7`, `cd7e829` and `test_schema_sync.py` (guards against the doc
+drifting again). Lesson taken: hand-seeded test fixtures hid real bugs. They only showed up
+against the real `begin()`→`complete()` code path, or a copy of the live database.
