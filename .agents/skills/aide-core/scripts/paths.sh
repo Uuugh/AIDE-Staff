@@ -42,7 +42,10 @@ fi
 
 # Git clones where changes are committed, one per line.
 aide_sources() {
-  for aide_name in AIDE-Staff AIDE; do
+  aide_list="AIDE-Staff AIDE-Office"
+  # The old name AIDE is only a fallback when AIDE-Office is absent.
+  [ -d "$HOME/projects/AIDE-Office/.git" ] || aide_list="AIDE-Staff AIDE"
+  for aide_name in $aide_list; do
     [ -d "$HOME/projects/$aide_name/.git" ] || continue
     printf '%s\n' "$HOME/projects/$aide_name"
   done

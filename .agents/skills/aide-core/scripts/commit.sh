@@ -34,7 +34,7 @@ Usage:
   commit.sh task merge [--repo PATH] [--dry-run]
 
 Commit and push the changes since the last commit. You write the message.
-Default repos: the AIDE-Staff and AIDE clones in HOME/projects, else in the old repo folder.
+Default repos: the AIDE-Staff and AIDE-Office clones in HOME/projects, else in the old repo folder.
 
 status   Per repo: branch, ahead/behind, and the changed files. "clean" if none.
 commit   Per repo with changes, in order:

@@ -45,6 +45,7 @@ The decision log script is `decisions.sh` in the skill `aide-assistant-skill-dec
 
 ## Commit
 
+- The same commit rules apply to AIDE-Staff and AIDE-Office; only delivery differs (docker pull for the Office image, aide-staff-update for staff).
 - When the user says "commit", run `sh scripts/commit.sh status`. Read the changed files.
 - Write the message from the changes. Show it to the user and wait for a yes.
 - Then run `commit.sh commit -m "MESSAGE" --approved`. It commits and pushes.
