@@ -7,10 +7,10 @@ metadata:
 
 # Fidelity check
 
-A handoff is only as good as what a memoryless reader can reconstruct from it. This skill
-tests that: a fresh subagent reads only the handoff and the files it points to, then
-answers questions whose real answers you already know. A wrong, vague or missing answer
-is a real gap, found before a compaction or a new session needs it.
+A handoff is only as good as what a memoryless reader can reconstruct. This skill tests
+that: a fresh subagent reads only the handoff and the files it points to, then answers
+questions whose real answers you already know. A wrong, vague or missing answer is a real
+gap, found before a compaction or a new session needs it.
 
 ## When to run it
 
