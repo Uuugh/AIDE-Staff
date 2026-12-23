@@ -234,8 +234,8 @@ def complete(c, job_id, o):
     j = staffdb.job_row(c, job_id)
     if j['status'] != 'running':
         raise Refuse('job %s is %s' % (job_id, j['status']))
-    s = staffdb.current_step(c, job_id)
-    if s is None or s['status'] != 'running':
+    s = staffdb.running_step(c, job_id)
+    if s is None:
         raise Refuse('step is not running; run step_begin first')
     run = c.execute('SELECT session_id FROM usage_runs WHERE step_id = ? AND ended IS NULL', (s['step_id'],)).fetchone()
     if run and run['session_id'] and staffdb.session() and run['session_id'] != staffdb.session():

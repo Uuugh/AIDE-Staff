@@ -235,11 +235,27 @@ def validations_of(c, job_id):
     return c.execute('SELECT * FROM job_validations WHERE job_id = ? ORDER BY validation_id', (job_id,)).fetchall()
 
 
+def running_step(c, job_id):
+    """The one job_steps row genuinely marked 'running' right now, found directly rather than
+    recomputed from step_seq order. current_step() can be fooled if a row is ever inserted at
+    a step_seq that already has an active attempt (not possible through job.py's own commands,
+    but possible by direct database edits); this cannot be, since it reads the real flag."""
+    rows = c.execute("SELECT * FROM job_steps WHERE job_id = ? AND status = 'running' "
+                     "ORDER BY step_id DESC", (job_id,)).fetchall()
+    return rows[0] if rows else None
+
+
 def current_step(c, job_id):
-    """The latest attempt at the lowest step_seq that is not yet done."""
+    """The latest attempt at the lowest step_seq that is not yet done.
+    'done' is terminal for a step_seq: once any row for it is done, a later-inserted row at
+    the same step_seq (not possible through job.py's own commands, but possible by a direct
+    database edit) can never un-finish it and send the job backwards."""
     rows = steps_of(c, job_id)
     by_seq = {}
     for r in rows:
+        seen = by_seq.get(r['step_seq'])
+        if seen is not None and seen['status'] == 'done':
+            continue
         by_seq[r['step_seq']] = r   # later rows (higher step_id) overwrite: the latest attempt wins
     for seq in sorted(by_seq):
         if by_seq[seq]['status'] != 'done':

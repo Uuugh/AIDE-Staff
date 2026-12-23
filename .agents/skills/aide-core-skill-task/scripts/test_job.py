@@ -281,6 +281,20 @@ out = expect('non-private job persists it too', 0, 'model:', 'task', *dispatch(t
 npj = out.split('job: ')[1].split('\n')[0].strip()
 failed += [] if sql("SELECT meta FROM jobs WHERE job_id=%s" % npj) == [('{"private": false}',)] else ['private: false was not persisted']
 
+# --- interrupted workflow: a row inserted at an active step_seq (direct DB edit, not an API
+# path job.py exposes) must never orphan the real worker or send the job backwards ---
+out = expect('dispatch 12, interrupt probe', 0, 'model:', 'task', *dispatch(title='Interrupt',
+             steps=write('threestep.txt', 'Step A\nStep B\nStep C\n')))
+ip = out.split('job: ')[1].split('\n')[0].strip()
+run('task', 'step_begin', ip)
+c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
+c.execute("INSERT INTO job_steps (job_id, step_seq, step, status, updated) VALUES (?, 1, 'INSERTED mid-flight', 'waiting', ?)",
+          (ip, '2026-01-01T00:00:00Z'))
+c.commit(); c.close()
+expect('the real worker can still complete its genuinely running step', 0, 'continue', 'task',
+       'step_complete', ip, '--note', 'done with Step A')
+expect('the job does not go backwards to the inserted zombie row', 0, 'step 2/3: Step B', 'task', 'step_begin', ip)
+
 if failed:
     print('FAILED %d of %d' % (len(failed), len(failed) + passed))
     for f in failed:
