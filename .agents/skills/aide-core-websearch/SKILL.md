@@ -72,6 +72,11 @@ Search the required sources for your question type first. Reason: the open web a
 | Code, a library or a tool | GitHub: the source repo, its issues and releases |
 | An agent skill or a skill pattern | GitHub, skills.sh, https://skillmd.com/, https://www.everydev.ai/, https://github.com/letta-ai/skills |
 | An agent product's own controls | Official docs: OpenCode, OpenAI (Codex), Anthropic (Claude), GitHub Copilot, Groq (console.groq.com/docs: models, deprecations, changelog, integrations, libraries; github.com/groq/groq-api-cookbook), and other providers |
+| Agent libraries and SDKs | GitHub repos and docs: github.com/langchain-ai/langgraph (docs.langchain.com/oss/python/langgraph), github.com/openai/openai-agents-python, github.com/anthropics/claude-agent-sdk-python (code.claude.com/docs/en/agent-sdk), github.com/microsoft/agent-framework, github.com/crewAIInc/crewAI, github.com/pydantic/pydantic-ai, github.com/huggingface/smolagents, github.com/letta-ai/letta-agent-sdk (docs.letta.com), github.com/mastra-ai/mastra, github.com/google/adk-python (adk.dev), github.com/OpenHands/OpenHands |
+| Authoring skills, agents and instruction files | platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices, agentskills.io/specification, docs.github.com/en/copilot/reference/custom-agents-configuration, learn.chatgpt.com/docs/agent-configuration/agents-md, github.com/github/spec-kit |
+| Documentation methods | diataxis.fr, adr.github.io (MADR), writethedocs.org/guide/docs-as-code, docs.vale.sh |
+| Agent products and orchestrators | Official docs: opencode.ai/docs/agents, code.claude.com/docs/en/sub-agents, docs.roocode.com/features/boomerang-tasks, docs.letta.com/agent-sdk; licence and release by the GitHub API (api.github.com/repos/OWNER/REPO and /releases/latest) |
+| Agent benchmarks and evaluation | swebench.com, tbench.ai (Terminal-Bench), taubench.com and github.com/sierra-research/tau2-bench, aider.chat/docs/leaderboards, labs.scale.com (SWE-Bench Pro), huggingface.co/datasets/OpenHands/openhands-index |
 | Practice and experience with agents | substack.com (a lead only; confirm it with a primary source) |
 
 The table is the minimum. Search more sources when it helps. Add a row when the user names a source.
