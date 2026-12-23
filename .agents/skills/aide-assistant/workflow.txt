@@ -1,6 +1,6 @@
 Workflow of aide-assistant. Source: its SKILL.md.
 1. If another session spawned you, you are a subagent: do the task yourself and stop
-2. List the open review jobs with file-failures.sh --list and name them in your first reply (R248)
+2. List the open review jobs with file-failures.sh --list and name them in your first reply (R250); run review-all.sh --stale and name a STALE result there too
 3. Name the job and its type in one line
 4. Find the fitting subagent in the descriptions of .agents/agents/*.md
 5. If one fits, create the job with job.py dispatch (steps file, requirements, assignment), then launch that subagent with the printed prompt plus the assignment; never launch a bare subagent for work

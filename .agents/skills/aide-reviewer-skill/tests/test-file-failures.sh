@@ -25,21 +25,23 @@ python3 -I -c "
 import sqlite3,sys;c=sqlite3.connect(sys.argv[1]);c.execute('CREATE TABLE jobs(job_id INTEGER PRIMARY KEY,title TEXT,status TEXT)');c.commit()" "$T/staff.db"
 calls() { [ -f "$T/calls" ] && grep -c "^dispatch " "$T/calls" || echo 0; }
 
-printf 'FAIL R52 .agents/skills/aide-x/SKILL.md: line 10: too long\nJUDGE R1: a rule\nNOCHECK /x\nresult=fail fail=1\n' >"$T/in"
+printf 'FAIL R52 a/SKILL.md: line 10: too long\nFAIL R50 b/SKILL.md: line 3: capital\nFAIL R52 c/SKILL.md: line 4: long\nJUDGE R1: a rule\nNOCHECK /x\nresult=fail fail=3\n' >"$T/in"
 sh "$S" --dry-run --stdin <"$T/in" >"$T/o" 2>&1; ck dry-exit 0 $?
-has dry "would file: Review FAIL R52 aide-x" "$T/o"; ck dry-none 0 "$(calls)"
-sh "$S" --stdin <"$T/in" >"$T/o" 2>&1; ck file-exit 0 $?
-has file "filed: Review FAIL R52 aide-x" "$T/o"; ck file-one 1 "$(calls)"
-has args "--status backlog --agent aide-manager --skill aide-manager-skill-build-skill --type code --difficulty 1 --title Review FAIL R52 aide-x --assignment FAIL R52" "$T/calls"
-has args2 "the FAIL must be gone" "$T/calls"
+has dry "would file: Review report $(date +%F): 3 failures" "$T/o"; ck dry-none 0 "$(calls)"
+sh "$S" --report /r/full.md --stdin <"$T/in" >"$T/o" 2>&1; ck file-exit 0 $?
+has file "filed: Review report $(date +%F): 3 failures" "$T/o"; ck file-one 1 "$(calls)"
+has args "--status backlog --agent aide-manager --skill aide-manager-skill-build-skill --type code --difficulty 1 --title Review report $(date +%F): 3 failures --assignment The report /r/full.md lists every FAIL line." "$T/calls"
+has args2 "Fix them, then re-run the review" "$T/calls"
 sh "$S" --stdin <"$T/in" >"$T/o" 2>&1; ck again-exit 0 $?
-has again "skip: Review FAIL R52 aide-x" "$T/o"; ck again-none 1 "$(calls)"
+has again "skip: open review report job 1 (current failures: 3)" "$T/o"; ck again-none 1 "$(calls)"
 printf 'JUDGE R1: a rule\nNOCHECK /x\nresult=judge\n' >"$T/in2"
 sh "$S" --stdin <"$T/in2" >"$T/o" 2>&1; ck judge-exit 0 $?; ck judge-none 1 "$(calls)"
+has nofail "no FAIL: nothing filed" "$T/o"
 sh "$S" --list >"$T/o" 2>&1; ck list-exit 0 $?
-has list "Review FAIL R52 aide-x" "$T/o"; has count "open review jobs: 1" "$T/o"
+has list "Review report $(date +%F): 3 failures" "$T/o"; has count "open review jobs: 1" "$T/o"
 sh "$S" >"$T/o" 2>&1; ck no-args 2 $?
 sh "$S" --bogus >"$T/o" 2>&1; ck bad-option 2 $?
+sh "$S" --report >"$T/o" 2>&1; ck report-arg 2 $?
 sh "$S" --stdin x </dev/null >"$T/o" 2>&1; ck stdin-target 2 $?
 sh "$S" --list x >"$T/o" 2>&1; ck list-arg 2 $?
 sh "$S" --help >"$T/o" 2>&1; ck help 0 $?; has help Usage "$T/o"
