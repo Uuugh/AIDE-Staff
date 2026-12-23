@@ -1,0 +1,8 @@
+Workflow of aide-manager-skill-workflow. Source: its SKILL.md.
+1. Name the skill and say whether the task is a new workflow, a change, or a correction
+2. Run workflow-lint.sh on the skill and note each finding before you change anything
+3. Write or change workflow.txt from templates/workflow.txt by the Format and Gate rules
+4. For a step that needs another skill, dispatch a job with job.py instead of loading it
+5. For a correction, name its decision id and put it in the right manager skill as a step or requirement [gate]
+6. Run workflow-lint.sh again and fix each FAIL that you caused
+7. Return the result in 12 lines or fewer

@@ -8,9 +8,10 @@ Workflow of aide-manager-skill-build-skill. Source: its SKILL.md and, in order, 
 7. Ask for name, purpose, triggers and limits [gate]
 8. Scaffold the skill with scaffold.sh [gate]
 9. Fill the skill by the rules of -build-skill
-10. Run lint-skills.sh NAME
-11. Check each changed script and test bad input
-12. Run lint-all.sh and fix each FAIL
-13. Write 2 or 3 test prompts
-14. Do not run evals without the user's yes
-15. Return the result in 12 lines or fewer [gate]
+10. Write its workflow.txt and run workflow-lint.sh NAME (aide-manager-skill-workflow)
+11. Run lint-skills.sh NAME
+12. Check each changed script and test bad input
+13. Run lint-all.sh and fix each FAIL
+14. Write 2 or 3 test prompts
+15. Do not run evals without the user's yes
+16. Return the result in 12 lines or fewer [gate]

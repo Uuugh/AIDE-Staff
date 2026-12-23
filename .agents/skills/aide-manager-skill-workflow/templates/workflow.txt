@@ -1,0 +1,4 @@
+Workflow of {{NAME}}. Source: its SKILL.md.
+1. TODO-AIDE: first step as one instruction
+2. TODO-AIDE: next step
+3. TODO-AIDE: a step that needs the assistant's ok [gate]

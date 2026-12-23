@@ -15,7 +15,8 @@ Usage:
   scaffold.sh [--root DIR] [--mode MODE] agent NAME DESCRIPTION
 NAME is "aide-" followed by lowercase letters, digits and single hyphens.
 DESCRIPTION is one line. For a skill it is the trigger text.
-skill  creates DIR/.agents/skills/NAME/SKILL.md
+skill  creates DIR/.agents/skills/NAME/SKILL.md and a stub workflow.txt beside it
+       (template: aide-manager-skill-workflow/templates/workflow.txt)
 agent  creates DIR/.agents/agents/NAME.md, then runs stubs.sh to create the four tool stubs.
        --mode is passed to stubs.sh (primary, subagent or all).
 The files contain TODO-AIDE markers. Replace them. lint-all.sh warns while any remain.
@@ -115,6 +116,9 @@ main() {
     tpl=$SELF_DIR/../../aide-manager-skill-build-skill/templates/SKILL.md
     [ -f "$tpl" ] || die "template not found: $tpl"
     render "$tpl" | put "$target"
+    wtpl=$SELF_DIR/../../aide-manager-skill-workflow/templates/workflow.txt
+    [ -f "$wtpl" ] || die "template not found: $wtpl"
+    render "$wtpl" | put "$root/.agents/skills/$name/workflow.txt"
   else
     target="$root/.agents/agents/$name.md"
     [ ! -e "$target" ] || die "already exists: $target (nothing was written)"
