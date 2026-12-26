@@ -70,7 +70,7 @@ Search the required sources for your question type first. Reason: the open web a
 | The question is about | Search these first |
 |---|---|
 | Code, a library or a tool | GitHub: the source repo, its issues and releases |
-| An agent skill or a skill pattern | GitHub, skills.sh, https://skillmd.com/, https://www.everydev.ai/, https://github.com/letta-ai/skills |
+| An agent skill or a skill pattern | GitHub, skills.sh, https://skillmd.com/, https://www.everydev.ai/, https://github.com/letta-ai/skills, https://github.com/mattpocock/skills (docs/productivity: wait-what, writing-for-agents) |
 | An agent product's own controls | Official docs: OpenCode, OpenAI (Codex), Anthropic (Claude), GitHub Copilot, Groq (console.groq.com/docs: models, deprecations, changelog, integrations, libraries; github.com/groq/groq-api-cookbook), and other providers |
 | Agent libraries and SDKs | GitHub repos and docs: github.com/langchain-ai/langgraph (docs.langchain.com/oss/python/langgraph), github.com/openai/openai-agents-python, github.com/anthropics/claude-agent-sdk-python (code.claude.com/docs/en/agent-sdk), github.com/microsoft/agent-framework, github.com/crewAIInc/crewAI, github.com/pydantic/pydantic-ai, github.com/huggingface/smolagents, github.com/letta-ai/letta-agent-sdk (docs.letta.com), github.com/mastra-ai/mastra, github.com/google/adk-python (adk.dev), github.com/OpenHands/OpenHands |
 | Authoring skills, agents and instruction files | platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices, agentskills.io/specification, docs.github.com/en/copilot/reference/custom-agents-configuration, learn.chatgpt.com/docs/agent-configuration/agents-md, github.com/github/spec-kit |
