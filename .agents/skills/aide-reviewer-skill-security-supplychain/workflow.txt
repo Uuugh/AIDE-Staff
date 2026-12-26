@@ -1,0 +1,9 @@
+Workflow of aide-reviewer-skill-security-supplychain. Source: its SKILL.md.
+1. Find the package files, lock files, image installs and tool downloads.
+2. Check known vulnerabilities: if installed a scanner, otherwise read the files, and say when the scanner was not run.
+3. Check that lock files exist and versions are pinned.
+4. Check for broad version ranges and latest tags.
+5. Check for automatic update settings.
+6. Check the licences of the dependencies.
+7. Check whether a software bill of materials exists.
+8. Return each finding with file and line, severity and check name.

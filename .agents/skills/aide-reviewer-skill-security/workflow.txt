@@ -1,0 +1,11 @@
+Workflow of aide-reviewer-skill-security. Source: its SKILL.md.
+1. Confirm the target path and list its files and stack.
+2. Dispatch a job with job.py dispatch for aide-reviewer-skill-security-code, with the target path in the assignment.
+3. Dispatch a job with job.py dispatch for aide-reviewer-skill-security-config, with the target path in the assignment.
+4. Dispatch a job with job.py dispatch for aide-reviewer-skill-security-supplychain, with the target path in the assignment.
+5. Dispatch a job with job.py dispatch for aide-reviewer-skill-security-threat, with the target path in the assignment.
+6. Dispatch a job with job.py dispatch for aide-reviewer-skill-security-pii, with the target path in the assignment.
+7. Collect the five returns and keep each "skipped: reason" line.
+8. Merge the findings into one list with an id from SEC-001, a severity, an OWASP class and a file and line.
+9. Write the report with scope, skipped children, a count per severity, the findings and an order of work.
+10. Return the report and offer no fix.

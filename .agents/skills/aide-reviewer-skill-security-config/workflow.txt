@@ -1,0 +1,8 @@
+Workflow of aide-reviewer-skill-security-config. Source: its SKILL.md.
+1. Find the Dockerfiles, compose files, CI workflows, infrastructure files and env files.
+2. Check each Dockerfile for base image, non-root user, packages, multi-stage build and secrets.
+3. Check each compose file against the nine named Docker and compose checks.
+4. Check each CI workflow for secrets, pinned actions and scanning.
+5. Check infrastructure files: if installed trivy or checkov, otherwise read the files, and say when the scanner was not run.
+6. Check environment files for real values, debug mode and log level.
+7. Return each finding with file and line, severity and check name.

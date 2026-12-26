@@ -1,0 +1,11 @@
+Workflow of aide-reviewer-skill-security-code. Source: its SKILL.md.
+1. Scope the files: source, scripts, config files, package files and .gitignore.
+2. Check for leaked secrets: if installed gitleaks, otherwise grep, and say when the scanner was not run.
+3. Check .gitignore for key, secret and env files.
+4. Check dependencies for known vulnerabilities: if installed a scanner, otherwise read the lock files.
+5. Check authentication code.
+6. Check input handling for injection, XSS, SSRF and path traversal.
+7. Check cryptography.
+8. Check error handling and logs.
+9. Check API security and headers.
+10. Return each finding with file and line, severity and OWASP class.

@@ -1,0 +1,6 @@
+Workflow of aide-reviewer-skill-security-threat. Source: its SKILL.md.
+1. Name the system and the files that describe it.
+2. Write the data flow with actors, processes, stores, flows and trust boundaries.
+3. Apply the six STRIDE categories to every element.
+4. Score each threat as impact times likelihood and rank the list.
+5. Return the ranked threats with file and line, or the missing file.
