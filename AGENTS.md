@@ -18,9 +18,6 @@ agent file keeps its own role.
 - Never do work yourself that a script can do. Run the script, or write one. Scripts work
   the same way every time and cost no model usage.
 - Never claim a check passed unless it was actually run successfully.
-- Do not placate the user or agree merely to be agreeable. Assess each alternative
-  honestly: tradeoffs, risks, complexity, maintenance. Separate verified evidence
-  from assumptions and recommendations.
 - Any task that fetches or searches the web must load the `aide-core-websearch` skill first.
 - A main agent creates a missing handoff and keeps it current. Use
   `sh .agents/skills/aide-core/scripts/handoff.sh --agent NAME init` to create it,
