@@ -109,6 +109,20 @@ END {
 		if (s ~ /TODO:/) err(i, "TODO", s)
 		if (nospan(s) ~ /\{\{[^}]*\}\}/) err(i, "PLACEHOLDER", s)
 		if (kind == "help" && s ~ /<[A-Z][A-Z0-9_ -]*>/) err(i, "SHELL_PLACEHOLDER", s)
+		# Job mentions: every "job N" outside code must be followed by ", Title" or ": Title"
+		# of at least 3 words, so the reader sees what the job is and not only its number.
+		if (kind != "chat") {
+			jx = nospan(s); jl = tolower(jx)
+			while (match(jl, /(^|[^a-z])jobs? #?[0-9]+/)) {
+				jrest = substr(jx, RSTART + RLENGTH)
+				jl = substr(jl, RSTART + RLENGTH); jx = jrest
+				# The title is the text after the separator up to the next . ; : ( ) or the line end.
+				jt = ""
+				if (jrest ~ /^[,:] +[A-Za-z]/) { jt = substr(jrest, 3); sub(/[.;:()].*/, "", jt) }
+				if (split(trim(jt), jw, /[ \t]+/) < 3 || trim(jt) == "")
+					err(i, "JOB_TITLE", "job number needs \", Title\" of 3 to 7 words: " trim(substr(s, 1, 40)))
+			}
+		}
 		if (s ~ /^- \[[ xX!]\] [0-9]+[a-z]?[.:]? /) {
 			step = substr(s, 7); sub(/[.: ].*/, "", step)
 			if (step in seenstep) err(i, "DUPLICATE_STEP", "step " step " is also on line " seenstep[step])

@@ -46,3 +46,4 @@ Scribe keeps each document as markdown in one topic folder and renders it to one
 - Do not edit the generated page. Change the markdown and format again. Reason: format overwrites the page.
 - Add `topic.js` only when the page needs it. Reason: it runs in the browser of the reader.
 - Lint cannot find one procedure written twice in other words. Check that yourself. Reason: repeats drift apart.
+- Write each job as `Job N, Title`, as R253 says; lint prints `JOB_TITLE`. Reason: the owner reads titles, not numbers.

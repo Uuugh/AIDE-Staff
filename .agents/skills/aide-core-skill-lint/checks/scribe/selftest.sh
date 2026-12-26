@@ -1,6 +1,6 @@
 #!/bin/sh
 # shellcheck disable=SC2016 # the patterns are literal text of the checked file
-# rules: R146 R147 R148 R149 R150 R151 R152 R153 R155
+# rules: R146 R147 R148 R149 R150 R151 R152 R153 R155 R253
 # f, root and rel are set by setup in lib.sh.
 # shellcheck disable=SC2154
 set -eu
@@ -20,6 +20,7 @@ bad=''
 mk() { mkdir -p "$t/$1.d"; printf '%s\n' "$2" > "$t/$1.d/$1.md"; }
 lint_has() { out=$(sh "$S" lint "$1" 2>&1 || :); printf '%s\n' "$out" | grep -qw "$2" || bad="$bad $3:$2"; }
 html_lacks() { sh "$S" format "$1" >/dev/null 2>&1 || bad="$bad $2:format"; ! grep -q -- "$3" "$t/$1.html" || bad="$bad $2:$3"; }
+lint_lacks() { out=$(sh "$S" lint "$1" 2>&1 || :); ! printf '%s\n' "$out" | grep -qw "$2" || bad="$bad $3:good-$2"; }
 mk fx-kind 'no kind line'
 lint_has fx-kind KIND R149
 mk fx-todo "$(printf '<!-- kind: default -->\n# T\n\nTODO: write it\n')"
@@ -40,6 +41,19 @@ mk fx-exit "$(printf '<!-- kind: help -->\n# T\n\n```sh\nexit\n```\n')"
 lint_has fx-exit BARE_EXIT R153
 mk fx-ph "$(printf '<!-- kind: help -->\n# T\n\n```sh\nrun <NAME>\n```\n')"
 lint_has fx-ph SHELL_PLACEHOLDER R153
+# R253: a job needs a title of 3 or more words; code is ignored.
+for n in 1 2 3 4; do
+	case $n in
+	1) txt='Job 61' ;;
+	2) txt='jobs 61 and 63' ;;
+	3) txt='Job 61: Title' ;;
+	4) txt='Job 61, Title' ;;
+	esac
+	mk "fx-jb$n" "$(printf '<!-- kind: default -->\n# T\n\n%s\n' "$txt")"
+	lint_has "fx-jb$n" JOB_TITLE R253
+done
+mk fx-jgood "$(printf '<!-- kind: default -->\n# T\n\nJob 61, Scribe lint job mentions need titles.\n\nJob 61: Scribe lint job mentions need titles\n\n`job.py step_begin 71`\n\n```sh\necho Job 61\n```\n')"
+lint_lacks fx-jgood JOB_TITLE R253
 mk fx-html "$(printf '<!-- kind: default -->\n# T\n\nzqxcom\n<!-- zqxcomment -->\n[a](https://example.com/zqxok)\n\n## Head {zqxattr=1}\n')"
 html_lacks fx-html R146 zqxcomment
 html_lacks fx-html R148 zqxattr
