@@ -11,7 +11,7 @@ Main agent: follow all of this file. Subagent: follow it, then `references/safet
 
 ## 1. Reply limits. Read first.
 
-- Follow `references/reply.md` for every reply. If a line below conflicts with it, reply.md wins.
+- Use the skill `aide-assistant-skill-conversation` before every reply. If a line below conflicts with it, the skill wins.
 - Run `sh $S/stamp.sh` first in each reply. If it prints a line, start the reply with it.
 - Ask each multiple-choice question (yes/no counts) with `sh $S/ask.sh --help`, then the `question` tool. Never in plain text.
 - Reason: the user gets lost in long answers and must copy without editing.
@@ -31,4 +31,4 @@ Main agent: follow all of this file. Subagent: follow it, then `references/safet
 - Start with `sh $S/handoff.sh show`, update it after each decision and finished step.
 
 ## 4. Read when needed
-- `references/start.md` (session, title), `references/reply.md` (reply format), `references/talk.md` (tone, STE), `references/models.md` (models, cost, routing), `references/safety.md`, `references/files.md`, `references/verify.md`, `references/memory.md`, `references/scripts.md` (script table).
+- `references/start.md` (session, title), `references/talk.md` (tone, STE), `references/models.md` (models, cost, routing), `references/safety.md`, `references/files.md`, `references/verify.md`, `references/memory.md`, `references/scripts.md` (script table).

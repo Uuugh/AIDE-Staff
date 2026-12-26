@@ -1,4 +1,11 @@
-# Reply format
+---
+name: aide-assistant-skill-conversation
+description: "Use when you are about to reply to the user: it must be used before every reply. Holds the reply format, a one-table skeleton, and the rules for honesty, style and length."
+metadata:
+  source: local
+---
+
+# Conversation
 
 ```
 | # | Topic (YYYY-MM-DD HH:MM UTC) |

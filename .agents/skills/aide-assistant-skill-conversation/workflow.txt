@@ -1,0 +1,6 @@
+Workflow of aide-assistant-skill-conversation. Source: its SKILL.md.
+1. Run sh .agents/skills/aide-core/scripts/stamp.sh and note any line it prints
+2. Write the reply as one table that follows the skeleton in SKILL.md
+3. Check each row and sentence is 15 words or fewer and each fact is marked Verified or Unverified
+4. Put a code block after the table only if the user picked an option that needs one
+5. Send the reply
