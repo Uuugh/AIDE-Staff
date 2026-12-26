@@ -1,4 +1,4 @@
-Workflow of aide-researcher-skill-inward. Source: its SKILL.md.
+Workflow of aide-core-skill-localsearch. Source: its SKILL.md.
 1. Choose 1 to 3 search terms from the question: names, file names, command names
 2. Run inward.sh with the terms, and again with each other spelling of the main term
 3. Read each hit at its source: git show BRANCH:PATH for a branch hit, decisions.sh show for a decision
