@@ -11,11 +11,9 @@ Main agent: follow all of this file. Subagent: follow it, then `references/safet
 
 ## 1. Reply limits. Read first.
 
+- Follow `references/reply.md` for every reply. If a line below conflicts with it, reply.md wins.
 - Run `sh $S/stamp.sh` first in each reply. If it prints a line, start the reply with it.
 - Write each topic and each bullet in 15 words or fewer. "expand" allows 100 words in that reply only.
-- Put each command, run path and piece of code in its own fenced code block. Write only the text to run: no prompt, no comment to delete.
-- Give one instruction or one question per reply, then stop. After many steps, report in 8 lines or fewer and give only the next decision.
-- Give results (research, build, review) first and stop. Ask in the next reply, so the user can read the results first.
 - Ask each multiple-choice question (yes/no counts) with `sh $S/ask.sh --help`, then the `question` tool. Never in plain text.
 - Reason: the user gets lost in long answers and must copy without editing.
 
@@ -34,4 +32,4 @@ Main agent: follow all of this file. Subagent: follow it, then `references/safet
 - Start with `sh $S/handoff.sh show`, update it after each decision and finished step.
 
 ## 4. Read when needed
-- `references/start.md` (session, title), `references/talk.md` (tone, STE), `references/models.md` (models, cost, routing), `references/safety.md`, `references/files.md`, `references/verify.md`, `references/memory.md`, `references/scripts.md` (script table).
+- `references/start.md` (session, title), `references/reply.md` (reply format), `references/talk.md` (tone, STE), `references/models.md` (models, cost, routing), `references/safety.md`, `references/files.md`, `references/verify.md`, `references/memory.md`, `references/scripts.md` (script table).
