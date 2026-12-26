@@ -32,7 +32,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PII_CHECK = os.path.join(HERE, '..', '..', 'aide-core-skill-pii', 'scripts', 'pii-check.sh')
+PII_CHECK = os.path.join(HERE, '..', '..', 'aide-reviewer-skill-security-pii', 'scripts', 'pii-check.sh')
 for _s in ('staffdb', 'usage'):
     sys.path.insert(0, os.path.join(HERE, '..', '..', 'aide-core-skill-%s' % _s, 'scripts'))
 import staffdb_v2 as staffdb  # noqa: E402

@@ -1,5 +1,5 @@
 ---
-name: aide-core-skill-pii
+name: aide-reviewer-skill-security-pii
 description: "Use before a prompt goes to a free model, when checking text for personal data or secrets, and when redacting them. Runs scripts/pii-check.sh, pii-secrets.py and pii-names.py."
 metadata:
   source: local
@@ -11,7 +11,7 @@ AIDE checks prompts for secrets and personal data before they reach a free model
 
 ## Steps
 
-1. Run `sh .agents/skills/aide-core-skill-pii/scripts/pii-check.sh FILE` on a file of the prompt text.
+1. Run `sh .agents/skills/aide-reviewer-skill-security-pii/scripts/pii-check.sh FILE` on a file of the prompt text.
 2. If the exit status is 10, refuse the free model and pass `--private yes` to `dispatch`.
 3. Use `scripts/pii-secrets.py` for layer 1 patterns and `scripts/pii-names.py` for layer 2 names.
 4. Read `references/detectors.md` for the pattern list, exit codes and limits.
