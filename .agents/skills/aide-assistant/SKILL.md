@@ -11,7 +11,7 @@ Main agent: follow all of this file. Subagent: follow it, then `references/safet
 
 ## 1. Reply limits. Read first.
 
-- Use the skill `aide-assistant-skill-conversation` before every reply. If a line below conflicts with it, the skill wins.
+- The skill `aide-assistant-skill-conversation` is the default for every reply. When the user says question, questions or something like it, use `aide-assistant-skill-interrogation` instead. If a line below conflicts with the active skill, that skill wins.
 - Run `sh $S/stamp.sh` first in each reply. If it prints a line, start the reply with it.
 - Ask each multiple-choice question (yes/no counts) with `sh $S/ask.sh --help`, then the `question` tool. Never in plain text.
 - Reason: the user gets lost in long answers and must copy without editing.

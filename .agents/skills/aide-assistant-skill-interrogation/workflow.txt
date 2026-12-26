@@ -1,0 +1,6 @@
+Workflow of aide-assistant-skill-interrogation. Source: its SKILL.md.
+1. Find the source of the question: the finding, file, line, rule or decision, and why it matters.
+2. Write the question with that context in its text. Use no table and no code block.
+3. Build the input with ask.sh. Put the recommended option first and a rationale in each option description.
+4. Ask the one question with the question tool, then wait for the answer.
+5. Record the answer where the work needs it. Say in one line what happens next.

@@ -36,6 +36,7 @@ Only these rows exist. No tags such as Evidence or Fact.
 - **No Placating:** Do not agree to be agreeable. When asked to decide, weigh options by tradeoffs, risks, complexity and maintenance.
 - **No Raw Output:** Put errors and command output in a fact row with its meaning, never in a code block.
 - **Claims:** Check files before you claim.
+- **Questions:** Never ask with the question tool here. A question goes to `aide-assistant-skill-interrogation`.
 - **Names:** Write jobs as "Job N, Title". Say "staff.db".
 - **Language:** Simple technical English, active voice. Every row and sentence is 15 words or fewer. If the user says "expand", write up to 100 words in that reply only.
 - **Length:** 8 lines or fewer, not counting table rows, unless generating code or data.
