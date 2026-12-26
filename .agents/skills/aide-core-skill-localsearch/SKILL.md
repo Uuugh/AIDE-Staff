@@ -1,5 +1,5 @@
 ---
-name: aide-researcher-skill-inward
+name: aide-core-skill-localsearch
 description: "Use always as the inward pass of research, before any external search: find what this office already has in decisions, the to-do list, jobs, deliverables and code on every branch. Use it before you answer from the current checkout alone, because finished work can sit on an unmerged branch. Runs scripts/inward.sh and names the branch of each hit."
 metadata:
   source: local
@@ -11,7 +11,7 @@ Research must not answer from the current checkout alone. Finished work often ex
 
 ## Steps
 
-The steps are in `workflow.txt` of this skill. `INWARD` is `sh .agents/skills/aide-researcher-skill-inward/scripts/inward.sh`.
+The steps are in `workflow.txt` of this skill. `INWARD` is `sh .agents/skills/aide-core-skill-localsearch/scripts/inward.sh`.
 
 1. Run `INWARD TERM...`. All terms must match. It prints one line per hit: `KIND  PLACE  ID  LABEL  STATUS`. Run `INWARD --help` for the sources.
 2. Run it again for each other name of the main term, such as a command name and the file name.
@@ -42,6 +42,6 @@ The steps are in `workflow.txt` of this skill. `INWARD` is `sh .agents/skills/ai
 - Files: `git grep` on every branch tip (`refs/heads`, `refs/remotes/origin`) of the AIDE-Staff repo, the AIDE-Office repo and the office checkout. A hit is one line per blob.
 - Commits: `git log --all` with `--grep` for the message and `-S` for the terms as one phrase.
 
-Tests: `sh .agents/skills/aide-researcher-skill-inward/scripts/test-inward.sh`.
+Tests: `sh .agents/skills/aide-core-skill-localsearch/scripts/test-inward.sh`.
 
 No linter checks the rules above. They are judged at review.
