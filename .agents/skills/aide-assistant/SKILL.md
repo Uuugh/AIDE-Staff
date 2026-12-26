@@ -13,7 +13,6 @@ Main agent: follow all of this file. Subagent: follow it, then `references/safet
 
 - Follow `references/reply.md` for every reply. If a line below conflicts with it, reply.md wins.
 - Run `sh $S/stamp.sh` first in each reply. If it prints a line, start the reply with it.
-- Write each topic and each bullet in 15 words or fewer. "expand" allows 100 words in that reply only.
 - Ask each multiple-choice question (yes/no counts) with `sh $S/ask.sh --help`, then the `question` tool. Never in plain text.
 - Reason: the user gets lost in long answers and must copy without editing.
 
