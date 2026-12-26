@@ -1,12 +1,12 @@
 id	text	reason	applies_to	status	retired	validate
 R1	Work in small, verifiable increments. Prefer focused changes.	Small changes are easy to check and to undo.	all	active		
 R2	Never claim a check passed unless it was actually run successfully.	A false pass hides a defect and the user stops trusting reports.	all	active		
-R3	Do not placate the user or agree merely to be agreeable. Assess each alternative honestly: tradeoffs, risks, complexity, maintenance. Separate verified evidence from assumptions and recommendations.	The user needs honest advice to decide well.	all	active		
+R3	Do not placate the user or agree merely to be agreeable. Assess each alternative honestly: tradeoffs, risks, complexity, maintenance. Separate verified evidence from assumptions and recommendations.	The user needs honest advice to decide well.	all	retired	D142	
 R4	Any task that fetches or searches the web must load the web-research skill first.	The skill picks the right research tool and keeps the method the same each time.	all	retired	D74	
 R5	A main agent creates a missing handoff and keeps it current, with handoff.sh. A subagent does not edit it.	The handoff keeps the working memory between sessions, and one writer avoids conflicts.	all	active		
-R6	Ask every multiple-choice question (yes/no counts) with the question tool. Build its input with ask.sh. Never ask one in plain text.	The question tool gives the user a clear choice and a result the agent can read.	all	active		
+R6	Ask every multiple-choice question (yes/no counts) with the question tool. Build its input with ask.sh. Never ask one in plain text.	The question tool gives the user a clear choice and a result the agent can read.	all	retired	D142	
 R7	Write at most 3 lines per subtopic in each reply. Write more only when the user says expand.	Long answers lose the user (decision D3).	all	retired	D82	
-R8	Show results before you ask about them. Give the results in one reply and stop. Ask the question in the next reply.	The user can read the results first and then decide.	all	active		
+R8	Show results before you ask about them. Give the results in one reply and stop. Ask the question in the next reply.	The user can read the results first and then decide.	all	retired	D142	
 R9	Before you design or change the Flutter build environment in the AIDE container, read the two files in repo/AIDE/docs/legacy-stack/ (handoff-docker-stack.md, handoff-flutter-builder.md). Their facts are requirements: uid 1000 and write access to the office folder, SDK pinned by tag with flutter upgrade working, ssh-free dart mcp-server, no secrets in the image, persistent data outside the image.	They hold the tested facts and traps from the old flutter_builder stack. A new build that ignores them repeats the same failures.	all	active		
 R10	Enter each subject in the decisions log as one entry with its full context: the steps in order, the commands, the paths, what was tested and what not to do. Never enter a summary.	A summary keeps only the end state and loses the steps, so a later session cannot repeat the work (D42 had to be replaced by D43).	all	retired	D44	
 R11	Enter each subject in the decisions log as one entry with its full context, so that someone can repeat the work from the entry alone: the steps in order, the commands, the paths, what was tested and what not to do. Never enter a summary.	A summary keeps only the end state and loses the steps, so a later session cannot repeat the work (D42 had to be replaced by D43).	all	active		
@@ -111,15 +111,15 @@ R109	A main agent reads its handoff .agents/agents/NAME-handoff.md at the start 
 R110	A subagent does not read the handoff.	A subagent works on one task for its caller (decision D12).	all	active		
 R111	A subagent with no agent file keeps its own role.	It has no AIDE role to take.	all	active		
 R112	A main agent follows the whole aide-assistant skill. A subagent follows only sections 3 to 7 and 9.	A subagent does one task and does not keep the session.	all	retired	D85	
-R113	A subagent must not run stamp.sh.	The time marker is for the main agent reply to the user.	all	active		
+R113	A subagent must not run stamp.sh.	The time marker is for the main agent reply to the user.	all	retired	D142	
 R114	A subagent replies to the agent that called it, in the format of its task.	The caller needs a reply it can use.	all	active		
 R115	Put the handoff of an agent in .agents/agents/aide-NAME-handoff.md, beside the agent file.	It mirrors skills/ and stays beside its agent file (decision D2).	all,lint-agents.sh	active		agent/handoff-place
 R116	Give a handoff an agent file or a skill with the same name.	A handoff with no owner is stale.	all,lint-agents.sh	active		agent/handoff-owner
 R117	Keep a handoff under 120 lines.	A short handoff is fast to read.	all	active		agent/handoff-lines
 R118	Keep a handoff to 8192 bytes or fewer.	A short handoff is fast to read and uses little context.	all,lint-agents.sh	active		agent/handoff-size
 R119	Keep one line or fewer in the Decisions section of a handoff, the pointer. Put decisions in the log with decisions.sh add.	The decisions log is the one place for decisions.	all,lint-agents.sh	active		agent/handoff-decisions
-R120	Update the handoff after each decision and each finished step, and tell the user when it is saved.	The handoff is the working memory for the next session.	all	active		
-R121	At the start of a session, tell the user the goal and the next step in two lines. Do not repeat the handoff.	The user gets lost in long answers.	all	active		
+R120	Update the handoff after each decision and each finished step, and tell the user when it is saved.	The handoff is the working memory for the next session.	all	retired	D142	
+R121	At the start of a session, tell the user the goal and the next step in two lines. Do not repeat the handoff.	The user gets lost in long answers.	all	retired	D142	
 R122	Use a subagent for each web search and each long read.	It saves context of the main agent.	all	active		
 R123	Give a subagent one question, the output format and the rules in aide-assistant. Do not send it the chat history.	A subagent needs only the task.	all	active		
 R124	Use the aide-researcher agent and the aide-deep-research skill for research.	They hold the research rules.	all	retired	D74	
@@ -176,7 +176,7 @@ R174	A failed page, artifact or alert step prints a warning and does not fail th
 R175	A board alert only asks the recipient to read, and reading sends nothing.	Alerts must not loop between assistants.	board.sh	active		
 R176	Test board.sh with a scratch board, scratch deliverables and a stub in AIDE_OPENCODE_CMD.	A test must never wake a real session or replace the real page.	board.sh	active		
 R177	Build or change each component through the steps of workflow.sh, in order.	A step that the script gates cannot be skipped by a model that forgets it.	skill,agent,aide-manager-skill,workflow.sh	active		
-R178	Interview the user, one question at a time, until the purpose is clear.	A build on an unclear purpose is built twice.	skill,agent,aide-manager-skill	active		
+R178	Interview the user, one question at a time, until the purpose is clear.	A build on an unclear purpose is built twice.	skill,agent,aide-manager-skill	retired	D142	
 R179	Restate the requirements briefly, confirm the names in the user's words, and get the user's approval.	A builder once renamed the commands of the user.	skill,agent,aide-manager-skill,workflow.sh	active		
 R180	Add each user requirement of a new component to requirements.tsv before you research or build.	The later steps test against these ids.	skill,agent,aide-manager-skill,workflow.sh	active		
 R181	Before you build, search inside: components.sh, other skills and scripts, and earlier reports.	A converter was once built twice.	skill,agent,aide-manager-skill,workflow.sh	active		
@@ -230,8 +230,8 @@ R228	todo.sh ack removes only done items, after it filed their text, date and ta
 R229	A killed todo.sh run leaves no stale lock: it traps INT, TERM and PIPE, and frees a lock whose owner process is gone.	A stale lock blocks every later change.	aide-assistant-skill-todo,todo.sh	active		todo/traps
 R230	Keep the decisions log outside the skill folders, never commit it, and name another file only with AIDE_DECISIONS_FILE in every script that reads it.	The log holds private data, and tests must not write to the real one.	aide-assistant-skill-decisions,decisions.sh,requirements.sh	active		
 R231	No script or instruction hardcodes a workspace path. Scripts source aide-core/scripts/paths.sh; texts use paths relative to the office root.	D77: the staff runs in the new and the old layout.	all	active		default/no-workspace
-R232	Write each topic and each bullet of a reply in 15 words or fewer. Write up to 100 words only when the user says expand.	The user keeps rejecting long answers; the 3-lines rule did not hold.	aide-assistant	active		
-R233	Put every command, run path and piece of code in its own fenced code block that is ready to copy: only the text to run, no prompt and no comment to delete.	The user must copy and paste without editing.	aide-assistant	active		
+R232	Write each topic and each bullet of a reply in 15 words or fewer. Write up to 100 words only when the user says expand.	The user keeps rejecting long answers; the 3-lines rule did not hold.	aide-assistant	retired	D142	
+R233	Put every command, run path and piece of code in its own fenced code block that is ready to copy: only the text to run, no prompt and no comment to delete.	The user must copy and paste without editing.	aide-assistant	retired	D142	
 R234	Keep the SKILL.md of aide-assistant to 40 lines or fewer: only the core rules the assistant must keep in mind. Put tables, models, naming and other detail in references/ and link each file in one line.	A long core file is not followed (user, 2026-12-19). A short file stays in mind.	aide-assistant	active		skill/core-lines
 R235	A main agent follows the whole aide-assistant skill. A subagent follows the core and references/safety.md, files.md, verify.md and scripts.md.	A subagent does one task and does not keep the session.	all	active		
 R236	The manager never runs todo.sh ok or commit.sh --approved; the assistant approves the gates and makes the commit.	The gates and the commit exist so that someone other than the builder approves.	agent,aide-manager	active		agent/manager-approval
@@ -248,5 +248,5 @@ R246	AIDE-Staff and AIDE-Office follow the same commit rules; only delivery diff
 R247	Name agents aide-<agent> and skills aide-<agent|core>-skill[-<addon>[-<tool>]]: lowercase a-z, 0-9, single hyphens, 1-64 characters, one word per level, folder or file name equals name: field.	One naming rule, so tools find a component by its name; see D120 and the AGENTS.md convention.	skill,agent	active		skill/name-field,agent/name,skill/name-pattern,skill/prefix,agent/prefix,skill/name-levels,agent/name-levels
 R248	Every reviewer FAIL is filed as one backlog job, and the assistant lists the open review jobs at the start of each task.	D121	all	retired	D123	
 R249	The reviewer runs a full review of AIDE-Staff and AIDE-Office the same way at least every 24 hours and files one backlog job per report.	D122, D123: both repos get one limit, and one report is one backlog item.	all	active		
-R250	The assistant lists the open review report job and a STALE full review at the start of each task.	D123: one open job shows the review state, and a stale review needs a run.	all	active		
+R250	The assistant lists the open review report job and a STALE full review at the start of each task.	D123: one open job shows the review state, and a stale review needs a run.	all	retired	D142	
 R251	A commit message is the title of its job, written 'Job N: title', built by commit.sh from staff.db; one job makes one commit.	D126	all	active		

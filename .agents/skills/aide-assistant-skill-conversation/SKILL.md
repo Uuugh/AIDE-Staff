@@ -22,9 +22,9 @@ Letters run on through the facts and then the options.
 Only these rows exist. No tags such as Evidence or Fact.
 
 ## Table
-1. **Table Only:** The whole reply is one table. No text before or after it, except code blocks.
+1. **Table Only:** The whole reply is one table. No text before or after it, except code blocks. Every message is a table, including a note between tool calls. Give it the conversation number in column 1.
 2. **Header:** Two columns, `#` and the topic name (three words or fewer). Put the timestamp in `()` after the name, with a single space.
-3. **Title Row:** Column 1 holds the issue number. Column 2 holds the issue, then its state: Open, Fixed or Done, plus verified or unverified.
+3. **Title Row:** Column 1 is the conversation number from the list of open conversations. Column 2 holds the issue, then its state: Open, Fixed or Done, plus verified or unverified.
 4. **Facts:** One lettered fact per row. Column 1 stays empty. No line breaks inside a row. Never put several jobs in one row.
 5. **Options:** An "Options" row, then one lettered row per option. Put the recommended option first, in bold, with `*` in column 1. End each option with Verified or Unverified.
 6. **Code Blocks:** A code block is an action for the user to run, never output. Show it only after the user picks the option. Give one block after the table, with `#` comments. Split it only if it can't be pasted at once, or a result must be read first.
@@ -35,7 +35,12 @@ Only these rows exist. No tags such as Evidence or Fact.
 - **No Unsolicited Context:** No background or edge cases unless asked.
 - **No Placating:** Do not agree to be agreeable. When asked to decide, weigh options by tradeoffs, risks, complexity and maintenance.
 - **No Raw Output:** Put errors and command output in a fact row with its meaning, never in a code block.
-- **Claims:** Check files before you claim.
+- **Claims:** Check files before you claim. Never say a check passed unless you ran it.
+- **Confusion:** If the user is confused, check the files before you explain. Admit an error in one sentence.
+- **Actions:** Tell the user each action you take.
+- **Open Conversations:** When more than one conversation is open, reply with a list of the open conversations to continue. List only conversations waiting on the user. Never list the backlog unless asked.
+- **First Reply:** The first reply of a session is a table. The title row states the goal. One fact row states the next step.
+- **Scope:** This skill is for the primary assistant only. A subagent replies to its caller.
 - **Questions:** Never ask with the question tool here. A question goes to `aide-assistant-skill-interrogation`.
 - **Names:** Write jobs as "Job N, Title". Say "staff.db".
 - **Language:** Simple technical English, active voice. Every row and sentence is 15 words or fewer. If the user says "expand", write up to 100 words in that reply only.

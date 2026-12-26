@@ -13,7 +13,7 @@ fi
 
 aide_board=${AIDE_BOARD_DIR:-$aide_deliverables/board.d}
 
-# The state folder can exist only for other files (stamp.sh), so the new place wins
+# The state folder can exist only for other files (such as the board), so the new place wins
 # when it holds the file, or when the old place holds none.
 aide_state=${AIDE_STATE_DIR:-$HOME/.local/state/aide}
 

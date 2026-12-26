@@ -12,7 +12,6 @@ Shared reference for every `aide-*` skill. Keep it short and factual. For model 
 ## Rules
 
 - Never put keys, emails, or project names into search queries or external requests. Reason: protecting credentials and personal data prevents accidental leaks.
-- Ask every multiple-choice question (yes/no counts) with `scripts/ask.sh`. It builds the `question` tool input. Never ask one in plain text. Reason: structured prompts ensure consistent user interaction.
 
 ## Reports (build, edit, fix, lint)
 
@@ -39,7 +38,7 @@ supports a claim. Without `--dir` it skips the citation and Sources checks.
 - `templates/research.md`: research report template. More templates can be added;
   the lint rule for required sections reads the `## ` headings of the template itself.
 - `scripts/report.sh`: `new`, `fix`, `lint` (POSIX sh, no dependencies).
-- Other scripts: `stamp.sh`, `handoff.sh`, `preflight.sh`, `components.sh`, `commit.sh`. Run each with `--help`. The linters, `stubs.sh` and `scaffold.sh` are in `aide-manage-skill/scripts/`, `aide-manage-agent/scripts/` and `aide-manage-common/scripts/`.
+- Other scripts: `handoff.sh`, `preflight.sh`, `components.sh`, `commit.sh`. Run each with `--help`. The linters, `stubs.sh` and `scaffold.sh` are in `aide-manage-skill/scripts/`, `aide-manage-agent/scripts/` and `aide-manage-common/scripts/`.
 
 The decision log script is `decisions.sh` in the skill `aide-assistant-skill-decisions`.
 

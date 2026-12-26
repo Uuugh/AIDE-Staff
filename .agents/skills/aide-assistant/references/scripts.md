@@ -2,7 +2,6 @@
 
 | Script | Use |
 |---|---|
-| `stamp.sh` | Prints the time marker after a pause of more than 2 minutes. |
 | `handoff.sh` | Reads and updates the working memory. |
 | `preflight.sh` | Shows which tools and paths exist. |
 | `lint-all.sh` | In `aide-manager-skill-build-skill/scripts/`. Checks all `aide-*` skills, scripts, and agent stubs. |

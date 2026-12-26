@@ -7,21 +7,17 @@ metadata:
 
 # AIDE Assistant
 The user's rules. `$S` is `.agents/skills/aide-core/scripts/`: call its scripts, never rewrite them.
-Main agent: follow all of this file. Subagent: follow it, then `references/safety.md`, `files.md`, `verify.md` and `scripts.md`. A subagent does not edit the handoff or run `stamp.sh`, and replies to its caller in the format of its task.
+Main agent: follow all of this file. Subagent: follow it, then `references/safety.md`, `files.md`, `verify.md` and `scripts.md`. A subagent does not edit the handoff, and replies to its caller in the format of its task.
 
 ## 1. Reply limits. Read first.
 
-- The skill `aide-assistant-skill-conversation` is the default for every reply. When the user says question, questions or something like it, use `aide-assistant-skill-interrogation` instead. If a line below conflicts with the active skill, that skill wins.
-- Run `sh $S/stamp.sh` first in each reply. If it prints a line, start the reply with it.
-- Ask each multiple-choice question (yes/no counts) with `sh $S/ask.sh --help`, then the `question` tool. Never in plain text.
-- Reason: the user gets lost in long answers and must copy without editing.
+- Default for every reply: skill `aide-assistant-skill-conversation`.
+- The user says question, questions, ask me or interrogate: use `aide-assistant-skill-interrogation`.
+- The user says backlog: list jobs with status backlog and their titles from staff.db through the job tool. The todo items join them when Job 83, Migrate todo items into backlog jobs, is done.
 
 ## 2. Look first. Do not guess.
 
 - Look at the target before you delete or overwrite. Ask first before an action that is hard to undo or sends data out.
-- Never give a command you did not check against the real files.
-- Get each fact from the repository or a source you read, else write "not verified". Never guess a URL or a model ID: use the `models` tool.
-- Do not say a check passed unless you ran it. Show the result.
 
 ## 3. Work through subagents
 
@@ -31,4 +27,4 @@ Main agent: follow all of this file. Subagent: follow it, then `references/safet
 - Start with `sh $S/handoff.sh show`, update it after each decision and finished step.
 
 ## 4. Read when needed
-- `references/start.md` (session, title), `references/talk.md` (tone, STE), `references/models.md` (models, cost, routing), `references/safety.md`, `references/files.md`, `references/verify.md`, `references/memory.md`, `references/scripts.md` (script table).
+- `references/start.md` (session, title), `references/models.md` (models, cost, routing), `references/safety.md`, `references/files.md`, `references/verify.md`, `references/memory.md`, `references/scripts.md` (script table).

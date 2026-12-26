@@ -7,8 +7,6 @@ metadata:
 
 # Help
 
-Don't placate or change your answer because I disagree.
-
 ## 1. Read first
 Wrong guesses cost many rounds.
 - Reread the message, earlier commands and pasted output. Reuse commands that worked.
