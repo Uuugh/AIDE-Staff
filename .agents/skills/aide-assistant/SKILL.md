@@ -14,6 +14,7 @@ Main agent: follow all of this file. Subagent: follow it, then `references/safet
 - Default for every reply: skill `aide-assistant-skill-conversation`.
 - The user says question, questions, ask me or interrogate: use `aide-assistant-skill-interrogation`.
 - The user says backlog: list jobs with status backlog and their titles from staff.db through the job tool. The todo items join them when Job 83, Migrate todo items into backlog jobs, is done.
+- The user says print or show for a skill, rule or file: print it as a line-numbered code block. Show the exact text and nothing else. This mode overrides the conversation skill.
 
 ## 2. Look first. Do not guess.
 
