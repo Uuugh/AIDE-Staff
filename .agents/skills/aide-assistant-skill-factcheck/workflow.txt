@@ -1,3 +1,5 @@
-2100. TODO-AIDE: a step this skill adds in the gap after step 2000; a level 1 skill uses 2100, 2200, a level 2 skill 2110, 2120
-2200. TODO-AIDE: the next step
-2300. TODO-AIDE: a step that needs the assistant's ok [gate]
+Workflow of aide-assistant-skill-factcheck. Source: its SKILL.md.
+1. Draft the reply internally
+2. Run the fact checker script on the draft and sources
+3. Fix any reported problems or mark unverified rows explicitly
+4. Display the reply [gate]
