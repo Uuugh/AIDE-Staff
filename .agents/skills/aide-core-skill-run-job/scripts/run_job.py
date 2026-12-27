@@ -2,9 +2,9 @@
 """Run one job from dispatch to close. staff.db hands out one step at a time.
 
 assistant:
-  run_job.py dispatch --agent A --skill S --type T --difficulty 0-5 --title TEXT --steps FILE
+  run_job.py dispatch --agent A --skill S --type T --difficulty 0-5 --title TEXT
                    [--model M] [--private yes] [--status backlog] [--assignment TEXT]
-  run_job.py dispatch --job JOB_ID --steps FILE [--model M] [--private yes]
+  run_job.py dispatch --job JOB_ID [--skill S] [--model M] [--private yes]
                    (attach steps to an existing backlog job instead of creating a new one;
                    refuses if meta.depends_on names a job that is not yet done or closed)
   run_job.py step_gate JOB_ID pass
@@ -32,7 +32,7 @@ assistant:
 subagent (worker, then reviewer):
   run_job.py step_begin JOB_ID [--quota PCT_LEFT]
   run_job.py step_complete JOB_ID --note TEXT [--evidence PATH] [--quota PCT_LEFT]
-STEPS FILE: one step per line; a line ending in [gate] waits for the assistant. # starts a comment.
+STEPS: the lines of .agents/skills/SKILL/workflow.txt, as aide-core-skill-staffdb/SKILL.md says.
 The requirements are the ids of requirements.tsv that apply to --agent and --skill, plus the ids that
 review.sh finds for the files the branch changed. Add a new requirement of the job to requirements.tsv first.
 The review step is made at dispatch, after the last step, and starts when the last step is done. How it works:
@@ -61,6 +61,7 @@ from staffdb_v2 import Refuse, line, log  # noqa: E402
 
 MAX_TRIES = 3   # our choice; queues set a cap, none gives a right number
 DEFAULT_REQUIREMENT = ('', 'Each step was done as asked, with evidence that a script can check.', 'judged')
+SKILLS_DIR = os.environ.get('AIDE_SKILLS_DIR') or os.path.join(HERE, '..', '..')
 REVIEW_SH = os.environ.get('AIDE_REVIEW_SH') or os.path.join(HERE, '..', '..', 'aide-reviewer-skill', 'scripts', 'review.sh')
 
 
@@ -90,11 +91,22 @@ def lines_from(path):
     return out
 
 
-def steps_from(path):
+def steps_from(skill):
+    """The steps of a job: the lines of the workflow.txt of its skill. The title line ("Workflow of ...") is
+    skipped. Every other line is a step; a trailing [gate] makes it wait for the assistant."""
+    if skill in ('', 'none'):
+        raise Refuse('--skill is needed: a job runs the workflow.txt of its skill')
+    path = os.path.join(SKILLS_DIR, skill, 'workflow.txt')
+    if not re.match(r'^[a-z0-9-]+$', skill) or not os.path.isfile(path):
+        raise Refuse('no workflow.txt for skill %s: looked for %s' % (skill, os.path.normpath(path)))
     out = []
     for s in lines_from(path):
+        if s.startswith('Workflow of'):
+            continue
         gate = s.endswith('[gate]')
         out.append((s[:-6].strip() if gate else s, gate))
+    if not out:
+        raise Refuse('the workflow.txt of %s has no steps' % skill)
     return out
 
 
@@ -195,6 +207,8 @@ def dispatch(c, o):
     if private == 'yes' and o.get('model') and usage.is_free(o['model']):
         raise Refuse('%s is a free model; a private job never goes to one' % o['model'])
     status = o.get('status', 'waiting')
+    if 'steps' in o:
+        raise Refuse('--steps is gone: the steps are the lines of the workflow.txt of --skill')
     if 'requirements' in o:
         raise Refuse('--requirements is gone: the requirements are the ids of requirements.tsv for --agent and --skill; '
                      'add a new requirement of this job to requirements.tsv first (R180)')
@@ -207,19 +221,16 @@ def dispatch(c, o):
         unmet = staffdb.unmet_dependencies(c, job_id)
         if unmet:
             raise Refuse('job %s depends on %s, not yet done' % (job_id, ', '.join(str(d) for d in unmet)))
-        if 'steps' not in o:
-            raise Refuse('--steps is needed to start job %s' % job_id)
-        steps = steps_from(o['steps'])
-        if not steps:
-            raise Refuse('--steps has no real lines (only comments or blank)')
+        skill = o.get('skill') or j['skill_name']
+        steps = steps_from(skill)
         model = o.get('model') or usage.pick(c, o.get('type') or j['type'], o.get('difficulty') or j['difficulty'],
                                               private == 'yes')[0]
-        requirements = requirements_of(j['agent'], j['skill_name'])
+        requirements = requirements_of(j['agent'], skill)
         review_model = review_model_for(c, o, o.get('type') or j['type'], o.get('difficulty') or j['difficulty'],
                                         model, private == 'yes')
         now = staffdb.now()
-        c.execute("UPDATE jobs SET status = 'waiting', model = ?, review_model = ?, time_start = ?, updated = ? WHERE job_id = ?",
-                  (model, review_model, now, now, job_id))
+        c.execute("UPDATE jobs SET status = 'waiting', model = ?, review_model = ?, skill_name = ?, time_start = ?, "
+                  "updated = ? WHERE job_id = ?", (model, review_model, skill, now, now, job_id))
         mark_private(c, job_id, private == 'yes')
         staffdb.add_steps(c, job_id, steps, requirements)
         log(c, job_id, 'assistant', 'activate', 'from backlog', 'info')
@@ -231,16 +242,17 @@ def dispatch(c, o):
         return out
 
     if status == 'backlog':
-        job_id = staffdb.create(c, o['title'], o['agent'], o.get('skill', 'none'), [], [],
+        steps_from(o.get('skill', ''))   # refuses a missing skill or workflow.txt at parking
+        job_id = staffdb.create(c, o['title'], o['agent'], o['skill'], [], [],
                                  o['type'], o['difficulty'], o.get('model', 'none'),
                                  assignment=o.get('assignment', ''), status='backlog')
         mark_private(c, job_id, private == 'yes')
-        return ['job: %s' % job_id, 'status: backlog (no steps yet; dispatch again with --job JOB_ID --steps FILE to start it)']
+        return ['job: %s' % job_id, 'status: backlog (dispatch again with --job JOB_ID to start it)']
     model = o.get('model') or usage.pick(c, o['type'], o['difficulty'], private == 'yes')[0]
-    steps = steps_from(o['steps'])
-    requirements = requirements_of(o['agent'], o.get('skill', 'none'))
+    steps = steps_from(o.get('skill', ''))
+    requirements = requirements_of(o['agent'], o['skill'])
     review_model = review_model_for(c, o, o['type'], o['difficulty'], model, private == 'yes')
-    job_id = staffdb.create(c, o['title'], o['agent'], o.get('skill', 'none'), steps, requirements,
+    job_id = staffdb.create(c, o['title'], o['agent'], o['skill'], steps, requirements,
                              o['type'], o['difficulty'], model, assignment=o.get('assignment', ''),
                              review_model=review_model)
     mark_private(c, job_id, private == 'yes')

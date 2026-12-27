@@ -12,7 +12,7 @@ TOOLS = {n: os.path.join(SKILLS, 'aide-core-skill-%s' % d, 'scripts', f)
          for n, d, f in (('job', 'run-job', 'run_job.py'), ('usage', 'usage', 'usage.py'), ('staffdb', 'staffdb', 'staffdb_v2.py'))}
 failed, passed = [], 0
 tmp = tempfile.mkdtemp()
-env = dict(os.environ, AIDE_STATE_DIR=os.path.join(tmp, 'state'), AIDE_OPENCODE_DB=os.path.join(tmp, 'oc.db'))
+env = dict(os.environ, AIDE_SKILLS_DIR=os.path.join(tmp, 'skills'), AIDE_STATE_DIR=os.path.join(tmp, 'state'), AIDE_OPENCODE_DB=os.path.join(tmp, 'oc.db'))
 env.pop('OPENCODE_SESSION_ID', None)
 # A scratch git repo whose branch changed one file: the review step lists the changed files of the cwd branch.
 repo = os.path.join(tmp, 'repo')
@@ -27,7 +27,7 @@ open(os.path.join(repo, 'f.txt'), 'w').write('two\n')
 # Stub requirements.sh: two rules for the agent coder. Stub review.sh: prints the file REVIEW_STUB_OUT.
 STUB_REQ = os.path.join(tmp, 'requirements.sh')
 open(STUB_REQ, 'w').write('''case $1 in
-  list) [ "$3" = coder ] && printf 'R901 [coder] f.txt exists\\nR902 [coder] Looks clean\\n' ;;
+  list) if [ "$3" = coder ]; then printf 'R901 [coder] f.txt exists\\nR902 [coder] Looks clean\\n'; fi ;;
   checks) printf 'R901\\tskill/x\\nR902\\t\\n' ;;
   show) printf 'text: rule %s\\n' "$2" ;;
 esac
@@ -72,6 +72,15 @@ def write(name, text):
     return path
 
 
+def wf(path):
+    """A scratch skill whose workflow.txt is the steps file at path, with a title line. Returns the skill name."""
+    name = 'sk-' + os.path.splitext(os.path.basename(path))[0].replace('_', '-')
+    os.makedirs(os.path.join(tmp, 'skills', name), exist_ok=True)
+    with open(os.path.join(tmp, 'skills', name, 'workflow.txt'), 'w') as f:
+        f.write('Workflow of %s. Source: test.\n' % name + open(path).read())
+    return name
+
+
 def sql(q):
     c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
     try:
@@ -93,13 +102,14 @@ env['AIDE_MODELS_FILE'] = fixed = write('ladder.md', rung('claude-agent/haiku#lo
 
 
 def dispatch(**o):
-    d = dict(agent='coder', type='code', difficulty='2', title='Demo', steps=steps,
+    d = dict(agent='coder', type='code', difficulty='2', title='Demo', skill=wf(steps),
               model='claude-agent/sonnet')
     d.update(o)
     return ['dispatch'] + [x for k, v in d.items() for x in ('--' + k, v)]
 
 
 # --- dispatch ---
+# The steps are the lines of the workflow.txt of --skill, with the title line skipped and [gate] kept.
 out = expect('dispatch', 0, 'model: claude-agent/sonnet', 'job', *dispatch())
 assert_hidden = 'Write b.txt' not in out.split('--- prompt ---')[0]
 failed += [] if assert_hidden else ['dispatch leaks the step list before the prompt section']
@@ -108,14 +118,22 @@ failed += [] if sql("SELECT COUNT(*) FROM job_steps WHERE job_id=1") == [(4,)] e
 failed += [] if sql("SELECT step_seq, role, status FROM job_steps WHERE job_id=1 AND role='review'") == [(4, 'review', 'waiting')] else ['no review step after the last step']
 failed += [] if sql("SELECT requirement_id FROM job_validations WHERE job_id=1 ORDER BY validation_id") == [('',), ('R901',), ('R902',)] else ['requirements are not the ids of the agent']
 failed += [] if sql("SELECT kind FROM job_validations WHERE job_id=1 ORDER BY validation_id") == [('judged',), ('mechanical',), ('judged',)] else ['kind does not follow the check column']
+failed += [] if sql("SELECT step, gate FROM job_steps WHERE job_id=1 AND role='work' ORDER BY step_seq") == [('Write a.txt', 0), ('Write b.txt', 1), ('Write c.txt', 0)] else ['steps are not the lines of workflow.txt (title and comment skipped, gate kept)']
+failed += [] if sql("SELECT skill_name FROM jobs WHERE job_id=1") == [('sk-steps',)] else ['skill_name not stored']
 out2 = [r[0] for r in sql("SELECT model, review_model FROM jobs WHERE job_id=1")]
 failed += [] if sql("SELECT review_model != '' AND review_model != model FROM jobs WHERE job_id=1") == [(1,)] else ['the reviewer model is not another model than the worker']
 expect('--requirements is gone', 1, 'requirements.tsv', 'job', *dispatch(title='old', requirements='/x'))
 
 for bad in ('6', '-1', '2.5', '', 'x', '02'):
     expect('difficulty %r' % bad, 1, '', 'job', *dispatch(difficulty=bad, title='bad%s' % bad))
-expect('empty steps', 1, 'at least one', 'job', *dispatch(steps=write('empty.txt', '# only\n\n'), title='e1'))
-expect('missing file', 1, 'store error', 'job', *dispatch(steps='/no/such', title='e2'))
+expect('empty workflow', 1, 'has no steps', 'job', *dispatch(skill=wf(write('empty.txt', '# only\n\n')), title='e1'))
+expect('steps is gone', 1, '--steps is gone', 'job', *dispatch(steps=steps, title='e2'))
+expect('unknown skill', 1, 'no workflow.txt for skill nosuch: looked for', 'job', *dispatch(skill='nosuch', title='e3'))
+expect('skill with a path', 1, 'no workflow.txt for skill', 'job', *dispatch(skill='../x', title='e4'))
+os.makedirs(os.path.join(tmp, 'skills', 'sk-bare'))
+expect('skill without workflow.txt', 1, 'sk-bare/workflow.txt', 'job', *dispatch(skill='sk-bare', title='e5'))
+expect('no skill', 1, '--skill is needed', 'job', 'dispatch', '--agent', 'coder', '--type', 'code', '--difficulty', '2', '--title', 'e6')
+expect('skill none', 1, '--skill is needed', 'job', *dispatch(skill='none', title='e7'))
 failed += [] if sql("SELECT COUNT(*) FROM jobs") == [(1,)] else ['a refused dispatch left rows']
 failed += [] if sql("SELECT COUNT(*) FROM job_dashboard") == [(1,)] else ['a refused dispatch left a dashboard row']
 
@@ -205,7 +223,7 @@ expect('max tries', 1, 'failed 3 times', 'job', 'step_gate', '2', 'fail', '--rea
 
 # --- backlog: a job with no steps yet ---
 expect('backlog dispatch', 0, 'status: backlog', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
-       '--difficulty', '1', '--title', 'Later', '--status', 'backlog')
+       '--difficulty', '1', '--title', 'Later', '--status', 'backlog', '--skill', wf(steps))
 failed += [] if sql("SELECT COUNT(*) FROM job_steps WHERE job_id=(SELECT job_id FROM jobs WHERE title='Later')") == [(0,)] else ['backlog job got steps']
 
 # --- private never a free model ---
@@ -225,27 +243,32 @@ expect('check shows reading', 0, '42%', 'usage', 'check')
 
 # --- backlog activation: dispatch --job JOB_ID attaches steps instead of creating a new job ---
 out = expect('backlog dispatch 2', 0, 'status: backlog', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
-             '--difficulty', '2', '--title', 'Later2', '--status', 'backlog')
+             '--difficulty', '2', '--title', 'Later2', '--status', 'backlog', '--skill', wf(steps))
 backlog_job = out.split('job: ')[1].split('\n')[0].strip()
-expect('activate needs steps', 1, '--steps is needed', 'job', 'dispatch', '--job', backlog_job)
-expect('activate', 0, 'model:', 'job', 'dispatch', '--job', backlog_job, '--steps', steps)
+expect('park needs a skill', 1, '--skill is needed', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
+       '--difficulty', '2', '--title', 'NoSkill', '--status', 'backlog')
+_c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))   # an old backlog job has skill_name none
+_c.execute("UPDATE jobs SET skill_name = 'none' WHERE job_id = ?", (backlog_job,)); _c.commit(); _c.close()
+expect('activate needs a skill', 1, '--skill is needed', 'job', 'dispatch', '--job', backlog_job)
+expect('activate', 0, 'model:', 'job', 'dispatch', '--job', backlog_job, '--skill', wf(steps))
+failed += [] if sql("SELECT skill_name FROM jobs WHERE job_id=%s" % backlog_job) == [('sk-steps',)] else ['activation did not set skill_name']
 failed += [] if sql("SELECT status FROM jobs WHERE job_id=%s" % backlog_job) == [('waiting',)] else ['activate did not move status to waiting']
 failed += [] if sql("SELECT COUNT(*) FROM job_steps WHERE job_id=%s" % backlog_job) == [(4,)] else ['activate did not add steps']
-expect('activate twice refused', 1, 'not backlog', 'job', 'dispatch', '--job', backlog_job, '--steps', steps)
+expect('activate twice refused', 1, 'not backlog', 'job', 'dispatch', '--job', backlog_job, '--skill', wf(steps))
 
 # --- depends_on: a backlog job blocked on another job cannot be activated ---
 out = expect('backlog dispatch 3 (blocker)', 0, 'status: backlog', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
-             '--difficulty', '1', '--title', 'Blocker', '--status', 'backlog')
+             '--difficulty', '1', '--title', 'Blocker', '--status', 'backlog', '--skill', wf(steps))
 blocker = out.split('job: ')[1].split('\n')[0].strip()
 out = expect('backlog dispatch 4 (blocked)', 0, 'status: backlog', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
-             '--difficulty', '1', '--title', 'Blocked', '--status', 'backlog')
+             '--difficulty', '1', '--title', 'Blocked', '--status', 'backlog', '--skill', wf(steps))
 blocked = out.split('job: ')[1].split('\n')[0].strip()
 run('staffdb', 'edit', blocked, 'title', 'Blocked')   # no-op edit, just to prove edit still works pre-dependency
 sql_conn_path = os.path.join(env['AIDE_STATE_DIR'], 'staff.db')
 c2 = sqlite3.connect(sql_conn_path)
 c2.execute("UPDATE jobs SET meta = ? WHERE job_id = ?", ('{"depends_on": [%s]}' % blocker, blocked))
 c2.commit(); c2.close()
-expect('blocked activation refused', 1, 'not yet done', 'job', 'dispatch', '--job', blocked, '--steps', steps)
+expect('blocked activation refused', 1, 'not yet done', 'job', 'dispatch', '--job', blocked, '--skill', wf(steps))
 
 # --- step_reset: a running, not-yet-completed step whose worker is gone ---
 out = expect('dispatch 5', 0, 'model:', 'job', *dispatch(title='Reset'))
@@ -278,14 +301,14 @@ failed += [] if sql("SELECT type, difficulty, provider FROM usage_runs WHERE job
 
 # empty --steps on activate is refused, not silently left waiting with no steps
 out = expect('backlog dispatch 6', 0, 'status: backlog', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
-             '--difficulty', '1', '--title', 'EmptySteps', '--status', 'backlog')
+             '--difficulty', '1', '--title', 'EmptySteps', '--status', 'backlog', '--skill', wf(steps))
 eb = out.split('job: ')[1].split('\n')[0].strip()
-expect('activate with empty steps file refused', 1, 'no real lines', 'job', 'dispatch', '--job', eb,
-       '--steps', write('empty2.txt', '# only comments\n\n'))
+expect('activate with an empty workflow refused', 1, 'has no steps', 'job', 'dispatch', '--job', eb,
+       '--skill', wf(write('empty2.txt', '# only comments\n\n')))
 
 # a job judged by the assistant with --approved reaches done (used below for the usage record)
 out = expect('dispatch 7', 0, 'model:', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
-             '--difficulty', '1', '--title', 'Approved', '--steps', write('onestep.txt', 'Do one thing\n'))
+             '--difficulty', '1', '--title', 'Approved', '--skill', wf(write('onestep.txt', 'Do one thing\n')))
 nr = out.split('job: ')[1].split('\n')[0].strip()
 run('job', 'step_begin', nr)
 expect('last step makes the job judging', 0, 'is judging', 'job', 'step_complete', nr, '--note', 'done')
@@ -295,7 +318,7 @@ failed += [] if sql("SELECT status FROM jobs WHERE job_id=%s" % nr) == [('done',
 
 # a bad validation id refuses cleanly instead of crashing (needs a job actually in judging)
 out = expect('dispatch 8, for judge crash test', 0, 'model:', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
-             '--difficulty', '1', '--title', 'JudgeCrash', '--steps', write('onestep2.txt', 'Do one thing\n'))
+             '--difficulty', '1', '--title', 'JudgeCrash', '--skill', wf(write('onestep2.txt', 'Do one thing\n')))
 jc = out.split('job: ')[1].split('\n')[0].strip()
 run('job', 'step_begin', jc); run('job', 'step_complete', jc, '--note', 'done')
 expect('bad validation id refused, not a crash', 1, 'bad requirement id', 'job', 'judge', jc, 'notanumber', 'pass', '--approved', '--reason', 'x')
@@ -303,7 +326,7 @@ expect('bad validation id refused, not a crash', 1, 'bad requirement id', 'job',
 # --- step_reset must work even when the ASSISTANT's own session accidentally claimed the step ---
 # (the real incident: the assistant ran step_begin itself to inspect state, claiming it)
 out = expect('dispatch 9, for self-claim test', 0, 'model:', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
-             '--difficulty', '1', '--title', 'SelfClaim', '--steps', write('onestep3.txt', 'Do one thing\n'))
+             '--difficulty', '1', '--title', 'SelfClaim', '--skill', wf(write('onestep3.txt', 'Do one thing\n')))
 sc = out.split('job: ')[1].split('\n')[0].strip()
 run('job', 'step_begin', sc)   # no sid kwarg: this is "the assistant's own session" in this test harness
 expect('assistant can reset its own accidental claim', 0, 'reset %s step 1' % sc, 'job', 'step_reset', sc, '--reason', 'accidental claim')
@@ -315,7 +338,7 @@ expect('a worker can begin after the assistant self-resets', 0, 'step 1/1', 'job
 # time is refused (the earlier rejected row still carries that session), and the shared MAX_TRIES
 # budget caps how many times any one step_seq can be redone at all, by either path.
 out = expect('dispatch 10, bounded self-reset', 0, 'model:', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
-             '--difficulty', '1', '--title', 'RealWorker', '--steps', write('onestep4.txt', 'Do one thing\n'))
+             '--difficulty', '1', '--title', 'RealWorker', '--skill', wf(write('onestep4.txt', 'Do one thing\n')))
 rw = out.split('job: ')[1].split('\n')[0].strip()
 run('job', 'step_begin', rw, sid='ses_realworker')
 expect('a session may reset the one step it just began (bounded, not a security boundary)', 0, 'reset %s step 1' % rw,
@@ -326,7 +349,7 @@ expect('the SAME session cannot reset the same step a second time', 1, 'this ses
 
 # --- the user overrules a finished job: the assistant, with --approved and the user's words ---
 out = expect('dispatch 11, for override test', 0, 'model:', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
-             '--difficulty', '1', '--title', 'Override', '--steps', write('onestep5.txt', 'Do one thing\n'))
+             '--difficulty', '1', '--title', 'Override', '--skill', wf(write('onestep5.txt', 'Do one thing\n')))
 ov = out.split('job: ')[1].split('\n')[0].strip()
 run('job', 'step_begin', ov); run('job', 'step_complete', ov, '--note', 'done')
 expect('the reviewer begins', 0, 'step 2 [review]', 'job', 'step_begin', ov, sid='ses_ovrev')
@@ -339,7 +362,7 @@ expect('the assistant flips it back for the user', 0, 'job %s is done' % ov, 'jo
 
 # --- 3 failed reviews of one step: the job is failed, the user decides ---
 out = expect('dispatch 13, review loop', 0, 'model:', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
-             '--difficulty', '1', '--title', 'Loop', '--steps', write('onestep6.txt', 'Do one thing\n'))
+             '--difficulty', '1', '--title', 'Loop', '--skill', wf(write('onestep6.txt', 'Do one thing\n')))
 lp = out.split('job: ')[1].split('\n')[0].strip()
 review_says('FAIL R901 f.txt: bad\nFAIL R902 f.txt: bad\n')
 for n in (1, 2, 3):
@@ -393,7 +416,7 @@ failed += [] if sql("SELECT meta FROM jobs WHERE job_id=%s" % npj) == [('{"priva
 # --- interrupted workflow: a row inserted at an active step_seq (direct DB edit, not an API
 # path run_job.py exposes) must never orphan the real worker or send the job backwards ---
 out = expect('dispatch 12, interrupt probe', 0, 'model:', 'job', *dispatch(title='Interrupt',
-             steps=write('threestep.txt', 'Step A\nStep B\nStep C\n')))
+             skill=wf(write('threestep.txt', 'Step A\nStep B\nStep C\n'))))
 ip = out.split('job: ')[1].split('\n')[0].strip()
 run('job', 'step_begin', ip)
 c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
@@ -425,7 +448,7 @@ oc.execute("INSERT INTO session_v2 VALUES ('ses_worker', 10, 20, 0, 100, 5)")
 oc.commit()
 
 # gate order, usage error, no options, amend, ownership, tokens, close
-gj = new_job('Ported', steps=write('g1.txt', 'Gated [gate]\nLast\n'))
+gj = new_job('Ported', skill=wf(write('g1.txt', 'Gated [gate]\nLast\n')))
 as_session('ses_worker', 'worker begins', 0, 'step 1/2', 'job', 'step_begin', gj)
 oc.execute("UPDATE session_v2 SET tokens_input = 17, tokens_output = 70, tokens_cache_read = 1100")
 oc.commit()
@@ -608,13 +631,13 @@ expect('private with a free model named', 1, 'never goes to one', 'job', *dispat
 env['AIDE_MODELS_FILE'] = fixed
 env.pop('AIDE_OPENCODE_DB', None)
 env['AIDE_OPENCODE_DB'] = os.path.join(tmp, 'oc.db')
-lj = new_job('Levels', steps=write('levs.txt', 'One\nTwo [gate]\nThree\n'))
+lj = new_job('Levels', skill=wf(write('levs.txt', 'One\nTwo [gate]\nThree\n')))
 failed += [] if sql("SELECT level FROM job_history WHERE job_id=%s AND event='dispatch'" % lj) in ([('info',)], []) else ['dispatch level']
 expect('close refused', 1, 'not done', 'job', 'close', lj)
 failed += [] if sql("SELECT level, event FROM job_history WHERE job_id=%s AND event='close'" % lj) == [('warning', 'close')] \
     else ['refusal warning missing: %r' % (sql("SELECT level, event FROM job_history WHERE job_id=%s" % lj),)]
 expect('unknown refused', 1, 'no such job', 'job', 'step_begin', '4242')
-wj = new_job('Bypass', steps=write('wbs.txt', 'Do\n'))
+wj = new_job('Bypass', skill=wf(write('wbs.txt', 'Do\n')))
 as_session('ses_wb', 'wb begin', 0, 'step 1/1', 'job', 'step_begin', wj)
 as_session('ses_wb', 'wb complete', 0, 'is judging', 'job', 'step_complete', wj, '--note', 'n')
 as_session('ses_wb', 'worker cannot close', 1, 'only the assistant', 'job', 'close', wj)
