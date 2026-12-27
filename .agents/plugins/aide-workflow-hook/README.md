@@ -43,7 +43,19 @@ The office root is found from the plugin's own file location.
 
 ## Proof (real OpenCode runs, v2.5.1)
 
-Run with a scratch config that loads this plugin by path (`OPENCODE_CONFIG`). The user's global config was not changed.
+Run it with the script, which makes the two sessions and checks the log lines:
+
+```
+sh .agents/plugins/aide-workflow-hook/proof.sh
+```
+
+- It makes **2 sessions and 2 model calls per run** (one denial, one injection). The sessions are visible in the session list while the run goes.
+- Cleanup runs on every exit (a `trap`): it deletes the sessions of that run with `opencode session delete`, then removes the scratch folder. Set `KEEP=1` to keep the sessions and logs.
+- It loads this plugin through a scratch config (`OPENCODE_CONFIG`). The user's global config is not changed.
+
+The first proof, done by hand before the script existed, made 11 sessions titled `job220-*` (ids listed in the job report). Those are not deleted by the script.
+
+The log lines of the proof:
 
 - Plugin loads: `loading plugin id=/home/aide/projects/AIDE-Staff-workflow-hook/.agents/plugins/aide-workflow-hook`.
 - Context injected into the real session: `aide-workflow-hook: context injected into ses_... (2591 chars)`.

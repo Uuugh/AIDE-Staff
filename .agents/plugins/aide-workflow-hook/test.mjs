@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import * as mod from "./index.js";
 
@@ -106,6 +107,9 @@ await assert.rejects(
 await hooks["tool.execute.before"]({ sessionID: "s2", tool: "bash", input: { command: "git status", workdir: main } });
 // A subagent session is never denied.
 await hooks["tool.execute.before"]({ sessionID: "s1", tool: "bash", input: { command: "git checkout main", workdir: main } });
+
+// The real-run proof script parses as POSIX sh (the run itself needs a model; see README).
+execFileSync("sh", ["-n", join(dirname(fileURLToPath(import.meta.url)), "proof.sh")]);
 
 writeFileSync(join(base, "done.txt"), "ok");
 console.log("PASS aide-workflow-hook pure rules: " + base);
