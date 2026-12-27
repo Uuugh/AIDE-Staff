@@ -409,16 +409,11 @@ def sandbox_add(a):
 
 def sandbox_calls(day):
     """[(model, requests)] reported for DAY. Empty when the database cannot be read."""
-    # A plain read, not a write transaction: usage.py calls this while it holds its own transaction.
-    import sqlite3
     try:
-        c = sqlite3.connect(staffdb.db_path(), timeout=30)
-        try:
-            return [(m, n) for m, n in c.execute(
+        with staffdb.transaction() as c:
+            return [(r['model'], r['requests']) for r in c.execute(
                 'SELECT model, requests FROM sandbox_calls WHERE day = ? AND requests < 100000 ORDER BY call_id', (day,))]
-        finally:
-            c.close()
-    except sqlite3.Error:
+    except Exception:
         return []
 
 
