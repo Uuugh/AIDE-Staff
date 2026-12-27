@@ -1,5 +1,5 @@
 #!/bin/sh
-# citecheck.sh - heuristic check that report lines cite ledger sources.
+# citecheck.sh - heuristic check that report lines cite sources sources.
 # Shell: POSIX sh. Needs: awk.
 set -eu
 
@@ -8,7 +8,7 @@ usage() {
 Note: scribe.sh lint (aide-core-skill-scribe) replaces this script.
 Usage: citecheck.sh --dir DIR REPORT.md
 Checks every substantive line of REPORT.md for a [S<number>] citation that
-exists in DIR/ledger.tsv.
+exists in DIR/sources.tsv.
 Skipped: blank lines, headings (#), table separator rows, lines shorter than
 25 characters, and lines containing the marker (unverified).
 This is a heuristic, not proof the claim is supported by the source.
@@ -35,10 +35,10 @@ main() {
   [ -n "$dir" ] || usage_error "--dir is required"
   [ -n "$report" ] || usage_error "a report file is required"
   [ -f "$report" ] || die "report not found: $report"
-  ledger="$dir/ledger.tsv"
-  [ -f "$ledger" ] || die "ledger not found: $ledger (add sources with ledger.sh first)"
+  sources="$dir/sources.tsv"
+  [ -f "$sources" ] || die "sources not found: $sources (add sources with sources.sh first)"
 
-  L=$ledger awk '
+  L=$sources awk '
     BEGIN {
       lf = ENVIRON["L"]
       while ((getline row < lf) > 0) { split(row, a, "\t"); ids[a[1]] = 1 }

@@ -1,5 +1,5 @@
 # lint.awk - source checks for "scribe.sh lint". One fault per line: "line N: RULE text".
-# Environment: SC_SKEL expanded skeleton, SC_KIND base kind, SC_LEDGER ledger.tsv or empty.
+# Environment: SC_SKEL expanded skeleton, SC_KIND base kind, SC_SOURCES sources.tsv or empty.
 
 function err(n, rule, msg) { printf "line %d: %s %s\n", n, rule, substr(msg, 1, 70) }
 
@@ -68,15 +68,15 @@ BEGIN {
 		else if (!f && l ~ /^## /) req[++nreq] = trim(substr(l, 4))
 	}
 	close(skel)
-	lf = ENVIRON["SC_LEDGER"]
+	lf = ENVIRON["SC_SOURCES"]
 	if (lf != "" && kind == "research") {
 		while ((getline row < lf) > 0) {
 			split(row, a, "\t")
 			if (a[1] == "") continue
-			url[a[1]] = a[2]; known[a[2]] = 1; ledger = 1
+			url[a[1]] = a[2]; known[a[2]] = 1; sources = 1
 		}
 		close(lf)
-		ledger = 1
+		sources = 1
 	}
 }
 
@@ -136,12 +136,12 @@ END {
 			}
 		}
 
-		if (!ledger) continue
+		if (!sources) continue
 		if (insrc) {
 			if (s ~ /^\| *S[0-9]+ *\|/) {
 				k = split(s, p, "|"); id = trim(p[2]); u = trim(p[k - 1])
 				inblock[id] = 1
-				if (id in url && url[id] != u) err(i, "SOURCES", id " has a URL that differs from the ledger")
+				if (id in url && url[id] != u) err(i, "SOURCES", id " has a URL that differs from the sources")
 			}
 			continue
 		}
@@ -149,7 +149,7 @@ END {
 		while (match(r, /https?:\/\/[^] \t|)>"<,;`]+/)) {
 			u = substr(r, RSTART, RLENGTH); r = substr(r, RSTART + RLENGTH)
 			sub(/[.:!?]+$/, "", u); v = u; sub(/\/$/, "", v)
-			if (!(u in known) && !(v in known) && !((v "/") in known)) err(i, "URL_NOT_IN_LEDGER", u)
+			if (!(u in known) && !(v in known) && !((v "/") in known)) err(i, "URL_NOT_IN_SOURCES", u)
 		}
 		r = s
 		has = 0
@@ -174,9 +174,9 @@ END {
 		for (m = pos + 1; m <= nh; m++) if (hname[m] == req[k]) { f = m; break }
 		if (!f) err(0, "SECTION", "missing or out of order: " req[k]); else pos = f
 	}
-	if (ledger) {
+	if (sources) {
 		if (!havemark) err(0, "SOURCES", "sources:begin/end markers not found")
-		for (id in url) if (!(id in inblock)) err(0, "SOURCES", id " is in the ledger but not in the Sources table")
-		for (id in inblock) if (!(id in url)) err(0, "SOURCES", id " is in the Sources table but not in the ledger")
+		for (id in url) if (!(id in inblock)) err(0, "SOURCES", id " is in the sources but not in the Sources table")
+		for (id in inblock) if (!(id in url)) err(0, "SOURCES", id " is in the Sources table but not in the sources")
 	}
 }

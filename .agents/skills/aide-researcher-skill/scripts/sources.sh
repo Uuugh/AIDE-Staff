@@ -1,23 +1,23 @@
 #!/bin/sh
-# ledger.sh - append-only source ledger (TSV) for aide-researcher-skill.
+# sources.sh - append-only source sources (TSV) for aide-researcher-skill.
 # Shell: POSIX sh. Needs: awk, tr, wc, mkdir. Single writer assumed (no locking).
 set -eu
 
 usage() {
   cat <<'EOF'
 Usage:
-  ledger.sh --dir DIR add --url URL --tier primary|secondary|community
+  sources.sh --dir DIR add --url URL --tier primary|secondary|community
             [--title TEXT] [--date YYYY-MM-DD] [--note TEXT]
-  ledger.sh --dir DIR list
-  ledger.sh --dir DIR has ID
+  sources.sh --dir DIR list
+  sources.sh --dir DIR has ID
 Adds are idempotent by URL: re-adding prints the existing ID.
 Columns: id, url, tier, title, date, note. IDs are S1, S2, ...
 Exit: 0 ok, 1 runtime failure (has: not found), 2 usage error.
 EOF
 }
 
-usage_error() { printf 'ledger.sh: %s\n' "$*" >&2; usage >&2; exit 2; }
-die() { printf 'ledger.sh: %s\n' "$*" >&2; exit 1; }
+usage_error() { printf 'sources.sh: %s\n' "$*" >&2; usage >&2; exit 2; }
+die() { printf 'sources.sh: %s\n' "$*" >&2; exit 1; }
 clean() { printf '%s' "$1" | tr '\t\r\n' '   '; }
 
 main() {
@@ -51,7 +51,7 @@ main() {
 
   [ -n "$dir" ] || usage_error "--dir is required"
   [ -n "$cmd" ] || usage_error "a command is required (add|list|has)"
-  ledger="$dir/ledger.tsv"
+  sources="$dir/sources.tsv"
 
   case $cmd in
     add)
@@ -65,26 +65,26 @@ main() {
         esac
       fi
       mkdir -p -- "$dir" || die "cannot create $dir"
-      [ -f "$ledger" ] || : > "$ledger" || die "cannot create $ledger"
-      existing=$(U=$url awk -F '\t' '$2 == ENVIRON["U"] { print $1; exit }' "$ledger")
+      [ -f "$sources" ] || : > "$sources" || die "cannot create $sources"
+      existing=$(U=$url awk -F '\t' '$2 == ENVIRON["U"] { print $1; exit }' "$sources")
       if [ -n "$existing" ]; then
         printf '%s\n' "$existing"
-        printf 'ledger.sh: already present: %s\n' "$existing" >&2
+        printf 'sources.sh: already present: %s\n' "$existing" >&2
         return 0
       fi
-      n=$(wc -l < "$ledger" | tr -d ' ')
+      n=$(wc -l < "$sources" | tr -d ' ')
       id="S$((n + 1))"
       printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
-        "$id" "$(clean "$url")" "$tier" "$(clean "$title")" "$(clean "$date")" "$(clean "$note")" >> "$ledger"
+        "$id" "$(clean "$url")" "$tier" "$(clean "$title")" "$(clean "$date")" "$(clean "$note")" >> "$sources"
       printf '%s\n' "$id"
       ;;
     list)
-      if [ -s "$ledger" ]; then cat -- "$ledger"; else printf '(empty)\n'; fi
+      if [ -s "$sources" ]; then cat -- "$sources"; else printf '(empty)\n'; fi
       ;;
     has)
       [ -n "$arg" ] || usage_error "has needs an ID"
-      [ -f "$ledger" ] || return 1
-      I=$arg awk -F '\t' '$1 == ENVIRON["I"] { f = 1 } END { exit !f }' "$ledger"
+      [ -f "$sources" ] || return 1
+      I=$arg awk -F '\t' '$1 == ENVIRON["I"] { f = 1 } END { exit !f }' "$sources"
       ;;
     *) usage_error "unknown command: $cmd" ;;
   esac
