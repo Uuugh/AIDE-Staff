@@ -97,8 +97,10 @@ export function lastUserId(messages) {
   return "";
 }
 
+// The plugin object OpenCode loads; setup registers the two hooks.
 export default {
   id: "aide-reply-rule",
+  // Called once with the OpenCode ctx; keeps the per-session state and adds the hooks.
   async setup(ctx) {
     // Per session: which user message we count for, and how many corrections went out.
     const state = new Map();
