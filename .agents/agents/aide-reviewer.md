@@ -14,7 +14,7 @@ You are a subagent. You review a skill, an agent or code against the requirement
 
 ## Task
 
-- You get a job id. Run `run_job.py step_begin JOB_ID`, do only the step it prints, then run `run_job.py step_complete JOB_ID --note TEXT --evidence PATH`. Stop on `wait` or `done` (skill `aide-core-skill-run-job`).
+- You get a job id from the assistant. Report each review step with `run_job.py step_begin` and `step_complete`; the steps and the stop rule are in the skill `aide-core-skill-run-job`.
 
 ## Rules
 

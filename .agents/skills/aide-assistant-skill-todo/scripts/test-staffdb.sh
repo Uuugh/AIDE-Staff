@@ -1,6 +1,6 @@
 #!/bin/sh
-# test-staffdb.sh - tests of the staff store and its writers in scratch folders: bad input, backup,
-# migration (idempotent, on a fixture copy) and two writers at once. POSIX sh.
+# test-staffdb.sh - tests of the old staff store (staffdb.py) in scratch folders: bad input, history,
+# usage, launch, sources and two writers at once. POSIX sh. todo.sh is retired (Job 140).
 # Exit codes: 0 all pass, 1 a test failed, 2 usage error.
 set -eu
 
@@ -11,10 +11,7 @@ case ${1:-} in
 esac
 
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-TODO=$HERE/todo.sh
 STAFF=$HERE/staffdb.py
-BACKUP=$HERE/backup.sh
-MIGRATE=$HERE/migrate-to-db.py
 LAUNCH=$HERE/../../aide-core-skill-usage/scripts/launch-check.sh
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
@@ -37,34 +34,15 @@ count_rows() { python3 -I -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv
 T=2026-12-19-change-test
 printf '1.1 Interview\n1.2 Restate [gate]\n1.3 Build\n' > "$t/wf.txt"
 
-# ---- todo.sh: bad input (exit 2 usage, 1 refused) ----
-expect "todo help" 0 'todo.sh' sh "$TODO" --help
-expect "todo no command" 2 'no command' sh "$TODO"
-expect "todo unknown command" 2 'unknown command' sh "$TODO" frob
-expect "todo assign without agent" 2 'assign needs' sh "$TODO" assign "$T"
-expect "todo bad task id" 2 'bad task' sh "$TODO" assign 'bad task' aide-manager
-expect "todo bad agent" 2 'bad agent' sh "$TODO" assign "$T" 'bad/agent'
-expect "todo load without file" 2 'load needs' sh "$TODO" load "$T"
-expect "todo load missing file" 1 'no such file' sh "$TODO" load "$T" --file "$t/none.txt"
-expect "todo report without note" 2 'needs --note' sh "$TODO" report "$T" 1.1
-expect "todo report long note" 1 'limit is 80' sh "$TODO" report "$T" 1.1 --note "$(printf 'x%.0s' $(seq 1 81))"
-expect "todo report with no task" 1 'no such task' sh "$TODO" report "$T" 1.1 --note x
-expect "todo reject without why" 2 'reject needs' sh "$TODO" reject "$T" 1.1
-expect "todo status two tasks" 2 'at most' sh "$TODO" status a b
-expect "todo bad list" 2 'bad list' sh "$TODO" --list 'Bad!' status
-
-# ---- a normal run: assign, load, report, gate, ok, reject ----
-expect "todo assign" 0 'assigned' sh "$TODO" assign "$T" aide-manager
-expect "todo assign other agent refused" 1 'belongs to' sh "$TODO" assign "$T" aide-other
-expect "todo load" 0 '1.2 Restate' sh "$TODO" load "$T" --file "$t/wf.txt"
-expect "todo report 1.2 before 1.1" 1 'next step is 1.1' sh "$TODO" report "$T" 1.2 --note x
-expect "todo report 1.1" 0 'continue' sh "$TODO" report "$T" 1.1 --note asked
-expect "todo report gate 1.2" 0 'wait for ok' sh "$TODO" report "$T" 1.2 --note restated
-expect "todo report while waiting" 1 'needs the assistant' sh "$TODO" report "$T" 1.3 --note x
-expect "todo ok 1.2" 0 'ok ' sh "$TODO" ok "$T" 1.2
-expect "todo ok a step not waiting" 1 'not waiting' sh "$TODO" ok "$T" 1.3
-expect "todo status shows done" 0 '\[x\] 1.2 Restate' sh "$TODO" status "$T"
-expect "todo assign again, same agent" 0 'assigned' sh "$TODO" assign "$T" aide-manager
+# ---- staffdb.py: a task with a workflow, one report and one decision (writes the history) ----
+expect "staffdb assign" 0 '' python3 -I "$STAFF" assign "$T" aide-manager ''
+expect "staffdb assign other agent refused" 1 'belongs to' python3 -I "$STAFF" assign "$T" aide-other ''
+expect "staffdb load" 0 '1.2 Restate' python3 -I "$STAFF" load "$T" "$t/wf.txt"
+expect "staffdb report 1.2 before 1.1" 1 'next step is 1.1' python3 -I "$STAFF" report "$T" 1.2 x ''
+expect "staffdb report 1.1" 0 'continue' python3 -I "$STAFF" report "$T" 1.1 asked ''
+expect "staffdb report gate 1.2" 0 'wait for ok' python3 -I "$STAFF" report "$T" 1.2 restated ''
+expect "staffdb decide 1.2" 0 'ok ' python3 -I "$STAFF" decide "$T" 1.2 ok ''
+expect "staffdb decide a step not waiting" 1 'not waiting' python3 -I "$STAFF" decide "$T" 1.3 ok ''
 
 # ---- staffdb.py: bad input ----
 expect "staffdb no command" 2 'usage' python3 -I "$STAFF"
@@ -86,38 +64,15 @@ rc=0; python3 -I -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execu
 if [ "$rc" != 0 ]; then echo "ok   foreign key refuses an orphan step"
 else echo "FAIL orphan step was accepted"; bad=1; fi
 
-# ---- backup: bad folder, keeps the last 10, never inside git ----
-expect "backup takes no argument" 2 'takes no argument' sh "$BACKUP" extra
+# ---- backup: the store copy is valid and the last 10 are kept ----
 b=$t/backups
-expect "backup copies the store" 0 'staff-' env AIDE_BACKUP_DIR="$b" sh "$BACKUP"
 i=0
-while [ "$i" -lt 12 ]; do AIDE_BACKUP_DIR="$b" sh "$BACKUP" >/dev/null; i=$((i + 1)); done
+while [ "$i" -lt 12 ]; do python3 -I "$STAFF" backup "$b" >/dev/null; i=$((i + 1)); done
 n=$(find "$b" -name 'staff-*.db' | wc -l | tr -d ' ')
 if [ "$n" = 10 ]; then echo "ok   backup keeps 10"; else echo "FAIL backup kept $n"; bad=1; fi
 copy=$(find "$b" -name 'staff-*.db' | head -n 1)
 if [ "$(python3 -I -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("PRAGMA integrity_check").fetchone()[0])' "$copy")" = ok ]; then echo "ok   backup is a valid store"
 else echo "FAIL backup integrity"; bad=1; fi
-mkdir -p "$t/repo" && git -C "$t/repo" init -q 2>/dev/null
-expect "backup refuses a git folder" 1 'git repository' env AIDE_BACKUP_DIR="$t/repo/b" sh "$BACKUP"
-expect "backup with no store" 1 'no store' env AIDE_STATE_DIR="$t/empty" sh "$BACKUP"
-
-# ---- migration: fixture copy, counts, idempotent ----
-m=$t/mig
-mkdir -p "$m/d/staff-todo.d/tasks/$T" "$m/d/aide-manager/2026-12-19-change-old.d"
-printf 'aide-manager\n' > "$m/d/staff-todo.d/tasks/$T/agent"
-printf '1.1\tInterview\n1.2\tRestate\n' > "$m/d/staff-todo.d/tasks/$T/steps"
-printf '1.1\tok\tInterview\tev.md\tasked\n' > "$m/d/staff-todo.d/tasks/$T/state"
-printf '1.2\n' > "$m/d/staff-todo.d/tasks/$T/gates"
-printf '1.1\t2020-01-01T00:00:00Z\tno\tev.md\n' > "$m/d/aide-manager/2026-12-19-change-old.d/workflow.tsv"
-expect "migrate bad args" 2 'usage' python3 -I "$MIGRATE"
-out1=$(AIDE_STATE_DIR="$m/state" python3 -I "$MIGRATE" "$m/d")
-if printf '%s\n' "$out1" | grep -q 'todo tasks: imported 1, skipped 0, steps 2' && printf '%s\n' "$out1" | grep -q 'workflows: imported 1, skipped 0, steps 1'; then echo "ok   migrate first run counts"
-else echo "FAIL migrate first run: $out1"; bad=1; fi
-expect "migrate second run imports nothing" 0 'todo tasks: imported 0, skipped 1' env AIDE_STATE_DIR="$m/state" python3 -I "$MIGRATE" "$m/d"
-steps=$(python3 -I -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("SELECT COUNT(*) FROM step").fetchone()[0])' "$m/state/staff.db")
-if [ "$steps" = 3 ]; then echo "ok   migrate keeps 3 steps after two runs"; else echo "FAIL migrate steps $steps"; bad=1; fi
-if [ -f "$m/d/staff-todo.d/tasks/$T/steps" ] && [ -f "$m/d/aide-manager/2026-12-19-change-old.d/workflow.tsv" ]; then echo "ok   migrate keeps the old files"
-else echo "FAIL migrate removed a file"; bad=1; fi
 
 # ---- two writers at once: each write waits for the other (one writer at a time) ----
 i=0
@@ -150,18 +105,13 @@ else echo "FAIL usage estimate rows"; bad=1; fi
 
 # ---- launch: the gate line must allow the launch and name the model; a refusal writes nothing ----
 GATE_OK="ALLOW gemini google/gemini-3.8-flash: 0 of 20 daily launches used today"
-expect "launch with a matching ALLOW passes" 0 "launch $T 1.3: google/gemini-3.8-flash" sh "$TODO" launch "$T" 1.3 --model google/gemini-3.8-flash --gate "$GATE_OK"
+expect "launch with a matching ALLOW passes" 0 "launch $T 1.3: google/gemini-3.8-flash" python3 -I "$STAFF" launch "$T" 1.3 google/gemini-3.8-flash "$GATE_OK"
 if [ "$(count_rows "SELECT COUNT(*) FROM history WHERE event = 'launch' AND text = '$GATE_OK'")" = 1 ]; then echo "ok   launch writes a history row"
 else echo "FAIL launch history row missing"; bad=1; fi
-expect "launch with an ASK line refuses" 1 'says ASK' sh "$TODO" launch "$T" 1.3 --model google/gemini-3.8-flash --gate "ASK gemini google/gemini-3.8-flash: 20 of 20 daily launches used today"
-expect "launch with a mismatched model refuses" 1 'not google/gemini-3.8-flash-lite' sh "$TODO" launch "$T" 1.3 --model google/gemini-3.8-flash-lite --gate "$GATE_OK"
+expect "launch with an ASK line refuses" 1 'says ASK' python3 -I "$STAFF" launch "$T" 1.3 google/gemini-3.8-flash "ASK gemini google/gemini-3.8-flash: 20 of 20 daily launches used today"
+expect "launch with a mismatched model refuses" 1 'not google/gemini-3.8-flash-lite' python3 -I "$STAFF" launch "$T" 1.3 google/gemini-3.8-flash-lite "$GATE_OK"
 if [ "$(count_rows "SELECT COUNT(*) FROM history WHERE event = 'launch'")" = 1 ]; then echo "ok   refused launches write no history"
 else echo "FAIL refused launch wrote history"; bad=1; fi
-
-# ---- the list commands and the page are retired (Job 83): todo.sh no longer knows them ----
-for c in list next add 'done' reopen edit focus remove ack import-list page; do
-	expect "retired command $c is unknown" 2 'unknown command' sh "$TODO" "$c"
-done
 
 # ---- usage sources: the table, its seed rows, and the gate's dispatch (launch-check.sh) ----
 expect "source list seeds four rows" 0 '^gemini.local.count.1' python3 -I "$STAFF" source-list

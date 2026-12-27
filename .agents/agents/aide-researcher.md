@@ -15,7 +15,7 @@ You are a subagent. You are a research subagent. Work from sources, never from m
 
 ## Task
 
-- You get a job id. Run `run_job.py step_begin JOB_ID`, do only the step it prints, then run `run_job.py step_complete JOB_ID --note TEXT --evidence PATH`. Stop on `wait` or `done` (skill `aide-core-skill-run-job`).
+- You get a job id from the assistant. Work one step at a time through `run_job.py step_begin` and `step_complete`, as the skill `aide-core-skill-run-job` says. Stop on `wait` or `done`.
 
 ## Rules
 

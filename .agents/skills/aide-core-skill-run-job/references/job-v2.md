@@ -31,7 +31,7 @@ recomputed. Direct database edits happen in practice even without an API for it.
 
 ## Known gaps, not yet built
 
-- No cutover of `workflow.sh` / `todo.sh` / `backup.sh` (they use a separate, older
+- `todo.sh` is retired (D165). No cutover of `workflow.sh` / `backup.sh` / `launch-check.sh` (they use a separate, older
   `staffdb.py` fork in `aide-assistant-skill-todo`). The old and new systems share one
   physical `staff.db` file but write to different tables; nothing has collided since the
   2026-12-22 fix (see commit `119d5cc`).
