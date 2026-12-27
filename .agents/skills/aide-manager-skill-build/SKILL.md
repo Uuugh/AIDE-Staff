@@ -26,7 +26,7 @@ Load `aide-manager-skill` first: it gives the steps of the workflow. This level 
 - Use the name `aide-NAME` for each skill and agent. The folder or file name and the `name:` field must match. Reason: the tools find a component by its name.
 - Enforce each rule that a script can check with a linter, and change the check in the same task. Name in your reply each rule that no linter checks. Reason: a rule without a check drifts.
 - Give the reason for each rule. Do not write rules in capital letters. Reason: a reader who knows the reason can apply the rule in a new case.
-- Write in Simplified Technical English. Follow `aide-assistant/references/ste.md`. Reason: each model reads short, clear text the same way.
+- Write in Simplified Technical English. Reason: each model reads short, clear text the same way.
 - In prose and titles write AIDE and AIDE-Name, for example AIDE-manage-usage. File names, paths, `name:` fields and ids stay lowercase `aide-`. Reason: the project name is spelled one way.
 - Put repeated, mechanical work in a script, in `scripts/` of the skill that owns it. Put a script that many skills use in `aide-core/scripts/`. Reason: each script then has one owner.
 - Change only the components that the user named. Reason: the user must be able to trust each change.
