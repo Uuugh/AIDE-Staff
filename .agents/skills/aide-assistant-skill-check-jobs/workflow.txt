@@ -1,0 +1,3 @@
+100. run check_jobs.py
+110. inspect job table and flags
+120. report running work summary to user
