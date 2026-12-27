@@ -1,15 +1,7 @@
-Workflow of aide-manager-skill-build. Source: its SKILL.md and, in order, the parent steps it needs.
-1. Load aide-manager-skill
-2. Read anthropic-skill-creator/SKILL.md
-3. Read aide-assistant/SKILL.md
-4. Read aide-core/SKILL.md and aide-core-skill-usage/references/quota.md
-5. Read the requirements for your kind with requirements.sh [gate]
-6. Dispatch a research job with run_job.py dispatch (aide-researcher, tier deep, the user's words copied exactly into its assignment) when the build needs a language, library or tool kind that has no requirement or skill here, or when the user asks for research. Otherwise write one line "no research needed: reason" in your return. The assistant compares research/plan.md and queries.tsv with the user's words before you read the report. [gate]
-7. Scripts: load aide-coder-skill-bash and run preflight.sh
-8. Load the level for your kind
-9. Build by the Build rules [gate]
-10. Check each changed script and test bad input
-11. Run lint-all.sh and fix each FAIL
-12. Write 2 or 3 test prompts
-13. Do not run evals without the user's yes
-14. Return the result in 12 lines or fewer [gate]
+1.4.1. Dispatch a research job with run_job.py dispatch (aide-researcher, tier deep, the user's words copied exactly into its assignment) when the build needs a language, library or tool kind that has no requirement or skill here, or when the user asks for research. Otherwise write one line "no research needed: reason" in your return. The assistant compares research/plan.md and queries.tsv with the user's words before you read the report. [gate]
+1.4.2. Scripts: load aide-coder-skill-bash and run preflight.sh
+2.1. Build by the Build rules [gate]
+3.1. Check each changed script and test bad input
+3.2. Run lint-all.sh and fix each FAIL
+3.3. Write 2 or 3 test prompts
+3.4. Do not run evals without the user's yes

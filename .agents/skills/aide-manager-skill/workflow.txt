@@ -1,0 +1,4 @@
+1.1. Read anthropic-skill-creator/SKILL.md
+1.2. Read aide-assistant/SKILL.md
+1.3. Read aide-core/SKILL.md and aide-core-skill-usage/references/quota.md
+1.4. Read the requirements for your kind with requirements.sh [gate]
