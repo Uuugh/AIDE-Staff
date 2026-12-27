@@ -36,7 +36,7 @@ A full review of both repos runs daily (R249). `scripts/review-all.sh --full` tr
 
 ## Workflow file
 
-The steps above are also in `workflow.txt`. Load it with `todo.sh load TASK --file .agents/skills/aide-reviewer-skill/workflow.txt`, unchanged, so the script compares against this source.
+The steps above are also in `workflow.txt`. The assistant dispatches it unchanged with `run_job.py dispatch --steps .agents/skills/aide-reviewer-skill/workflow.txt`; the reviewer reports each step with `run_job.py step_begin` and `step_complete` (skill `aide-core-skill-run-job`).
 
 For a security audit, use the family `aide-reviewer-skill-security` (code, config, supplychain, threat, pii). It runs its five children as separate jobs.
 

@@ -48,15 +48,15 @@ expect "lint unknown option" 2 'Usage' lint-agents.sh --zap
 printf -- '---\nname: aide-other\ndescription: d\n---\nRead AGENTS.md. You are a subagent.\n## Before you start\n## Rules\n## Return\n' > "$t/.agents/agents/aide-t.md"
 expect "lint: name differs from the file" 1 'FAIL' lint-agents.sh aide-t
 
-# The wording of the manager: it never runs todo.sh ok or commit.sh --approved (R236).
+# The wording of the manager: it never runs commit.sh --approved, step_gate, judge or close (R259).
 CHECK=$HERE/../../aide-core-skill-lint/checks/agent/manager-approval.sh
 m=$t/.agents/agents/aide-manager.md
 # shellcheck disable=SC2016 # the backticks are text
-printf 'You are a subagent.\n- Never run `todo.sh ok` and never run `commit.sh --approved`.\n' > "$m"
+printf 'You are a subagent.\n- Never run `commit.sh --approved`, `step_gate`, `judge` or `close`.\n' > "$m"
 if sh "$CHECK" "$m" "$t" >/dev/null 2>&1; then echo "ok   manager wording passes"; else echo "FAIL manager wording"; bad=1; fi
 # shellcheck disable=SC2016
-printf 'You are a subagent.\n- Never run `todo.sh ok`.\n' > "$m"
-if sh "$CHECK" "$m" "$t" >/dev/null 2>&1; then echo "FAIL a missing commit.sh wording passed"; bad=1; else echo "ok   missing commit.sh wording fails"; fi
+printf 'You are a subagent.\n- Never run `commit.sh --approved`.\n' > "$m"
+if sh "$CHECK" "$m" "$t" >/dev/null 2>&1; then echo "FAIL a missing step_gate wording passed"; bad=1; else echo "ok   missing step_gate wording fails"; fi
 printf 'You are a subagent.\n' > "$m"
 if sh "$CHECK" "$m" "$t" >/dev/null 2>&1; then echo "FAIL no wording passed"; bad=1; else echo "ok   no wording fails"; fi
 office=$(CDPATH='' cd -- "$HERE/../../../.." && pwd)

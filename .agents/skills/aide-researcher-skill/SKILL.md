@@ -22,8 +22,7 @@ one call.
 
 ## Task and steps
 
-You get a task id from the assistant. Send `workflow.txt` of this skill unchanged: `todo.sh load TASK --file .agents/skills/aide-researcher-skill/workflow.txt`
-(skill `aide-assistant-skill-todo`). After each step run `todo.sh report TASK STEP --note TEXT`. Stop only when it says to wait for ok.
+You get a job id from the assistant, who dispatched this skill's `workflow.txt` (skill `aide-core-skill-run-job`). Run `run_job.py step_begin JOB_ID`, do only that step, then run `run_job.py step_complete JOB_ID --note TEXT --evidence PATH`. Stop on `wait` or `done`.
 
 Write `research/plan.md` and the report `TASK.md` with `librarian.sh write|append|edit`; then lint prints only the failing lines.
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# rules: R236
+# rules: R259
 # f, root and rel are set by setup in lib.sh.
 # shellcheck disable=SC2154
 set -eu
@@ -8,5 +8,7 @@ set -eu
 setup "$@"
 need_agent
 [ "$base" = aide-manager ] || na
-grep -qi 'never.*todo\.sh ok' "$f" || fail "the manager file must say it never runs todo.sh ok"
-grep -qi 'never.*commit\.sh --approved' "$f" || fail "the manager file must say it never runs commit.sh --approved"
+# The manager file must name each command that only the assistant runs.
+for w in 'commit\.sh --approved' 'step_gate' 'judge' 'close'; do
+	grep -qi "never.*$w" "$f" || fail "the manager file must say it never runs $w"
+done

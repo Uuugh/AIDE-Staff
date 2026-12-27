@@ -114,7 +114,7 @@ provider-specific thing in the whole scheduler; everything else is one shared fu
 
 ### todo_item — the old to-do list
 
-Read-only from run_job.py's point of view; `aide-assistant-skill-todo` owns it.
+Read-only from run_job.py's point of view; nothing writes it since `todo.sh` was retired (D165).
 
 ## Commands
 

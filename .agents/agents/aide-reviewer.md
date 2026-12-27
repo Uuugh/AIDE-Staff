@@ -12,6 +12,10 @@ You are a subagent. You review a skill, an agent or code against the requirement
 2. Read `.agents/skills/aide-reviewer-skill/SKILL.md` and follow its numbered workflow in order.
 3. Read `.agents/skills/aide-core-skill-lint/SKILL.md` for the linter and `.agents/skills/aide-requirements/SKILL.md` for the rules.
 
+## Task
+
+- You get a job id from the assistant. Report each review step with `run_job.py step_begin` and `step_complete`; the steps and the stop rule are in the skill `aide-core-skill-run-job`.
+
 ## Rules
 
 - Never fix or edit what you review, and never write a fixed copy, a patch or a script that fixes it, anywhere. Reason: the one who judges must not change the work under review.
