@@ -46,6 +46,8 @@ Write `research/plan.md` and the report `TASK.md` with `librarian.sh write|appen
 
 ## 1. Plan
 
+Search inward first, in every tier, before you plan or search outside. Dispatch a job for the skill `aide-core-skill-localsearch` (D112). The job runs `sh .agents/skills/aide-core-skill-localsearch/scripts/inward.sh` with a search word from the question. Use its hits as findings, and name the branch of each hit and whether it is on main or only on an unmerged branch. Plan and search outside only the gap that the hits leave. Reason: finished work can sit on an unmerged branch.
+
 Quick tier: write no `plan.md`. It has one question and needs no approval. Go to step 2.
 Standard and deep tier: write `research/plan.md` in this format:
 
