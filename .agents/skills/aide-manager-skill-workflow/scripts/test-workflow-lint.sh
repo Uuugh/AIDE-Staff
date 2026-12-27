@@ -26,7 +26,7 @@ mk aide-nonum; printf 'Workflow of aide-nonum. Source: x.\n1. A\nB\n' > "$sk/aid
 mk aide-gatemid; printf 'Workflow of aide-gatemid. Source: x.\n1. A [gate] b\n' > "$sk/aide-gatemid/workflow.txt"
 mk aide-gateonly; printf 'Workflow of aide-gateonly. Source: x.\n1. [gate]\n' > "$sk/aide-gateonly/workflow.txt"
 mk aide-sub; printf 'Workflow of aide-sub. Source: x.\n1. Load aide-good\n' > "$sk/aide-sub/workflow.txt"
-mk aide-research; printf 'Workflow of aide-research. Source: x.\n1. Read the rules\n2. Dispatch a research job with job.py dispatch (aide-researcher, tier deep) when needed. Otherwise write "no research needed: reason". [gate]\n3. Build\n' > "$sk/aide-research/workflow.txt"
+mk aide-research; printf 'Workflow of aide-research. Source: x.\n1. Read the rules\n2. Dispatch a research job with run_job.py dispatch (aide-researcher, tier deep) when needed. Otherwise write "no research needed: reason". [gate]\n3. Build\n' > "$sk/aide-research/workflow.txt"
 
 expect 'good file passes' 0 'workflow-lint: 0 FAIL' aide-good
 expect 'research dispatch step with gate passes' 0 'workflow-lint: 0 FAIL' aide-research
