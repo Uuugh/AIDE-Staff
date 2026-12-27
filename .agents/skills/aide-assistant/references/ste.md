@@ -11,7 +11,7 @@ Use this guide for chat replies, skills, and reports.
 
 ## Rules to apply
 
-1. Write sentences of 20 words or fewer in steps. Write sentences of 25 words or fewer in descriptions. (20: verified in the Issue 4 text. 25: unverified.)
+1. Write sentences of 20 words or fewer. (Verified in the Issue 4 text.)
 2. Write paragraphs of 6 sentences or fewer. (Unverified.)
 3. Write one instruction in each sentence. Use the imperative: "Run the script." (Issue 9 rules 5.2 to 5.4.)
 4. Use the active voice. (Rule 3.6.)
@@ -39,11 +39,11 @@ Use this guide for chat replies, skills, and reports.
 
 ## What a script cannot check
 
-- One instruction in each sentence, the active voice, the use of articles, one meaning for each word, and the structure of a warning.
+- One instruction in each sentence. Use the active voice and articles. Give each word one meaning. Write warnings as a warning.
 - Check these by reading the text again before you send it.
 
 ## Examples
 
-Not STE: "I've gone ahead and installed it, which should hopefully fix the issue; let me know if it's still failing."
+Not STE: "I've gone ahead and installed it, which should hopefully fix it. Tell me if it fails."
 
 STE: "I installed the package. Run the test again. Tell me the result."

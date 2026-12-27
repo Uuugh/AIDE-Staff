@@ -25,7 +25,7 @@ words that contain a slash (paths, URLs) are not prose.
         AGENTS CLAUDE OPENCODE CODEX COPILOT DART.
   WARN: "aide" or "Aide" as a word in prose (write AIDE; ids such as aide-foo
         are not flagged).
-  WARN: a sentence of more than 25 words in prose (STE limit). Words are counted
+  WARN: a sentence of more than 20 words in prose (STE limit). Words are counted
         between sentence ends; a backticked span counts as one word.
 Not checked: meaning (two rules with different words and the same meaning),
 whether a reason is a good reason, whether a rule is correct, and the rest of the
@@ -151,7 +151,7 @@ function sentences(t, ln, ex,   rest, n, piece, m) {
     if (match(rest, /[.!?]([ \t]|$)/)) { piece = substr(rest, 1, RSTART); rest = substr(rest, RSTART + RLENGTH) }
     else { piece = rest; rest = "" }
     n = words(piece)
-    if (n > 25) { printf "WARN  %s:%d: sentence of %d words (limit 25): \"%s\"\n", short(FILENAME), ln, n, ex; nw++ }
+    if (n > 20) { printf "WARN  %s:%d: sentence of %d words (limit 20): \"%s\"\n", short(FILENAME), ln, n, ex; nw++ }
   }
 }
 function flush_carry() { if (carry != "") { sentences(carry, cln, cex); carry = "" } }

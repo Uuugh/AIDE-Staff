@@ -50,7 +50,7 @@ R48	Name in your reply each rule that no linter checks.	A rule without a check d
 R49	Give the reason for each rule.	A reader who knows the reason can apply the rule in a new case.	skill,agent,lint-common.sh	active		document/reason
 R50	Do not write rules in capital letters.	A reader who knows the reason can apply the rule in a new case.	skill,agent,lint-common.sh	active		document/caps
 R51	Write in Simplified Technical English and follow aide-assistant/references/ste.md.	Short, clear text is read the same way by each model.	skill,agent	active		
-R52	Write sentences of 25 words or fewer.	It is the STE limit for a sentence.	skill,agent,lint-common.sh	active		document/sentence
+R52	Write sentences of 25 words or fewer.	It is the STE limit for a sentence.	skill,agent,lint-common.sh	retired	D143	document/sentence
 R53	In prose and titles write AIDE and AIDE-NAME, for example AIDE-manage-skill.	The project name is spelled the same way in all text.	skill,agent,lint-common.sh	active		document/aide-word
 R54	Keep file names, folder names, paths, name: fields and ids in lowercase aide-.	The tools find a component by its exact name.	skill,agent	retired	D120	
 R55	Put repeated, mechanical work in a script.	A script gives the same result each time.	skill,agent	active		
@@ -250,3 +250,4 @@ R248	Every reviewer FAIL is filed as one backlog job, and the assistant lists th
 R249	The reviewer runs a full review of AIDE-Staff and AIDE-Office the same way at least every 24 hours and files one backlog job per report.	D122, D123: both repos get one limit, and one report is one backlog item.	all	active		
 R250	The assistant lists the open review report job and a STALE full review at the start of each task.	D123: one open job shows the review state, and a stale review needs a run.	all	retired	D142	
 R251	A commit message is the title of its job, written 'Job N: title', built by commit.sh from staff.db; one job makes one commit.	D126	all	active		
+R252	Write sentences of 20 words or fewer.	It is the STE limit for a sentence.	skill,agent,lint-common.sh	active		document/sentence

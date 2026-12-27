@@ -6,7 +6,7 @@ function sentences(t, ln, ex,   rest, n, piece, m) {
     if (match(rest, /[.!?]([ \t]|$)/)) { piece = substr(rest, 1, RSTART); rest = substr(rest, RSTART + RLENGTH) }
     else { piece = rest; rest = "" }
     n = words(piece)
-    if (n > 25) { if (want == "sentence") printf "line %d: sentence of %d words (limit 25)\n", ln, n }
+    if (n > 20) { if (want == "sentence") printf "line %d: sentence of %d words (limit 20)\n", ln, n }
   }
 }
 function flush_carry() { if (carry != "") { sentences(carry, cln, cex); carry = "" } }
