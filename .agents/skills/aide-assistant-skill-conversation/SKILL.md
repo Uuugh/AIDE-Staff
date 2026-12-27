@@ -19,7 +19,7 @@ metadata:
 ```
 
 ## Rules
-1. **One table:** The whole reply is one table, also a note between tool calls. A code block may follow it (rule 6). Every mention of a conversation topic includes its number. Reason: the user reads one shape every time.
+1. **One table:** The whole reply is one table, also a note between tool calls. A code block may follow it (rule 6). Name another conversation by its number and topic, for example "2 Merge of the jobs". In a title row, column 1 holds the number, so write only the issue. Reason: the user reads one shape every time.
 2. **Header:** The first cell is empty. The second cell is the topic in three words or fewer, then the timestamp in `()`. Reason: the user finds the topic at a glance.
 3. **Title row:** Replace the `##` with the conversation number. Then the issue and its state: Open, Fixed or Done, plus verified or unverified. Use only these state words, nothing else. Write the number alone, for example 90. Never write # or ## in a reply. Reason: the user tracks each conversation by its number.
 4. **Facts:** One lettered fact per row. Column 1 empty. No tags, no line breaks. Letters continue through the whole conversation: a to z, then aa, ab. They restart only in a new conversation. Fact rows carry no Verified or Unverified label. Only the title row and option rows do. Reason: the user can name any fact by its letter.
