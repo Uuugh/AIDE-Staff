@@ -1,0 +1,5 @@
+Workflow of aide-core-skill-sandbox. Source: its SKILL.md.
+1. Run sandbox.sh new --job job.md. That file holds the prompt for the sandbox agent.
+2. Add the code under test with --code DIR, a skill at DIR/.agents/skills/NAME/.
+3. Run sandbox.sh run. If it says the runner is not running, ask the user to run aide-sandbox on the host, then run sandbox.sh result.
+4. To compare two skills, run one job for each and copy the result away before the next job.
