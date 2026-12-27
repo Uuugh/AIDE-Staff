@@ -1,11 +1,11 @@
-# Predictive scheduler (usage_v2.schedule)
+# Predictive scheduler (usage.schedule)
 
 Built 2026-12-22. It answers one question: if every backlog job ran now, which model would
 each one get, and which have to wait for a reset? Read alongside `usage-ladder.md`,
 `aide-core-skill-staffdb/references/schema-v2.sql`, and
 `aide-core-skill-staffdb/references/rosetta.md` for a one-page index of the whole system.
 
-Run: `python3 -I .agents/skills/aide-core-skill-usage/scripts/usage_v2.py schedule`
+Run: `python3 -I .agents/skills/aide-core-skill-usage/scripts/usage.py schedule`
 
 ## How it decides
 

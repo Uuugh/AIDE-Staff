@@ -1,9 +1,9 @@
 
 # Quota, model ladder and usage errors
 
-For a task, `scripts/usage.py` picks the model and counts Gemini calls; follow `SKILL.md`.
-The steps below, with `launch-check.sh`, `reading.sh` and `usage.sh`, are for a launch outside a task.
-The 70% and 85% warnings below apply to both. `usage.py pick` itself only refuses under 15% left.
+For a job, `run_job.py dispatch` calls `scripts/usage.py pick`; the assistant does nothing (D151, R258).
+The steps below, with `launch-check.sh` and `reading.sh`, are for a launch outside a job, by a person.
+`usage.py pick` itself only refuses under 15% left.
 
 Shared rules for choosing a model within quota limits and for reading usage. Keep it short and factual. Tool errors that are not about usage are in `aide-core/errors.md`.
 
@@ -44,13 +44,8 @@ The status can be wrong (it said `ok` for an exhausted Copilot allowance). A fai
 ## Read quota_status
 
 1. Inside `execute` call `tools.quota_status({})`; read the lines `anthropic.five_hour` and `anthropic.weekly` ("N% left").
-2. Run `bash .agents/skills/aide-core-skill-usage/scripts/reading.sh now FIVE_LEFT WEEK_LEFT [POINTS]`; it prints one line (used %, ok/caution 70/ask 85, job estimate). Never read `usage.log`.
-3. Around a helper: `reading.sh before TASK L5 LW`, then `reading.sh after TASK L5 LW [POINTS]` prints the cost in points.
-4. Gemini has no percent reading. `scripts/usage.py check` counts its calls per day. Treat a 429 as the signal. Stop at 80% of the daily limit.
-
-## Log and estimate
-
-`scripts/usage.sh` logs before/after readings per run and estimates the cost per point, a trend and a projection. Details in `usage-script.md`. The log is `usage.log` in the state folder, not in git.
+2. Run `bash .agents/skills/aide-core-skill-usage/scripts/reading.sh now FIVE_LEFT WEEK_LEFT`; it prints one line (used %, ok/caution 70/ask 85). Never read `usage-readings.log`.
+3. Gemini has no percent reading. `scripts/usage.py pick` counts its calls per day. Treat a 429 as the signal. A model stops at 95% of the daily limit.
 
 ## Rules
 
@@ -63,8 +58,8 @@ The status can be wrong (it said `ok` for an exhausted Copilot allowance). A fai
 - `usage-ladder.md`: ordered model fallback list and its status notes.
 - `usage-errors.md`: known usage errors, what they mean, what to do.
 - `scripts/launch-check.sh`: the launch gate (allow, caution, ask) for Claude quota and Gemini daily launches.
-- `scripts/reading.sh`: the one-line front for quota_status numbers (now, before, after).
-- `scripts/usage.sh` and `usage-script.md`: the usage log, estimate, trend and projection.
+- `scripts/reading.sh`: the one-line front for quota_status numbers (now).
+- `scripts/usage.py`: pick, check, record, schedule; `dispatch` calls it.
 
 ## openusage
 

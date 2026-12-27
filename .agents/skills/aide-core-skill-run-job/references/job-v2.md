@@ -17,7 +17,7 @@ The commands and the steps for the assistant and the subagent are in `SKILL.md`.
 | `--cause` and `--pos` on a failed gate | Not needed: the gate acts on the one waiting step; `step_reset` stops a stalled step | One step waits at a time |
 | One quality score per task (`score` table) | A `usage_runs` row with `job_id` set, `step_id` NULL, `quality` set | Reuses one table instead of a second one |
 | No backlog | `jobs.status = 'backlog'`, no steps until picked up | A job can be parked before it is scheduled |
-| No prediction | `usage_v2.py schedule` packs backlog jobs onto models that still have room (see `aide-core-skill-usage/references/scheduler.md`) | Reactive-only usage was a named hazard |
+| No prediction | `usage.py schedule` packs backlog jobs onto models that still have room (see `aide-core-skill-usage/references/scheduler.md`) | Reactive-only usage was a named hazard |
 
 ## The instantiated workflow is fixed (user decision, 2026-12-22)
 
@@ -41,7 +41,7 @@ recomputed. Direct database edits happen in practice even without an API for it.
   (already run; do not run it again, it would duplicate the jobs). The rest of the 942 rows,
   general ops and infra items, are deliberately left out. Mapping a flat checklist onto
   `jobs`/`job_steps` is a design question, not a mechanical port.
-- `MIN_SAMPLE`/`MARGIN_PCT` in `usage_v2.schedule()` (3 runs, 2%) are a starting guess, not
+- `MIN_SAMPLE`/`MARGIN_PCT` in `usage.schedule()` (3 runs, 2%) are a starting guess, not
   tuned against real data. Groq's two models are assumed NOT pooled (each 100 RPD on its
   own); unlike OpenRouter's stated pool, this is unverified.
 - `pick()` (single-job, reactive) and `schedule()` (backlog-wide, predictive) don't share

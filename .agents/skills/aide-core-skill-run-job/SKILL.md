@@ -26,9 +26,9 @@ Words (R243, D117, R257):
    - Can code checks not verify it?
    - Is the cause or the requirement unclear?
 4. Decide if the job holds personal data, secrets, images or private code. If so, add `--private yes`.
-   Then read the usage (`usage.py check`).
    Then run `dispatch --agent A --type T --difficulty N --title TEXT --steps FILE --requirements FILE`.
    Omit `--steps` and add `--status backlog` to park a job; later `dispatch --job JOB_ID --steps FILE` starts it.
+   `dispatch` reads the usage and picks the model itself. Do not read the usage and do not pass `--model` (D151).
 5. Check the printed prompt against the request. Start the subagent with the printed model and prompt.
 6. On `wait`, check the evidence. To pass: `step_gate JOB_ID pass`. Then resume the subagent.
    To fail: `step_gate JOB_ID fail --reason TEXT [--amend TEXT]`. It makes a new step row and keeps the old one.

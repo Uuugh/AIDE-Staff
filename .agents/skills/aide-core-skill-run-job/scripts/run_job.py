@@ -36,7 +36,7 @@ PII_CHECK = os.path.join(HERE, '..', '..', 'aide-reviewer-skill-security-pii', '
 for _s in ('staffdb', 'usage'):
     sys.path.insert(0, os.path.join(HERE, '..', '..', 'aide-core-skill-%s' % _s, 'scripts'))
 import staffdb_v2 as staffdb  # noqa: E402
-import usage_v2 as usage  # noqa: E402
+import usage  # noqa: E402
 from staffdb_v2 import Refuse, line, log  # noqa: E402
 
 MAX_TRIES = 3   # our choice; queues set a cap, none gives a right number

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Known results for usage_v2.schedule(): predictive backlog packing. Run: python3 -I test_schedule.py"""
+"""Known results for usage.schedule(): predictive backlog packing. Run: python3 -I test_schedule.py"""
 import os
 import sys
 import tempfile
@@ -18,7 +18,7 @@ _c.execute("CREATE TABLE session_message (type TEXT, data TEXT, time_created INT
 _c.commit(); _c.close()
 os.environ.pop('OPENCODE_SESSION_ID', None)
 import staffdb_v2 as staffdb  # noqa: E402
-import usage_v2 as usage  # noqa: E402
+import usage  # noqa: E402
 
 failed, passed = [], 0
 
@@ -119,7 +119,7 @@ priv = next(p for p in plan6 if p['title'] == 'Private Job')
 check('a private job never gets the free model that would otherwise fit', priv['model'] != 'google/gemini-3.5-flash-lite')
 
 
-# --- 429 rate-limit detection + 95% ceiling (usage_v2.py) ---
+# --- 429 rate-limit detection + 95% ceiling (usage.py) ---
 import json as _json
 import sqlite3 as _sqlite3
 from datetime import datetime as _dt, timezone as _tz, timedelta as _td
