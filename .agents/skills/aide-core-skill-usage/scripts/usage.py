@@ -215,8 +215,32 @@ def is_free(model):
     return any(m == model and free for m, _, _, _, _, free in rows_of_ladder())
 
 
-def pick(c, type_, difficulty, private=False):
-    """(model, why). Best scored quality for this type and difficulty, then the cheaper (earlier) ladder entry, else the ladder."""
+def end_of_utc_day():
+    """The next 00:00 UTC, in the form that staff.db stores."""
+    d = datetime.datetime.now(datetime.timezone.utc).date() + datetime.timedelta(days=1)
+    return d.strftime('%Y-%m-%dT00:00:00Z')
+
+
+def cooldown(c, model, until, reason):
+    """Record that MODEL is skipped until UNTIL. The only writer of model_cooldowns (D152): the
+    cooldown command and failover both call it. A new row replaces the old one for that model."""
+    model, reason = staffdb.line(model, 200), staffdb.line(reason, 500)
+    if not model:
+        raise staffdb.Refuse('model is empty')
+    if not reason:
+        raise staffdb.Refuse('reason is empty')
+    until = until or end_of_utc_day()
+    until = moment(until).astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    if until <= staffdb.now():
+        raise staffdb.Refuse('until is in the past: %s' % until)
+    c.execute('INSERT OR REPLACE INTO model_cooldowns (model, until, reason) VALUES (?, ?, ?)', (model, until, reason))
+    staffdb.log(c, None, 'usage', 'cooldown', '%s until %s: %s' % (model, until, reason), 'warning')
+    return until
+
+
+def pick(c, type_, difficulty, private=False, exclude=()):
+    """(model, why). Best scored quality for this type and difficulty, then the cheaper (earlier) ladder entry, else the ladder.
+    exclude: models that are never picked (a model that already failed in this job)."""
     staffdb.check_word(type_, 'type')
     difficulty = staffdb.check_difficulty(difficulty)
     out_of = exhausted(c)
@@ -227,7 +251,8 @@ def pick(c, type_, difficulty, private=False):
     spent.update(hit429)   # also models with no stated daily limit (opencode/* free)
     cooling = {r['model'] for r in c.execute("SELECT model FROM model_cooldowns WHERE until > ?", (staffdb.now(),))}
     free = [(m, uses) for m, p, uses, is_free in ladder()
-            if p not in out_of and m not in spent and m not in cooling and not (private and is_free)]
+            if p not in out_of and m not in spent and m not in cooling and m not in exclude
+            and not (private and is_free)]
     if not free:
         raise staffdb.Refuse('no %smodel has usage left: under %d%% or at the daily limit' % ('paid ' if private else '', MIN_LEFT))
     # rows meant for this kind of job first, each group in ladder order; easy jobs also take the "easy" rows
@@ -359,17 +384,25 @@ def main(a):
                            resets, staffdb.now(), 'manual'))
                 staffdb.log(c, None, 'usage', 'quota', '%s %s=%s' % (a[1], a[2], a[3]), 'debug')
             rows = latest_readings(c)
+            c_cool = c.execute('SELECT * FROM model_cooldowns WHERE until > ? ORDER BY model', (staffdb.now(),)).fetchall()
         for r in sorted(rows, key=lambda r: (r['provider'], r['window'])):
             print('%s %s: %g%% left, resets %s, read %s' % (
                 r['provider'], r['window'], r['pct_left'], r['resets_at'] or 'unknown', r['at']))
         if not rows:
             print('no reading')
+        for r in c_cool:
+            print('cooldown %s until %s: %s' % (r['model'], r['until'], r['reason']))
         for model, n, limit in daily():
             print('%s: %s of %d calls today' % (model, 'unknown' if n is None else n, limit))
     elif a[:1] == ['pick'] and len(a) in (3, 4) and a[3:] in ([], ['--private']):
         with staffdb.transaction() as c:
             model, why = pick(c, a[1], a[2], len(a) == 4)
         print('%s (%s)' % (model, why))
+    elif a[:1] == ['cooldown'] and len(a) in (3, 4):
+        until, reason = (a[2], a[3]) if len(a) == 4 else ('', a[2])
+        with staffdb.transaction() as c:
+            until = cooldown(c, a[1], until, reason)
+        print('cooldown %s until %s' % (a[1], until))
     elif a[:1] == ['record'] and len(a) == 3:
         with staffdb.transaction() as c:
             record(c, a[1], a[2])
