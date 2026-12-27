@@ -3,8 +3,8 @@
 
 assistant:
   run_job.py dispatch --agent A --skill S --type T --difficulty 0-5 --title TEXT --steps FILE
-                   [--requirements FILE] [--model M] [--private yes] [--status backlog] [--assignment TEXT]
-  run_job.py dispatch --job JOB_ID --steps FILE [--requirements FILE] [--model M] [--private yes]
+                   [--model M] [--private yes] [--status backlog] [--assignment TEXT]
+  run_job.py dispatch --job JOB_ID --steps FILE [--model M] [--private yes]
                    (attach steps to an existing backlog job instead of creating a new one;
                    refuses if meta.depends_on names a job that is not yet done or closed)
   run_job.py step_gate JOB_ID pass
@@ -25,20 +25,25 @@ assistant:
       NO-BEGIN: a running job with no running step and the next step waiting over the limit.
       NO-RUN: a done or waiting_approval step with no usage_runs row.
       ORPHAN-RUN: a run with no end whose step is not running.)
-  run_job.py judge JOB_ID VALIDATION_ID pass|fail --judge NAME [--reason TEXT]
+  run_job.py judge JOB_ID ID[,ID...] pass|fail --reason EVIDENCE [--step N] [--approved]
+      (ID: a validation number or a requirement id such as R12. Only the reviewer holding the review step
+      judges. The assistant judges only with --approved, after the user said yes, quoting the words in --reason.)
   run_job.py close JOB_ID
-subagent:
+subagent (worker, then reviewer):
   run_job.py step_begin JOB_ID [--quota PCT_LEFT]
   run_job.py step_complete JOB_ID --note TEXT [--evidence PATH] [--quota PCT_LEFT]
 STEPS FILE: one step per line; a line ending in [gate] waits for the assistant. # starts a comment.
-REQUIREMENTS FILE: one requirement per line; a line ending in [mechanical] or [observable] is
-  checked by script, anything else is [judged] (the default). # starts a comment.
+The requirements are the ids of requirements.tsv that apply to --agent and --skill, plus the ids that
+review.sh finds for the files the branch changed. Add a new requirement of the job to requirements.tsv first.
+The review step is made at dispatch, after the last step, and starts when the last step is done. How it works:
+aide-core-skill-staffdb/SKILL.md.
 Exit: 0 ok, 1 refused or store error, 2 usage error.
 A free model refuses a prompt with a secret or personal data.
 """
 import calendar
 import json
 import os
+import re
 import shlex
 import subprocess
 import sqlite3
@@ -55,7 +60,8 @@ import usage  # noqa: E402
 from staffdb_v2 import Refuse, line, log  # noqa: E402
 
 MAX_TRIES = 3   # our choice; queues set a cap, none gives a right number
-DEFAULT_REQUIREMENTS = [('Each step was done as asked, with evidence that a script can check.', 'judged')]
+DEFAULT_REQUIREMENT = ('', 'Each step was done as asked, with evidence that a script can check.', 'judged')
+REVIEW_SH = os.path.join(HERE, '..', '..', 'aide-reviewer-skill', 'scripts', 'review.sh')
 
 
 def options(a, names, required=()):
@@ -92,15 +98,14 @@ def steps_from(path):
     return out
 
 
-def requirements_from(path):
-    out = []
-    for s in lines_from(path):
-        kind = 'judged'
-        for tag in ('mechanical', 'observable'):
-            if s.endswith('[%s]' % tag):
-                s, kind = s[:-len(tag) - 2].strip(), tag
-        out.append((s, kind))
-    return out
+def requirements_of(agent, skill_name):
+    """The validation of a new job: the catch-all line, then the requirement ids that apply to its agent and skill."""
+    return [DEFAULT_REQUIREMENT] + staffdb.requirement_rules(staffdb.job_targets(agent, skill_name))
+
+
+def review_model_for(c, o, type_, difficulty, worker_model, private):
+    """The reviewer is another model than the worker; usage.pick chooses it."""
+    return usage.pick(c, type_, difficulty, private, exclude=[worker_model])[0]
 
 
 def prompt(job_id, title, assignment=''):
@@ -119,14 +124,38 @@ def prompt(job_id, title, assignment=''):
         'Never run step_gate, judge or close: only the assistant does.'])
 
 
+def review_prompt(job_id, title):
+    """What the reviewer is given, as dispatch gives the worker its prompt."""
+    me = shlex.quote(os.path.join(HERE, 'run_job.py'))
+    base = os.environ.get('AIDE_STATE_DIR')
+    run = ('AIDE_STATE_DIR=%s ' % shlex.quote(base) if base else '') + 'python3 -I ' + me
+    return '\n'.join([
+        'Review of job %s: %s' % (job_id, title),
+        'You are the reviewer. Change nothing. Run every command from the folder where the job branch is checked out.',
+        '1. Run: %s step_begin %s   (it runs the linter and lists the ids to judge)' % (run, job_id),
+        '2. For each listed id run: %s judge %s ID pass|fail --reason EVIDENCE' % (run, job_id),
+        '   EVIDENCE is a file and line, or a command and its output. ID may be a list: R1,R2.',
+        '   A fail may add --step N: the step to redo (default the last step).',
+        '3. When no id is open, return what it printed, and stop.',
+        'Never run step_gate, close or usage.py record. A script verdict is final for you.'])
+
+
 def enter_judging(c, job_id, now):
-    """All steps are done. With no requirements to judge, there is nothing to wait for: go
-    straight to done. Returns the status now set, and a line describing it."""
-    if staffdb.validations_of(c, job_id):
+    """All work steps are done. The job is judging and the review step may start: print the reviewer's model
+    and prompt. A job with no review step and no requirements goes straight to done. Returns the status
+    now set, and the lines to print."""
+    j = staffdb.job_row(c, job_id)
+    review = c.execute("SELECT 1 FROM job_steps WHERE job_id = ? AND role = 'review' AND status IN ('waiting', 'running')",
+                       (job_id,)).fetchone()
+    if review or staffdb.validations_of(c, job_id):
         c.execute("UPDATE jobs SET status = 'judging', updated = ? WHERE job_id = ?", (now, job_id))
-        return 'judging', 'job %s is judging' % job_id
+        out = ['job %s is judging' % job_id]
+        if review and j['review_model']:
+            out += ['review model: %s' % j['review_model'], '--- reviewer prompt ---',
+                    review_prompt(job_id, line(j['title'], 200))]
+        return 'judging', out
     c.execute("UPDATE jobs SET status = 'done', time_finished = ?, updated = ? WHERE job_id = ?", (now, now, job_id))
-    return 'done', 'job %s is done (no requirements to judge); record the score and close' % job_id
+    return 'done', ['job %s is done (no requirements to judge); record the score and close' % job_id]
 
 
 def quota_of(o):
@@ -163,6 +192,9 @@ def dispatch(c, o):
     if private == 'yes' and o.get('model') and usage.is_free(o['model']):
         raise Refuse('%s is a free model; a private job never goes to one' % o['model'])
     status = o.get('status', 'waiting')
+    if 'requirements' in o:
+        raise Refuse('--requirements is gone: the requirements are the ids of requirements.tsv for --agent and --skill; '
+                     'add a new requirement of this job to requirements.tsv first (R180)')
 
     if 'job' in o:   # attach steps to an existing backlog job, instead of creating a new one
         job_id = staffdb.check_job_id(o['job'])
@@ -179,21 +211,17 @@ def dispatch(c, o):
             raise Refuse('--steps has no real lines (only comments or blank)')
         model = o.get('model') or usage.pick(c, o.get('type') or j['type'], o.get('difficulty') or j['difficulty'],
                                               private == 'yes')[0]
-        requirements = requirements_from(o['requirements']) if 'requirements' in o else list(DEFAULT_REQUIREMENTS)
+        requirements = requirements_of(j['agent'], j['skill_name'])
+        review_model = review_model_for(c, o, o.get('type') or j['type'], o.get('difficulty') or j['difficulty'],
+                                        model, private == 'yes')
         now = staffdb.now()
-        c.execute("UPDATE jobs SET status = 'waiting', model = ?, time_start = ?, updated = ? WHERE job_id = ?",
-                  (model, now, now, job_id))
+        c.execute("UPDATE jobs SET status = 'waiting', model = ?, review_model = ?, time_start = ?, updated = ? WHERE job_id = ?",
+                  (model, review_model, now, now, job_id))
         mark_private(c, job_id, private == 'yes')
-        for pos, (body, gate) in enumerate(steps, 1):
-            if not line(body):
-                raise Refuse('step %d is empty' % pos)
-            c.execute('INSERT INTO job_steps (job_id, step_seq, step, gate, status, updated) VALUES (?, ?, ?, ?, ?, ?)',
-                      (job_id, pos, line(body), 1 if gate else 0, 'waiting', now))
-        for req, kind in requirements:
-            c.execute('INSERT INTO job_validations (job_id, requirement, kind, status, updated) VALUES (?, ?, ?, ?, ?)',
-                      (job_id, line(req), kind, 'open', now))
+        staffdb.add_steps(c, job_id, steps, requirements)
         log(c, job_id, 'assistant', 'activate', 'from backlog', 'info')
-        out = ['job: %s' % job_id, 'agent: %s' % j['agent'], 'model: %s' % model, '--- prompt ---',
+        out = ['job: %s' % job_id, 'agent: %s' % j['agent'], 'model: %s' % model, 'review model: %s' % review_model,
+               '--- prompt ---',
                prompt(job_id, line(j['title'], 200), line(j['assignment'], 4000))]
         if usage.is_free(model):
             refuse_pii('\n'.join(out))
@@ -207,11 +235,14 @@ def dispatch(c, o):
         return ['job: %s' % job_id, 'status: backlog (no steps yet; dispatch again with --job JOB_ID --steps FILE to start it)']
     model = o.get('model') or usage.pick(c, o['type'], o['difficulty'], private == 'yes')[0]
     steps = steps_from(o['steps'])
-    requirements = requirements_from(o['requirements']) if 'requirements' in o else list(DEFAULT_REQUIREMENTS)
+    requirements = requirements_of(o['agent'], o.get('skill', 'none'))
+    review_model = review_model_for(c, o, o['type'], o['difficulty'], model, private == 'yes')
     job_id = staffdb.create(c, o['title'], o['agent'], o.get('skill', 'none'), steps, requirements,
-                             o['type'], o['difficulty'], model, assignment=o.get('assignment', ''))
+                             o['type'], o['difficulty'], model, assignment=o.get('assignment', ''),
+                             review_model=review_model)
     mark_private(c, job_id, private == 'yes')
-    out = ['job: %s' % job_id, 'agent: %s' % o['agent'], 'model: %s' % model, '--- prompt ---',
+    out = ['job: %s' % job_id, 'agent: %s' % o['agent'], 'model: %s' % model, 'review model: %s' % review_model,
+           '--- prompt ---',
            prompt(job_id, line(o['title'], 200), line(o.get('assignment', ''), 4000))]
     if usage.is_free(model):
         refuse_pii('\n'.join(out))
@@ -220,13 +251,18 @@ def dispatch(c, o):
 
 def begin(c, job_id, o):
     j = staffdb.job_row(c, job_id)
-    if j['status'] not in ('waiting', 'running'):
+    if j['status'] not in ('waiting', 'running', 'judging'):
         raise Refuse('job %s is %s' % (job_id, j['status']))
     s = staffdb.current_step(c, job_id)
     if s is None:
         raise Refuse('job %s has no open step' % job_id)
     if s['status'] == 'waiting_approval':
         raise Refuse('step %d waits for the assistant' % s['step_seq'])
+    if (s['role'] == 'review') != (j['status'] == 'judging'):
+        raise Refuse('the review step starts after the last step is done' if s['role'] == 'review'
+                     else 'job %s is judging; only the reviewer works now' % job_id)
+    if s['role'] == 'review':
+        return begin_review(c, job_id, j, s)
     out = ['step %d/%d%s: %s' % (s['step_seq'], len(set(r['step_seq'] for r in staffdb.steps_of(c, job_id))),
                                   ' [gate]' if s['gate'] else '', s['step'])]
     if s['reason']:
@@ -275,9 +311,9 @@ def complete(c, job_id, o):
     if s['gate']:
         return ['wait: step %d needs the assistant (step_gate %s pass|fail)' % (s['step_seq'], job_id)]
     nxt = staffdb.current_step(c, job_id)
-    if nxt is None:
-        _, line_ = enter_judging(c, job_id, now)
-        return ['done: all steps complete; %s' % line_]
+    if nxt is None or nxt['role'] == 'review':
+        _, lines_ = enter_judging(c, job_id, now)
+        return ['done: all steps complete'] + lines_
     return ['continue']
 
 
@@ -295,9 +331,9 @@ def gate(c, job_id, verdict, o):
         c.execute("UPDATE job_steps SET status = 'done' WHERE step_id = ?", (s['step_id'],))
         log(c, job_id, 'assistant', 'pass', str(s['step_seq']), 'info', step_id=s['step_id'])
         nxt = staffdb.current_step(c, job_id)
-        if nxt is None:
-            _, line_ = enter_judging(c, job_id, staffdb.now())
-            return ['passed %s step %d' % (job_id, s['step_seq']), 'done: %s' % line_]
+        if nxt is None or nxt['role'] == 'review':
+            _, lines_ = enter_judging(c, job_id, staffdb.now())
+            return ['passed %s step %d' % (job_id, s['step_seq']), 'done: all steps complete'] + lines_
         c.execute("UPDATE jobs SET status = 'running', updated = ? WHERE job_id = ?", (staffdb.now(), job_id))
         return ['passed %s step %d' % (job_id, s['step_seq']), 'resume the subagent: step_begin %s' % job_id]
     reason = line(o.get('reason', ''), 500)
@@ -472,52 +508,200 @@ def run_audit():
     return 1 if out else 0
 
 
-def judge(c, job_id, validation_id, verdict, o):
-    j = staffdb.job_row(c, job_id)
-    staffdb.not_the_worker(c, job_id)
-    judge_name = o.get('judge', '')
-    if not judge_name:
-        raise Refuse('--judge is needed')
-    # a human may revise a verdict even after the job finished judging; a model may not reopen it
-    reopening = j['status'] in ('done', 'failed')
-    if j['status'] not in ('judging', 'waiting_approval') and not (reopening and judge_name == 'human'):
-        raise Refuse('job %s is %s, not judging (only --judge human may revise it after done/failed)' % (job_id, j['status']))
+def set_validation(c, v, verdict, judge_name, role, reason):
+    """Write one verdict on one validation row and set the row's status from it."""
+    c.execute('INSERT INTO verdicts (validation_id, judge, verdict, reason, at, judge_role) VALUES (?, ?, ?, ?, ?, ?)',
+              (v['validation_id'], judge_name, verdict, reason, staffdb.now(), role))
+    c.execute('UPDATE job_validations SET status = ?, updated = ? WHERE validation_id = ?',
+              ('passed' if verdict == 'pass' else 'failed', staffdb.now(), v['validation_id']))
+    log(c, v['job_id'], role, 'judge', '%s: %s %s (%s)' % (verdict, v['requirement_id'], v['requirement'], reason),
+        'info' if verdict == 'pass' else 'warning', validation_id=v['validation_id'])
+
+
+def judgeable(v):
+    """True when review.sh left this requirement to the reviewer (it flagged it JUDGE, or it is the catch-all)."""
     try:
-        validation_id = int(validation_id)
-    except (TypeError, ValueError):
-        raise Refuse('bad requirement id: %r' % (validation_id,))
-    v = c.execute('SELECT * FROM job_validations WHERE validation_id = ? AND job_id = ?',
-                  (validation_id, job_id)).fetchone()
-    if v is None:
-        raise Refuse('no such requirement %s on job %s' % (validation_id, job_id))
+        return bool(json.loads(v['meta'] or '{}').get('judge'))
+    except ValueError:
+        return False
+
+
+def run_review(c, job_id):
+    """Run review.sh (the linter first, R207) on the files the branch changed. A FAIL or PASS of the linter
+    is the verdict of the script. A JUDGE id stays open for the reviewer. Returns the lines to print."""
+    top, files = staffdb.changed_files(os.getcwd())
+    out = []
+    state = {}
+    if files:
+        p = subprocess.run(['sh', REVIEW_SH, '--root', top, '--verbose'] + files, capture_output=True, text=True, cwd=top)
+        for ln in p.stdout.splitlines():
+            m = re.match(r'^(FAIL|PASS|JUDGE) (R\d+)\b(.*)$', ln)
+            if m:
+                st = state.setdefault(m.group(2), {'FAIL': [], 'PASS': 0, 'JUDGE': 0})
+                if m.group(1) == 'FAIL':
+                    st['FAIL'].append(m.group(3).strip(': '))
+                else:
+                    st[m.group(1)] += 1
+            elif ln.startswith(('NOCHECK', 'result=', 'NOTE')):
+                out.append(ln)
+        out.insert(0, 'review.sh on %d changed file(s)' % len(files))
+    else:
+        out.append('no changed file found (the job branch against main): only the catch-all requirement is judged')
+    c.execute("UPDATE job_validations SET status = 'open', meta = NULL, updated = ? WHERE job_id = ?", (staffdb.now(), job_id))
+    rows = {v['requirement_id']: v for v in staffdb.validations_of(c, job_id)}
+    for rid in state:
+        if rid not in rows:
+            kind = 'judged' if state[rid]['JUDGE'] and not state[rid]['FAIL'] and not state[rid]['PASS'] else 'mechanical'
+            c.execute('INSERT INTO job_validations (job_id, requirement, kind, requirement_id, status, updated) '
+                      "VALUES (?, ?, ?, ?, 'open', ?)", (job_id, line(staffdb.requirement_text(rid) or rid), kind, rid, staffdb.now()))
+    for v in staffdb.validations_of(c, job_id):
+        st = state.get(v['requirement_id'])
+        if v['requirement_id'] == '':
+            c.execute('UPDATE job_validations SET meta = ? WHERE validation_id = ?', (json.dumps({'judge': 1}), v['validation_id']))
+        elif st is None:
+            c.execute("UPDATE job_validations SET status = 'dropped', updated = ? WHERE validation_id = ?",
+                      (staffdb.now(), v['validation_id']))
+        elif st['FAIL']:
+            set_validation(c, v, 'fail', 'review.sh', 'script', line('; '.join(st['FAIL']), 500))
+        elif st['JUDGE']:
+            c.execute('UPDATE job_validations SET meta = ? WHERE validation_id = ?', (json.dumps({'judge': 1}), v['validation_id']))
+        else:
+            set_validation(c, v, 'pass', 'review.sh', 'script', 'check passed')
+    return out
+
+
+def open_lines(c, job_id):
+    """The requirements still open for the reviewer, one line each."""
+    rows = [v for v in staffdb.validations_of(c, job_id) if v['status'] == 'open']
+    return ['%d requirement(s) to judge:' % len(rows)] + [
+        '  %d %s %s' % (v['validation_id'], v['requirement_id'] or '-', line(v['requirement'], 110)) for v in rows]
+
+
+def begin_review(c, job_id, j, s):
+    """Start the review step: record the reviewer's session and run, run the linter, list what is open."""
+    out = ['step %d [review]: %s' % (s['step_seq'], s['step'])]
+    if s['status'] == 'waiting':
+        model = j['review_model'] or j['model']
+        c.execute("UPDATE job_steps SET status = 'running', session_id = ?, updated = ? WHERE step_id = ?",
+                  (staffdb.session(), staffdb.now(), s['step_id']))
+        c.execute('INSERT INTO usage_runs (step_id, job_id, provider, model, type, difficulty, started, session_id, tok_start) '
+                  'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', (s['step_id'], job_id, model.split('/', 1)[0], model, j['type'],
+                                                       j['difficulty'], staffdb.now(), staffdb.session(), staffdb.token_count()))
+        log(c, job_id, 'reviewer', 'begin', str(s['step_seq']), 'info', step_id=s['step_id'])
+        out += run_review(c, job_id)
+        if not [v for v in staffdb.validations_of(c, job_id) if v['status'] == 'open']:
+            out += finish_review(c, job_id)
+            return out
+    return out + open_lines(c, job_id)
+
+
+def finish_review(c, job_id):
+    """Every requirement has a verdict. All passed: the job is done. A fail: the last step (or the one the reviewer
+    named) is redone in this same job, and the review step is made again behind it. After MAX_TRIES the job is failed."""
+    now = staffdb.now()
+    j = staffdb.job_row(c, job_id)
+    rev = c.execute("SELECT * FROM job_steps WHERE job_id = ? AND role = 'review' ORDER BY step_id DESC LIMIT 1", (job_id,)).fetchone()
+    bad = [v for v in staffdb.validations_of(c, job_id) if v['status'] == 'failed']
+    if rev is not None:
+        c.execute('UPDATE usage_runs SET ended = COALESCE(ended, ?), tok_end = COALESCE(tok_end, ?) WHERE step_id = ?',
+                  (now, staffdb.token_count(), rev['step_id']))
+    if not bad:
+        if rev is not None:
+            c.execute("UPDATE job_steps SET status = 'done', updated = ? WHERE step_id = ?", (now, rev['step_id']))
+        c.execute("UPDATE jobs SET status = 'done', time_finished = ?, updated = ? WHERE job_id = ?", (now, now, job_id))
+        return ['done: job %s is done; record the score and close' % job_id]
+    try:
+        meta = json.loads(j['meta'] or '{}')
+    except ValueError:
+        meta = {}
+    works = [r['step_seq'] for r in staffdb.steps_of(c, job_id) if r['role'] == 'work']
+    seq = meta.pop('redo_step', None) or (max(works) if works else None)
+    why = line('failed: ' + '; '.join('%s' % (v['requirement_id'] or v['requirement']) for v in bad), 500)
+    tries = c.execute("SELECT COUNT(*) FROM job_steps WHERE job_id = ? AND step_seq = ?", (job_id, seq)).fetchone()[0] if seq else 0
+    if rev is None or seq is None or tries >= MAX_TRIES:
+        c.execute("UPDATE jobs SET status = 'failed', time_finished = ?, updated = ?, meta = ? WHERE job_id = ?",
+                  (now, now, json.dumps(meta), job_id))
+        return ['done: job %s failed review (%s); step %s was tried %d times: ask the user' % (job_id, why, seq, tries)]
+    last = c.execute('SELECT * FROM job_steps WHERE job_id = ? AND step_seq = ? ORDER BY step_id DESC LIMIT 1', (job_id, seq)).fetchone()
+    c.execute("UPDATE job_steps SET status = 'rejected' WHERE job_id = ? AND step_seq = ? AND status = 'done'", (job_id, seq))
+    c.execute("UPDATE job_steps SET status = 'rejected', updated = ? WHERE step_id = ?", (now, rev['step_id']))
+    c.execute('INSERT INTO job_steps (job_id, step_seq, step, gate, status, redo_of_step_id, reason, updated) '
+              "VALUES (?, ?, ?, ?, 'waiting', ?, ?, ?)", (job_id, seq, last['step'], last['gate'], last['step_id'], why, now))
+    c.execute("INSERT INTO job_steps (job_id, step_seq, step, gate, status, role, redo_of_step_id, updated) "
+              "VALUES (?, ?, ?, 0, 'waiting', 'review', ?, ?)", (job_id, rev['step_seq'], rev['step'], rev['step_id'], now))
+    c.execute("UPDATE job_validations SET status = 'open', meta = NULL, updated = ? WHERE job_id = ? AND status != 'dropped'", (now, job_id))
+    c.execute("UPDATE jobs SET status = 'running', meta = ?, updated = ? WHERE job_id = ?", (json.dumps(meta), now, job_id))
+    log(c, job_id, 'assistant', 'review-fail', '%d: %s' % (seq, why), 'warning')
+    return ['done: review failed (%s); step %d is redone in job %s' % (why, seq, job_id),
+            'resume the worker: step_begin %s' % job_id]
+
+
+def resolve_ids(c, job_id, ref):
+    """Validation rows named by a list of validation numbers or requirement ids (R12)."""
+    out = []
+    for tok in [t.strip() for t in str(ref).split(',') if t.strip()]:
+        if tok.isdigit():
+            v = c.execute('SELECT * FROM job_validations WHERE validation_id = ? AND job_id = ?', (int(tok), job_id)).fetchone()
+        elif re.match(r'^R\d+$', tok):
+            v = c.execute('SELECT * FROM job_validations WHERE requirement_id = ? AND job_id = ?', (tok, job_id)).fetchone()
+        else:
+            raise Refuse('bad requirement id: %r' % tok)
+        if v is None:
+            raise Refuse('no such requirement %s on job %s' % (tok, job_id))
+        out.append(v)
+    if not out:
+        raise Refuse('bad requirement id: %r' % (ref,))
+    return out
+
+
+def judge(c, job_id, ref, verdict, o, approved):
+    """A verdict on requirements of a job. The judge is never typed: the reviewer who holds the running review
+    step is the reviewer; anyone else is the assistant, and only with --approved (the user said yes, R158)."""
+    j = staffdb.job_row(c, job_id)
     if verdict not in ('pass', 'fail'):
         raise Refuse('verdict must be pass or fail')
     reason = line(o.get('reason', ''), 500)
-    c.execute('INSERT INTO verdicts (validation_id, judge, verdict, reason, at) VALUES (?, ?, ?, ?, ?)',
-              (validation_id, judge_name, verdict, reason, staffdb.now()))
-    # a human verdict is final; otherwise the latest verdict wins
-    final = verdict
-    if judge_name != 'human':
-        human = c.execute("SELECT verdict FROM verdicts WHERE validation_id = ? AND judge = 'human' "
-                          "ORDER BY verdict_id DESC LIMIT 1", (validation_id,)).fetchone()
-        if human:
-            final = human['verdict']
-    status = 'passed' if final == 'pass' else 'failed'
-    c.execute('UPDATE job_validations SET status = ?, updated = ? WHERE validation_id = ?',
-              (status, staffdb.now(), validation_id))
-    log(c, job_id, judge_name, 'judge', '%s: %s (%s)' % (verdict, v['requirement'], reason),
-        'info' if verdict == 'pass' else 'warning', validation_id=validation_id)
-    remaining = c.execute("SELECT COUNT(*) FROM job_validations WHERE job_id = ? AND status = 'open'",
-                          (job_id,)).fetchone()[0]
+    if not reason:
+        raise Refuse('--reason is needed: the evidence (R208), or with --approved the words of the user')
+    if 'step' in o and verdict != 'fail':
+        raise Refuse('--step goes with fail')
+    rev = c.execute("SELECT * FROM job_steps WHERE job_id = ? AND role = 'review' ORDER BY step_id DESC LIMIT 1", (job_id,)).fetchone()
+    if approved:
+        staffdb.not_the_worker(c, job_id)
+        role, name = 'assistant', 'assistant'
+        if j['status'] not in ('judging', 'done', 'failed'):
+            raise Refuse('job %s is %s, not judging' % (job_id, j['status']))
+    else:
+        if not (rev is not None and rev['status'] == 'running' and rev['session_id'] == staffdb.session()):
+            raise Refuse('only the reviewer who started the review step judges; the assistant needs --approved after '
+                         'the user said yes (R158), with the words of the user in --reason')
+        staffdb.not_the_worker(c, job_id, work_only=True)
+        if j['status'] != 'judging':
+            raise Refuse('job %s is %s, not judging' % (job_id, j['status']))
+        role, name = 'reviewer', j['review_model'] or 'reviewer'
+    rows = resolve_ids(c, job_id, ref)
+    for v in rows:
+        if not approved and not (v['status'] == 'open' and judgeable(v)):
+            raise Refuse('requirement %s is %s: a script or an earlier verdict decided it; only --approved overrules it'
+                         % (v['requirement_id'] or v['validation_id'], v['status']))
+    if 'step' in o:
+        works = [r['step_seq'] for r in staffdb.steps_of(c, job_id) if r['role'] == 'work']
+        if not o['step'].isdigit() or int(o['step']) not in works:
+            raise Refuse('--step %s is not a step of job %s' % (o['step'], job_id))
+        meta = json.loads(j['meta'] or '{}')
+        meta['redo_step'] = int(o['step'])
+        c.execute('UPDATE jobs SET meta = ? WHERE job_id = ?', (json.dumps(meta), job_id))
+    for v in rows:
+        set_validation(c, v, verdict, name, role, reason)
+    out = ['judged %s: %s' % (','.join(str(v['validation_id']) for v in rows), 'passed' if verdict == 'pass' else 'failed')]
+    remaining = c.execute("SELECT COUNT(*) FROM job_validations WHERE job_id = ? AND status = 'open'", (job_id,)).fetchone()[0]
+    if j['status'] in ('done', 'failed'):   # the user overruled a finished job: only the status follows the verdicts
+        failed = c.execute("SELECT COUNT(*) FROM job_validations WHERE job_id = ? AND status = 'failed'", (job_id,)).fetchone()[0]
+        c.execute('UPDATE jobs SET status = ?, updated = ? WHERE job_id = ?', ('failed' if failed else 'done', staffdb.now(), job_id))
+        return out + ['job %s is %s' % (job_id, 'failed' if failed else 'done')]
     if remaining == 0:
-        failed = c.execute("SELECT COUNT(*) FROM job_validations WHERE job_id = ? AND status = 'failed'",
-                           (job_id,)).fetchone()[0]
-        new_status = 'failed' if failed else 'done'
-        c.execute('UPDATE jobs SET status = ?, time_finished = ?, updated = ? WHERE job_id = ?',
-                  (new_status, staffdb.now(), staffdb.now(), job_id))
-        return ['judged %s: %s' % (validation_id, status),
-                'done: job %s is %s%s' % (job_id, new_status, '; record the score and close' if new_status == 'done' else '')]
-    return ['judged %s: %s' % (validation_id, status), '%d requirement(s) still open' % remaining]
+        return out + finish_review(c, job_id)
+    return out + ['%d requirement(s) still open' % remaining]
 
 
 def close(c, job_id):
@@ -575,7 +759,8 @@ def main(a):
         elif cmd == 'failover':
             out = failover(c, job_id, options(rest, ('reason', 'until'), ('reason',)))
         elif cmd == 'judge' and len(rest) >= 2 and rest[1] in ('pass', 'fail'):
-            out = judge(c, job_id, rest[0], rest[1], options(rest[2:], ('judge', 'reason')))
+            flags = [x for x in rest[2:] if x != '--approved']
+            out = judge(c, job_id, rest[0], rest[1], options(flags, ('reason', 'step')), len(flags) != len(rest[2:]))
         elif cmd == 'close' and not rest:
             out = close(c, job_id)
         else:

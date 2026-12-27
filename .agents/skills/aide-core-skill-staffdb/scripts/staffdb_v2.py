@@ -17,6 +17,7 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import sys
 import time
 
@@ -34,23 +35,27 @@ SCHEMA = (
        assignment TEXT NOT NULL DEFAULT '',
        status TEXT NOT NULL DEFAULT 'waiting', model TEXT NOT NULL DEFAULT '',
        time_start TEXT NOT NULL DEFAULT '', time_finished TEXT, updated TEXT NOT NULL DEFAULT '',
-       meta TEXT CHECK(meta IS NULL OR json_valid(meta)))""",
+       meta TEXT CHECK(meta IS NULL OR json_valid(meta)),
+       review_model TEXT NOT NULL DEFAULT '')""",
     """CREATE TABLE IF NOT EXISTS job_steps(
        step_id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(job_id),
        step_seq INTEGER NOT NULL, step TEXT NOT NULL, gate INTEGER NOT NULL DEFAULT 0,
        status TEXT NOT NULL DEFAULT 'waiting', redo_of_step_id INT REFERENCES job_steps(step_id),
        model TEXT NOT NULL DEFAULT '', session_id TEXT NOT NULL DEFAULT '', prompt TEXT NOT NULL DEFAULT '',
        output TEXT NOT NULL DEFAULT '', evidence TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '',
-       updated TEXT NOT NULL DEFAULT '', meta TEXT CHECK(meta IS NULL OR json_valid(meta)))""",
+       updated TEXT NOT NULL DEFAULT '', meta TEXT CHECK(meta IS NULL OR json_valid(meta)),
+       role TEXT NOT NULL DEFAULT 'work' CHECK(role IN ('work','review')))""",
     """CREATE TABLE IF NOT EXISTS job_validations(
        validation_id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(job_id),
        requirement TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'judged'
          CHECK(kind IN ('mechanical','observable','judged')),
        status TEXT NOT NULL DEFAULT 'open', evidence TEXT NOT NULL DEFAULT '',
-       updated TEXT NOT NULL DEFAULT '', meta TEXT CHECK(meta IS NULL OR json_valid(meta)))""",
+       updated TEXT NOT NULL DEFAULT '', meta TEXT CHECK(meta IS NULL OR json_valid(meta)),
+       requirement_id TEXT NOT NULL DEFAULT '')""",
     """CREATE TABLE IF NOT EXISTS verdicts(
        verdict_id INTEGER PRIMARY KEY, validation_id INTEGER NOT NULL REFERENCES job_validations(validation_id),
-       judge TEXT NOT NULL, verdict TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', at TEXT NOT NULL)""",
+       judge TEXT NOT NULL, verdict TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', at TEXT NOT NULL,
+       judge_role TEXT NOT NULL DEFAULT '')""",
     """CREATE TABLE IF NOT EXISTS job_history(
        history_id INTEGER PRIMARY KEY AUTOINCREMENT,
        job_id INT REFERENCES jobs(job_id), step_id INT REFERENCES job_steps(step_id),
@@ -105,9 +110,28 @@ def db_path():
     return os.path.join(base, 'staff.db')
 
 
+# Columns added after the first schema. _ready adds each one to an older staff.db.
+ADDED_COLUMNS = (
+    ('jobs', 'review_model', "TEXT NOT NULL DEFAULT ''"),
+    ('job_steps', 'role', "TEXT NOT NULL DEFAULT 'work' CHECK(role IN ('work','review'))"),
+    ('job_validations', 'requirement_id', "TEXT NOT NULL DEFAULT ''"),
+    ('verdicts', 'judge_role', "TEXT NOT NULL DEFAULT ''"),
+)
+JUDGE_ROLES = ('script', 'reviewer', 'assistant', 'human')   # human: old rows only, never written now
+FIRST_ASSISTANT_JOB = 84   # verdicts of jobs from 84 on were written by the assistant, though they say human
+
+
 def _ready(c):
+    """Create the tables, add the columns an older staff.db lacks, and mark old verdicts once."""
     for sql in SCHEMA:
         c.execute(sql)
+    for table, column, decl in ADDED_COLUMNS:
+        if column not in [r[1] for r in c.execute('PRAGMA table_info(%s)' % table)]:
+            c.execute('ALTER TABLE %s ADD COLUMN %s %s' % (table, column, decl))
+    # Old verdicts all say judge=human. Those of jobs before 84 are kept as human; the rest were the assistant's.
+    c.execute("UPDATE verdicts SET judge_role = CASE "
+              "WHEN judge = 'human' AND validation_id IN (SELECT validation_id FROM job_validations WHERE job_id < ?) THEN 'human' "
+              "WHEN judge = 'human' THEN 'assistant' ELSE 'reviewer' END WHERE judge_role = ''", (FIRST_ASSISTANT_JOB,))
 
 
 @contextlib.contextmanager
@@ -263,10 +287,64 @@ def current_step(c, job_id):
     return None
 
 
+REVIEW_STEP = 'Review the result: run review.sh, then judge each open requirement id with evidence'
+RULES_SH = os.environ.get('AIDE_REQUIREMENTS_SH') or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), '..', '..', 'aide-requirements', 'scripts', 'requirements.sh')
+
+
+def requirement_rules(targets):
+    """The one lookup of requirement ids: [(id, text, kind)] of the active rules that apply to any of
+    the TARGETS (agent names, skill names, file names). kind is mechanical when the rule has a check,
+    else judged. Job 81 moves requirements.tsv into staff.db: change only this function."""
+    out, seen = [], set()
+    for t in targets:
+        p = subprocess.run(['sh', RULES_SH, 'list', '--for', t], capture_output=True, text=True)
+        if p.returncode:
+            raise Refuse('requirements.sh list --for %s failed: %s' % (t, p.stderr.strip()[:200]))
+        for ln in p.stdout.splitlines():
+            m = re.match(r'^(R\d+) \[[^\]]*\] (.*)$', ln)
+            if m and m.group(1) not in seen:
+                seen.add(m.group(1))
+                out.append((m.group(1), m.group(2), 'judged'))
+    if not out:
+        return out
+    p = subprocess.run(['sh', RULES_SH, 'checks', '--for', ','.join(targets)], capture_output=True, text=True)
+    checked = {ln.split('\t')[0] for ln in p.stdout.splitlines() if '\t' in ln and ln.split('\t', 1)[1].strip()}
+    return [(i, t, 'mechanical' if i in checked else k) for i, t, k in out]
+
+
+def requirement_text(req_id):
+    """The text of one requirement id, or '' when it is not known. Same source as requirement_rules."""
+    p = subprocess.run(['sh', RULES_SH, 'show', req_id], capture_output=True, text=True)
+    for ln in p.stdout.splitlines():
+        if ln.startswith('text:'):
+            return ln[5:].strip()
+    return ''
+
+
+def job_targets(agent, skill_name):
+    """The names a job's requirements apply to: its agent and its skill, as dispatch took them."""
+    return [t for t in (agent, skill_name) if t and t != 'none']
+
+
+def changed_files(cwd):
+    """Files the branch of cwd changed since it left main, with uncommitted and new files, as paths under
+    the repository top. [] when cwd is no git repository or has no main."""
+    def git(*a):
+        p = subprocess.run(['git', '-C', cwd, *a], capture_output=True, text=True)
+        return p.stdout.splitlines() if p.returncode == 0 else None
+    top = git('rev-parse', '--show-toplevel')
+    base = git('merge-base', 'HEAD', 'main')
+    if not top or not base:
+        return top[0] if top else cwd, []
+    names = (git('diff', '--name-only', base[0]) or []) + (git('ls-files', '--others', '--exclude-standard') or [])
+    return top[0], sorted({n for n in names if os.path.isfile(os.path.join(top[0], n))})
+
+
 def create(c, title, agent, skill_name, steps, requirements, type_, difficulty, model,
-           parent_job_id=None, assignment='', status='waiting'):
-    """A job, its job_steps and job_validations, and its dashboard row.
-    steps: [(body, gate)]. requirements: [(text, kind)]. Returns the new job_id."""
+           parent_job_id=None, assignment='', status='waiting', review_model=''):
+    """A job, its job_steps (the last is the review step) and job_validations, and its dashboard row.
+    steps: [(body, gate)]. requirements: [(requirement_id, text, kind)]. Returns the new job_id."""
     if status not in JOB_STATUSES:
         raise Refuse('bad status: %r' % status)
     if status not in ('backlog',) and not steps:
@@ -277,21 +355,32 @@ def create(c, title, agent, skill_name, steps, requirements, type_, difficulty, 
                check_word(type_, 'type'), check_difficulty(difficulty), check_word(agent, 'agent'),
                line(assignment, 4000), status, check_word(model or 'none', 'model'), now(), now()))
     job_id = c.execute('SELECT last_insert_rowid()').fetchone()[0]
+    if review_model:
+        c.execute('UPDATE jobs SET review_model = ? WHERE job_id = ?', (check_word(review_model, 'model'), job_id))
+    add_steps(c, job_id, steps, requirements)
+    c.execute('INSERT INTO job_dashboard (job_id) VALUES (?)', (job_id,))
+    log(c, job_id, 'assistant', 'create', agent, 'info')
+    return job_id
+
+
+def add_steps(c, job_id, steps, requirements):
+    """Write the work steps, then the review step after them, and the validations. Called once per job:
+    the review step exists from dispatch and starts only after the last work step (see run_job.begin)."""
     for pos, (body, gate) in enumerate(steps, 1):
         if not line(body):
             raise Refuse('step %d is empty' % pos)
         c.execute('INSERT INTO job_steps (job_id, step_seq, step, gate, status, updated) VALUES (?, ?, ?, ?, ?, ?)',
                   (job_id, pos, line(body), 1 if gate else 0, 'waiting', now()))
-    for req, kind in requirements:
+    if steps:
+        c.execute("INSERT INTO job_steps (job_id, step_seq, step, gate, status, role, updated) VALUES (?, ?, ?, 0, 'waiting', 'review', ?)",
+                  (job_id, len(steps) + 1, REVIEW_STEP, now()))
+    for req_id, req, kind in requirements:
         if not line(req):
             raise Refuse('a requirement is empty')
-        if kind not in VALIDATION_STATUSES[:1] + ('mechanical', 'observable', 'judged'):
+        if kind not in ('mechanical', 'observable', 'judged'):
             kind = 'judged'
-        c.execute('INSERT INTO job_validations (job_id, requirement, kind, status, updated) VALUES (?, ?, ?, ?, ?)',
-                  (job_id, line(req), kind, 'open', now()))
-    c.execute('INSERT INTO job_dashboard (job_id) VALUES (?)', (job_id,))
-    log(c, job_id, 'assistant', 'create', agent, 'info')
-    return job_id
+        c.execute('INSERT INTO job_validations (job_id, requirement, kind, requirement_id, status, updated) VALUES (?, ?, ?, ?, ?, ?)',
+                  (job_id, line(req), kind, req_id, 'open', now()))
 
 
 def depends_on(c, job_id):
@@ -316,7 +405,7 @@ def unmet_dependencies(c, job_id):
     return out
 
 
-def not_the_worker(c, job_id, except_step_id=None):
+def not_the_worker(c, job_id, except_step_id=None, work_only=False):
     """Refuse a gate, judge, score or close from a session that worked a step of this job.
     except_step_id: ignore that one step when checking (step_reset's own target: the assistant
     may have accidentally claimed it with a diagnostic step_begin, which is the case it exists to fix)."""
@@ -324,6 +413,8 @@ def not_the_worker(c, job_id, except_step_id=None):
     if not sid:
         return
     q = 'SELECT 1 FROM job_steps WHERE job_id = ? AND session_id = ?'
+    if work_only:   # the reviewer's own session holds the review step; only work steps make a worker
+        q += " AND role = 'work'"
     args = [job_id, sid]
     if except_step_id is not None:
         q += ' AND step_id != ?'
@@ -370,10 +461,11 @@ def describe(c, job_id=None):
         out.append('%s [%s] %s type=%s difficulty=%s model=%s %s' % (
             j['job_id'], j['status'], j['agent'], j['type'], j['difficulty'], j['model'], j['title']))
         for s in steps_of(c, j['job_id']):
-            out.append('  %d.%d %s%s %s' % (s['step_seq'], s['step_id'], s['status'],
-                                             ' [gate]' if s['gate'] else '', s['step']))
+            out.append('  %d.%d %s%s%s %s' % (s['step_seq'], s['step_id'], s['status'],
+                                               ' [gate]' if s['gate'] else '', ' [review]' if s['role'] == 'review' else '', s['step']))
         for v in validations_of(c, j['job_id']):
-            out.append('  req %d [%s/%s] %s' % (v['validation_id'], v['kind'], v['status'], v['requirement']))
+            out.append('  req %d %s[%s/%s] %s' % (v['validation_id'], v['requirement_id'] + ' ' if v['requirement_id'] else '',
+                                                 v['kind'], v['status'], v['requirement']))
         out.append('  ' + tokens_line(c, j['job_id']))
         for step_id, mins in stalled(c, j['job_id']):
             out.append('  STALLED? step %d: no activity for %d minutes' % (step_id, mins))
