@@ -1,6 +1,6 @@
 #!/bin/sh
 # shellcheck disable=SC2154 # the aide_ variables come from paths.sh
-# commit.sh - commit and push the changes of AIDE repos, and run task branches.
+# commit.sh - commit and push the changes of AIDE repos, and run task/job branches.
 # Shell: POSIX sh (Alpine busybox ok). Needs: git, timeout, grep, sed, cut, chown, mktemp.
 # Process source: decision D43. Run with --help.
 set -eu
@@ -14,10 +14,13 @@ lint_root=$aide_root
 LINT_DEFAULT="sh '$aide_root/.agents/skills/aide-manager-skill-build-skill/scripts/lint-all.sh' --root '$lint_root'"
 NL='
 '
+# Branch prefix for a job/task (kept in one variable; becomes job/ later).
+TASK_PREFIX=task
 REPOS=''
 MSG=''
 HAVE_M=0
 JOB=''
+STEP=''
 DRY=0
 APPROVED=0
 POS=''
@@ -30,12 +33,13 @@ usage() {
   cat <<'EOF'
 Usage:
   commit.sh status [--repo PATH]...
-  commit.sh commit (-m MESSAGE | --job N) [--repo PATH]... [--dry-run | --approved]
+  commit.sh commit (-m MESSAGE | --job N) [--step TEXT] [--repo PATH]... [--dry-run | --approved]
   commit.sh task start NAME [--repo PATH]
   commit.sh task merge [--repo PATH] [--dry-run]
 
 Commit and push the changes since the last commit. You write the message.
 Default repos: the AIDE-Staff and AIDE-Office clones in HOME/projects, else in the old repo folder.
+Run from a worktree of the job's branch when you work in a worktree; --repo is that worktree.
 
 status   Per repo: branch, ahead/behind, and the changed files. "clean" if none.
 commit   Per repo with changes, in order:
@@ -44,23 +48,30 @@ commit   Per repo with changes, in order:
          3 secret gate on the added lines (key blocks, tokens, assignments of
            a password or token; the secret is never printed)
          4 commit with the global git identity
-         5 push the current branch (60 s timeout, no prompt)
+         5 push the current branch (60 s timeout, no prompt; -u so the remote
+           branch exists)
          6 chown -R 1000:100 (only when run as root)
          7 verify: remote hash equals local HEAD
          --dry-run prints the steps and the files and changes nothing.
          Without --approved it only shows the message and runs as --dry-run.
          Pass --approved only after the user said yes to that message.
-task start NAME   Create and switch to branch task/NAME (NAME: a-z, 0-9, hyphen).
+task start NAME   Create and switch to branch task/NAME (NAME: a-z, 0-9, hyphen;
+                  the prefix is kept in one variable in the script).
                   Refuses with uncommitted changes or if the branch exists.
                   WARNING: all sessions share the clone. A branch switch changes
-                  the files for every session.
-task merge        On branch task/NAME only. Refuses with uncommitted changes.
-                  Switch to main, merge --ff-only, push main, delete the local and
-                  remote task branch, chown, verify.
+                  the files for every session. In a worktree flow, use a worktree
+                  of the job's branch instead.
+task merge        On a task/NAME branch only. Refuses with uncommitted changes.
+                  Merges the branch into main with --no-ff -m "Merge BRANCH",
+                  pushes main, deletes only the LOCAL branch (the remote branch
+                  stays as history), chown, verify. Works from a worktree of the
+                  job's branch or from the shared clone.
 
 Options: -m, --message TEXT   commit message (not empty)
          --job N              message is "Job N: <title>", the title of job N in staff.db
                               (read only); not with -m. Unknown job: exit 1. Not a number: exit 2.
+         --step TEXT          with --job N, append " - TEXT" to the subject (for the
+                              several commits of one job); not with -m. Empty: exit 2.
          --repo PATH          repo to use; repeat for more (task: one)
          --dry-run            show the steps, change nothing
          -h, --help           this text
@@ -97,6 +108,10 @@ parse_opts() {
         [ $# -ge 2 ] || usage_error "missing value for --job"
         JOB=$2; shift 2 ;;
       --job=*) JOB=${1#*=}; shift ;;
+      --step)
+        [ $# -ge 2 ] || usage_error "missing value for --step"
+        STEP=$2; shift 2 ;;
+      --step=*) STEP=${1#*=}; shift ;;
       --repo)
         [ $# -ge 2 ] || usage_error "missing value for --repo"
         add_repo "$2"; shift 2 ;;
@@ -256,16 +271,13 @@ verify_branch() {
 
 push_branch() {
   b=$1
-  step push "git push origin $b (60 s timeout)"
-  if has_upstream; then
-    gnet push origin "$b" || die "push failed for $b"
-  else
-    gnet push -u origin "$b" || die "push failed for $b"
-  fi
+  step push "git push -u origin $b (60 s timeout)"
+  gnet push -u origin "$b" || die "push failed for $b"
 }
 
 # ---- commit ----
 # Sets MSG to "Job N: title" from the jobs table of staff.db (read only).
+# With --step TEXT, append " - TEXT" for the several commits of one job.
 job_message() {
   case $JOB in ''|*[!0-9]*) usage_error "--job needs a job number, got: $JOB" ;; esac
   db=${AIDE_STATE_DIR:-${HOME}/.local/state/aide}/staff.db
@@ -280,12 +292,18 @@ if r is None or not (r[0] or '').strip():
 print(' '.join(r[0].split()))
 " "$db" "$JOB") || die "job $JOB not found or has no title in $db"
   MSG="Job $((JOB + 0)): $title"
+  if [ -n "$STEP" ]; then
+    case $STEP in *[![:space:]]*) ;; *) usage_error "the --step text is empty" ;; esac
+    MSG="$MSG - $STEP"
+  fi
 }
 
 cmd_commit() {
   parse_opts "$@"
   [ "$NPOS" -eq 0 ] || usage_error "unexpected argument for commit"
+  [ -z "$STEP" ] || [ "$HAVE_M" -eq 0 ] || usage_error "--step cannot be used with -m"
   [ -z "$JOB" ] || [ "$HAVE_M" -eq 0 ] || usage_error "--job and -m exclude each other"
+  [ -z "$STEP" ] || [ -n "$JOB" ] || usage_error "--step needs --job N"
   [ -n "$JOB" ] || [ "$HAVE_M" -eq 1 ] || usage_error "commit needs -m MESSAGE or --job N"
   [ -z "$JOB" ] || job_message
   case $MSG in *[![:space:]]*) ;; *) usage_error "the commit message is empty" ;; esac
@@ -382,51 +400,89 @@ task_start() {
   printf 'WARNING: all sessions share the clone. A branch switch changes the files for every session.\n' >&2
   use_repo "$REPO"
   [ -z "$(porcelain)" ] || die "uncommitted changes in $REPO; commit them first"
-  if g rev-parse -q --verify "refs/heads/task/$name" >/dev/null 2>&1; then
-    die "branch task/$name exists"
+  if g rev-parse -q --verify "refs/heads/$TASK_PREFIX/$name" >/dev/null 2>&1; then
+    die "branch $TASK_PREFIX/$name exists"
   fi
   from=$(cur_branch)
-  step branch "git checkout -b task/$name (from $from)"
-  g checkout -q -b "task/$name" || die "cannot create task/$name"
+  step branch "git checkout -b $TASK_PREFIX/$name (from $from)"
+  g checkout -q -b "$TASK_PREFIX/$name" || die "cannot create $TASK_PREFIX/$name"
   printf '    now on %s\n' "$(cur_branch)"
 }
 
+# Merge the current task branch into main with a merge commit, push main, and
+# delete only the LOCAL task branch. The remote branch stays as history.
+# Works from a worktree of the job's branch: when the shared clone has the
+# branch checked out, main is switched in the worktree instead.
 task_merge() {
   [ "$NPOS" -eq 0 ] || usage_error "task merge takes no NAME"
   use_repo "$REPO"
   br=$(cur_branch)
   case $br in
-    task/?*) ;;
-    *) die "not on a task branch (on $br); task merge works only on task/NAME" ;;
+    "$TASK_PREFIX"/?*) ;;
+    *) die "not on a $TASK_PREFIX branch (on $br); task merge works only on $TASK_PREFIX/NAME" ;;
   esac
   [ -z "$(porcelain)" ] || die "uncommitted changes in $REPO; commit them first"
-  g rev-parse -q --verify refs/heads/main >/dev/null 2>&1 || die "no local branch main in $REPO"
+  g rev-parse -q --verify "refs/heads/$br" >/dev/null 2>&1 || die "no local branch $br in $REPO"
+  mrepo=$REPO
+  common=$(g rev-parse --git-common-dir 2>/dev/null || true)
+  case $common in /*) ;; *) common=$(cd "$REPO" && cd "$common" && pwd) ;; esac
+  mainwork=$common
+  case $mainwork in */.git) mainwork=${mainwork%/.git} ;; */.git/worktrees/*) ;; esac
+  mainwt=''
+  if [ -d "$mainwork" ] && git -c safe.directory='*' -C "$mainwork" rev-parse --git-dir >/dev/null 2>&1; then
+    mb=$(git -c safe.directory='*' -C "$mainwork" symbolic-ref --short -q HEAD 2>/dev/null || true)
+    if [ "$mb" = "main" ]; then
+      mainwt=$mainwork
+    fi
+  fi
+  if [ -z "$mainwt" ]; then
+    line=$(g worktree list --porcelain | awk -v b="refs/heads/main" '
+      $1=="worktree"{wt=$2} $1=="branch" && $2==b{print wt; exit}')
+    if [ -n "$line" ]; then
+      mainwt=$line
+    fi
+  fi
+  if [ -n "$mainwt" ] && [ "$mainwt" != "$REPO" ]; then
+    mrepo=$mainwt
+  fi
   if [ "$DRY" -eq 1 ]; then
-    would "git checkout main"
-    would "git merge --ff-only $br"
+    would "git -C $mrepo checkout/switch to main and merge --no-ff $br -m \"Merge $br\""
     would "git push origin main (60 s timeout)"
-    would "git branch -d $br; delete remote $br if it exists"
-    would "chown -R 1000:100 $REPO (root only); verify hashes"
+    would "git branch -d $br (local only; remote $br stays as history)"
+    would "chown -R 1000:100 $mrepo (root only); verify main hashes"
     return 0
   fi
-  step switch "git checkout main"
-  g checkout -q main || die "cannot switch to main"
-  step merge "git merge --ff-only $br"
-  if ! g merge --ff-only "$br"; then
-    g merge --abort >/dev/null 2>&1 || true
-    g checkout -q "$br" >/dev/null 2>&1 || true
-    die "cannot fast-forward main to $br; rebase $br on main, then retry. Back on $br"
+  need_cmds timeout
+  mbnow=$(git -c safe.directory='*' -C "$mrepo" symbolic-ref --short -q HEAD 2>/dev/null || true)
+  if [ "$mbnow" != "main" ]; then
+    [ -z "$(git -c safe.directory='*' -C "$mrepo" status --porcelain -uall 2>/dev/null)" ] || die "uncommitted changes in $mrepo; commit them first"
+    step switch "git -C $mrepo checkout main"
+    git -c safe.directory='*' -C "$mrepo" checkout -q main || die "cannot switch $mrepo to main"
   fi
-  push_branch main
-  step delete "git branch -d $br"
-  g branch -d "$br" || die "cannot delete local $br"
-  if ! rb=$(gnet ls-remote --heads origin "refs/heads/$br"); then die "ls-remote failed for $br"; fi
-  if [ -n "$rb" ]; then
-    step delete "git push origin --delete $br"
-    gnet push origin --delete "$br" || die "cannot delete remote $br"
-  else
-    step delete "no remote branch $br"
+  step merge "git merge --no-ff $br -m \"Merge $br\""
+  if ! git -c safe.directory='*' -C "$mrepo" merge --no-ff -m "Merge $br" "$br"; then
+    git -c safe.directory='*' -C "$mrepo" merge --abort >/dev/null 2>&1 || true
+    die "merge of $br into main failed (conflict or git error); fix it in $mrepo, then retry"
   fi
+  step push "git push -u origin main (60 s timeout)"
+  GIT_TERMINAL_PROMPT=0 timeout 60 git -c safe.directory='*' -C "$mrepo" push -u origin main || die "push failed for main"
+  # Remove the worktree that had this branch checked out (if any, not the main repo).
+  wtpath=''
+  line=$(git -c safe.directory='*' -C "$mrepo" worktree list --porcelain | awk -v b="refs/heads/$br" '
+    $1=="worktree"{wt=$2} $1=="branch" && $2==b{print wt; exit}')
+  if [ -n "$line" ] && [ "$line" != "$mrepo" ]; then
+    wtpath=$line
+  fi
+  if [ -n "$wtpath" ]; then
+    step delete "git worktree remove $wtpath (local worktree)"
+    # Leave the worktree directory before removing it when running from inside it.
+    cd "$mrepo" 2>/dev/null || cd /
+    git -c safe.directory='*' -C "$mrepo" worktree remove "$wtpath" || die "cannot remove worktree $wtpath"
+  fi
+  step delete "git branch -d $br (local only; remote kept as history)"
+  git -c safe.directory='*' -C "$mrepo" branch -d "$br" || die "cannot delete local $br"
+  step delete "remote branch $br kept (no delete)"
+  REPO=$mrepo
   do_chown
   verify_branch main
 }

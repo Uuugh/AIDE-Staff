@@ -31,7 +31,11 @@ check "job message built from title" 0 "Job 7: Fix the widget" -- --job 7
 check "job and -m refused" 2 "exclude each other" -- --job 7 -m x
 check "unknown job refused" 1 "job 99 not found" -- --job 99
 check "non-numeric job refused" 2 "needs a job number" -- --job abc
+check "job with step appends text" 0 "Job 7: Fix the widget - commit and push" -- --job 7 --step "commit and push"
+check "step without job refused" 2 "--step needs --job N" -- --step "x"
+check "step with -m refused" 2 "--step cannot be used with -m" -- --job 7 --step "x" -m "plain"
 check "old -m path unchanged" 0 "PROPOSED COMMIT MESSAGE:" -- -m "plain message"
+check "empty step refused" 2 "the --step text is empty" -- --job 7 --step "   "
 check "no message refused" 2 "commit needs -m MESSAGE or --job N" --
 after=$(git -C "$tmp/repo" rev-parse HEAD)
 if [ "$before" = "$after" ]; then echo "ok: dry run commits nothing"; else echo "FAIL: HEAD changed"; fail=1; fi
