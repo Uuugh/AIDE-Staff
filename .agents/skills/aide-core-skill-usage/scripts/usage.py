@@ -3,10 +3,12 @@
 
 usage: usage.py check [PROVIDER WINDOW PCT_LEFT [RESETS_AT]]   record a reading, or show all
        usage.py pick TYPE DIFFICULTY [--private]   (private: never a free model)
-       usage.py record TASK QUALITY(1-5)
+       usage.py record JOB_ID QUALITY(1-5)
+       usage.py schedule   predictive: assign each backlog job the cheapest model that still fits
 Exit: 0 ok, 1 refused or store error, 2 usage error.
 """
 import datetime
+import json
 import os
 import re
 import subprocess
@@ -15,7 +17,7 @@ import zoneinfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'aide-core-skill-staffdb', 'scripts'))
-import staffdb  # noqa: E402
+import staffdb_v2 as staffdb  # noqa: E402
 
 MIN_LEFT = 15.0   # a provider with less than this in any window is not picked
 
@@ -38,14 +40,110 @@ def moment(text):
     return t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)
 
 
+def latest_readings(c):
+    """The newest reading per (provider, window)."""
+    return c.execute(
+        'SELECT r.* FROM usage_readings r JOIN '
+        '(SELECT provider, window, MAX(reading_id) AS id FROM usage_readings GROUP BY provider, window) m '
+        'ON r.reading_id = m.id').fetchall()
+
+
 def exhausted(c):
     """Providers under MIN_LEFT in a window that has not reset yet."""
     t = datetime.datetime.now(datetime.timezone.utc)
-    return {r['provider'] for r in c.execute('SELECT * FROM quota')
+    return {r['provider'] for r in latest_readings(c)
             if r['pct_left'] < MIN_LEFT and not (r['resets_at'] and moment(r['resets_at']) <= t)}
 
 
-STOP_AT = 0.8     # stop a model at this part of its daily calls
+STOP_AT = 0.95    # stop a model at this part of its daily calls (effective ceiling)
+
+
+def effective_limit(limit):
+    """95% of a stated daily limit, rounded down (minimum 0)."""
+    return max(0, int(limit * STOP_AT))
+
+
+def parse_retry_duration(text):
+    """Parse 'retry in 7h47m41s' (any subset of h/m/s) from an error message; return timedelta or None."""
+    if not isinstance(text, str):
+        return None
+    m = re.search(r'retry in\s+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?', text, re.IGNORECASE)
+    if not m or not any(m.groups()):
+        return None
+    hours = int(m.group(1) or 0)
+    minutes = int(m.group(2) or 0)
+    seconds = int(m.group(3) or 0)
+    return datetime.timedelta(hours=hours, minutes=minutes, seconds=seconds)
+
+
+LIMIT_ERROR_TYPES = ('provider.rate-limit', 'provider.free-limit')   # Google 429 / OpenCode Zen free models
+
+
+def rate_limit_hits(db_path=None, day=None):
+    """{provider/model: reset_at_iso} for models that hit provider.rate-limit (429) or provider.free-limit on the Pacific day.
+
+    Read-only scan of OpenCode's session_message table, same source as count-requests.sh.
+    Returns {} when the database cannot be read. reset_at is row time_created + parsed retry duration,
+    or '' when the duration cannot be parsed.
+    """
+    db = db_path or staffdb.opencode_db()
+    if not db or not os.path.exists(db):
+        return {}
+    try:
+        import sqlite3
+        from urllib.parse import quote
+        pt = zoneinfo.ZoneInfo('America/Los_Angeles')
+        target = datetime.date.fromisoformat(day) if day else datetime.datetime.now(pt).date()
+        uri = 'file:' + quote(os.path.abspath(db)) + '?mode=ro'
+        conn = sqlite3.connect(uri, uri=True)
+    except Exception:
+        return {}
+    hits = {}
+    try:
+        cur = conn.execute("SELECT data, time_created FROM session_message WHERE type = ?", ('assistant',))
+        for text, created in cur:
+            if created is None or not isinstance(text, str):
+                continue
+            try:
+                obj = json.loads(text)
+            except ValueError:
+                continue
+            if not isinstance(obj, dict):
+                continue
+            err = obj.get('error')
+            if not isinstance(err, dict) or err.get('type') not in LIMIT_ERROR_TYPES:
+                continue
+            pacific_day = datetime.datetime.fromtimestamp(created / 1000, tz=datetime.timezone.utc).astimezone(pt).date()
+            if pacific_day != target:
+                continue
+            m = obj.get('model')
+            if not isinstance(m, dict):
+                continue
+            model = m.get('id')
+            if not isinstance(model, str) or not model:
+                continue
+            provider = m.get('providerID')
+            key = (provider + '/' + model) if isinstance(provider, str) and provider else model
+            # parse reset time from error message; prefer the latest seen reset_at for the day
+            msg = err.get('message') if isinstance(err.get('message'), str) else ''
+            data_msg = err.get('data', {}).get('message') if isinstance(err.get('data'), dict) else ''
+            dur = parse_retry_duration(msg) or parse_retry_duration(data_msg if isinstance(data_msg, str) else '')
+            reset_at = ''
+            created_utc = datetime.datetime.fromtimestamp(created / 1000, tz=datetime.timezone.utc)
+            if err.get('type') == 'provider.free-limit':
+                # no parseable duration: next 00:00 UTC is the best-known reset boundary
+                reset_at = (created_utc.replace(hour=0, minute=0, second=0, microsecond=0)
+                            + datetime.timedelta(days=1)).isoformat()
+            elif dur is not None:
+                reset_at = (created_utc + dur).isoformat()
+            prev = hits.get(key)
+            if prev is None or reset_at > prev:
+                hits[key] = reset_at
+    except Exception:
+        return hits
+    finally:
+        conn.close()
+    return hits
 
 
 def calls_today():
@@ -76,8 +174,8 @@ PROVIDERS = {'github-copilot': 'copilot', 'claude-agent': 'anthropic'}
 
 
 def rows_of_ladder():
-    """[(model, provider, calls a day or None, not before or None, uses)] from the table of usage-ladder.md, in its order.
-    A row counts when its model cell names one model in backticks. "Retry after" is none, a date, or never."""
+    """[(model, provider, calls a day or None, not before or None, uses, is_free)] from the table of usage-ladder.md,
+    in its order. A row counts when its model cell names one model in backticks."""
     path = os.environ.get('AIDE_MODELS_FILE') or os.path.join(HERE, '..', 'usage-ladder.md')
     out = []
     with open(path, encoding='utf-8') as f:
@@ -122,17 +220,22 @@ def pick(c, type_, difficulty, private=False):
     staffdb.check_word(type_, 'type')
     difficulty = staffdb.check_difficulty(difficulty)
     out_of = exhausted(c)
-    spent = {m for m, n, limit in daily() if n is not None and n >= limit * STOP_AT}
+    limited = {m: limit for m, _, limit, _, _, _ in rows_of_ladder() if limit}
+    hit429 = rate_limit_hits()
+    # exhausted for rest of Pacific day if a 429 was seen today, or at/over 95% of stated daily limit
+    spent = {m for m, n, limit in daily() if n is not None and n >= effective_limit(limit)}
+    spent.update(hit429)   # also models with no stated daily limit (opencode/* free)
+    cooling = {r['model'] for r in c.execute("SELECT model FROM model_cooldowns WHERE until > ?", (staffdb.now(),))}
     free = [(m, uses) for m, p, uses, is_free in ladder()
-            if p not in out_of and m not in spent and not (private and is_free)]
+            if p not in out_of and m not in spent and m not in cooling and not (private and is_free)]
     if not free:
         raise staffdb.Refuse('no %smodel has usage left: under %d%% or at the daily limit' % ('paid ' if private else '', MIN_LEFT))
-    # rows meant for this kind of task first, each group in ladder order; easy tasks also take the "easy" rows
+    # rows meant for this kind of job first, each group in ladder order; easy jobs also take the "easy" rows
     wanted = {type_, 'any'} | ({'easy'} if difficulty <= 1 else set())
     allowed = [m for m, uses in sorted(free, key=lambda f: not f[1] & wanted)]
     rows = c.execute(
-        'SELECT s.model AS model, AVG(s.quality) AS q, COUNT(*) AS n FROM score s JOIN task t ON t.id = s.task_id '
-        'WHERE t.type = ? AND t.difficulty = ? GROUP BY s.model', (type_, difficulty)).fetchall()
+        'SELECT model, AVG(quality) AS q, COUNT(*) AS n FROM usage_runs '
+        'WHERE type = ? AND difficulty = ? AND quality IS NOT NULL GROUP BY model', (type_, difficulty)).fetchall()
     good = [r for r in rows if r['model'] in allowed and r['q'] >= 3]
     if good:
         best = min(good, key=lambda r: (-r['q'], allowed.index(r['model'])))
@@ -144,19 +247,103 @@ def pick(c, type_, difficulty, private=False):
     return max(allowed, key=lambda m: bad[m]), 'every model scored under 3; the best of them'
 
 
-def record(c, task, quality):
-    t = staffdb.task_row(c, task)
-    staffdb.not_the_worker(c, task)
+MIN_SAMPLE = 3     # an estimate with fewer runs than this is not trusted
+MARGIN_PCT = 2.0    # a job must fit with this much room to spare
+
+
+def group_pct_left(c, group_name):
+    """pct_left (0-1) of one quota group, or None when it cannot be normalized (no known signal: excluded)."""
+    rows = c.execute('SELECT * FROM quota_groups WHERE group_name = ?', (group_name,)).fetchall()
+    if not rows:
+        return None
+    unit = rows[0]['unit']
+    if unit == 'pct':
+        provider, window = rows[0]['provider'], rows[0]['window']
+        hit = [r for r in latest_readings(c) if r['provider'] == provider and r['window'] == window]
+        return hit[0]['pct_left'] / 100.0 if hit else None
+    if unit == 'requests':
+        models = [r['model'] for r in rows]
+        hits = rate_limit_hits()
+        if any(m in hits or m.split('#', 1)[0] in hits for m in models):
+            return 0.0   # 429 / free-limit seen today: exhausted, even with no stated limit
+        used = calls_today()
+        if used is None:
+            return None
+        limit = max((r['limit_per_window'] or 0) for r in rows) or None
+        if not limit:
+            return None
+        spent = sum(used.get(m.split('#', 1)[0], 0) for m in models)
+        ceiling = effective_limit(limit)
+        if spent >= ceiling:
+            return 0.0   # at/over 95% of stated daily limit: treat as exhausted
+        return max(0.0, (ceiling - spent) / limit)
+    return None   # e.g. cloudflare neurons: no per-call cost known yet
+
+
+def candidate_models(c, type_, difficulty):
+    """Every model with a trusted estimate for this type and difficulty, cheapest first."""
+    rows = c.execute('SELECT model, mean_cost_pct, n FROM usage_estimates WHERE type = ? AND difficulty = ? '
+                     'AND n >= ? ORDER BY mean_cost_pct ASC', (type_, difficulty, MIN_SAMPLE)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def schedule(c, now_=None, margin_pct=MARGIN_PCT):
+    """Greedy predictive scheduler: assign each backlog job the cheapest model whose quota
+    group still has room, hardest jobs first. Returns a plan; writes nothing (a render reads it)."""
+    now_ = now_ or staffdb.now()
+    groups = {r['group_name'] for r in c.execute('SELECT DISTINCT group_name FROM quota_groups')}
+    pct_left = {g: v for g in groups if (v := group_pct_left(c, g)) is not None}
+    cooling = {r['model'] for r in c.execute('SELECT model FROM model_cooldowns WHERE until > ?', (now_,))}
+    jobs = c.execute("SELECT job_id, type, difficulty, title, meta FROM jobs WHERE status = 'backlog' "
+                     "ORDER BY difficulty DESC, job_id ASC").fetchall()
+    plan = []
+    for j in jobs:
+        unmet = staffdb.unmet_dependencies(c, j['job_id'])
+        if unmet:
+            plan.append({'job_id': j['job_id'], 'title': j['title'], 'model': None, 'group': None, 'cost_pct': None,
+                        'reason': 'blocked_on %s' % ','.join(str(d) for d in unmet)})
+            continue
+        is_private = False
+        if j['meta']:
+            try:
+                is_private = bool(json.loads(j['meta']).get('private'))
+            except (ValueError, AttributeError):
+                pass
+        chosen = None
+        for cand in candidate_models(c, j['type'], j['difficulty']):
+            model = cand['model']
+            if model in cooling or (is_private and is_free(model)):
+                continue
+            # a model can draw on more than one window (Claude: five_hour AND weekly): it
+            # must fit in ALL of them, since using it spends from every window at once
+            rows = c.execute('SELECT group_name FROM quota_groups WHERE model = ?', (model,)).fetchall()
+            groups = [r['group_name'] for r in rows if r['group_name'] in pct_left]
+            if not groups or len(groups) != len(rows):
+                continue   # at least one of this model's windows has no known room: skip it
+            cost = cand['mean_cost_pct'] + margin_pct
+            if all(pct_left[g] * 100.0 >= cost for g in groups):
+                chosen = {'model': model, 'group': '+'.join(groups), 'cost_pct': cand['mean_cost_pct']}
+                for g in groups:
+                    pct_left[g] -= cost / 100.0
+                break
+        plan.append({'job_id': j['job_id'], 'title': j['title'], **(chosen or {'model': None, 'group': None, 'cost_pct': None}),
+                    'reason': 'fits' if chosen else 'wait_for_reset'})
+    return plan
+
+
+def record(c, job_id, quality):
+    job_id = staffdb.check_job_id(job_id)
+    j = staffdb.job_row(c, job_id)
+    staffdb.not_the_worker(c, job_id)
     if str(quality) not in ('1', '2', '3', '4', '5'):
         raise staffdb.Refuse('quality must be 1 to 5, got %r' % quality)
-    if t['phase'] != 'validating':
-        raise staffdb.Refuse('job %s is %s; score it after its last step' % (task, t['phase']))
-    v = c.execute('SELECT phase FROM task WHERE id = ?', (task + '.validate',)).fetchone()
-    if v is None or v['phase'] != 'closed':
-        raise staffdb.Refuse('validation of %s has not passed; score it after that' % task)
-    c.execute('INSERT OR REPLACE INTO score (task_id, model, quality, at) VALUES (?, ?, ?, ?)',
-              (task, t['model'], int(quality), staffdb.now()))
-    staffdb.log(c, task, 'usage', 'score', str(quality), 'info')
+    if j['status'] != 'done':
+        raise staffdb.Refuse('job %s is %s; score it after it is done (all steps and requirements passed)' % (job_id, j['status']))
+    c.execute('INSERT INTO usage_runs (job_id, provider, model, type, difficulty, started, ended, quality, session_id) '
+              'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+              (job_id, j['model'].split('/', 1)[0], j['model'], j['type'], j['difficulty'],
+               staffdb.now(), staffdb.now(), int(quality), 'score'))
+    staffdb.log(c, job_id, 'usage', 'score', str(quality), 'info')
 
 
 def main(a):
@@ -166,14 +353,15 @@ def main(a):
                 resets = a[4] if len(a) == 5 else ''
                 if resets:
                     moment(resets)
-                c.execute('INSERT OR REPLACE INTO quota VALUES (?, ?, ?, ?, ?)', (
-                    staffdb.check_word(a[1], 'provider'), staffdb.check_word(a[2], 'window'), pct(a[3]),
-                    resets, staffdb.now()))
-                staffdb.log(c, a[1], 'usage', 'quota', '%s %s=%s' % (a[1], a[2], a[3]), 'debug')
-            rows = c.execute('SELECT * FROM quota ORDER BY provider, win').fetchall()
-        for r in rows:
+                c.execute('INSERT INTO usage_readings (provider, window, pct_left, resets_at, at, source) '
+                          'VALUES (?, ?, ?, ?, ?, ?)',
+                          (staffdb.check_word(a[1], 'provider'), staffdb.check_word(a[2], 'window'), pct(a[3]),
+                           resets, staffdb.now(), 'manual'))
+                staffdb.log(c, None, 'usage', 'quota', '%s %s=%s' % (a[1], a[2], a[3]), 'debug')
+            rows = latest_readings(c)
+        for r in sorted(rows, key=lambda r: (r['provider'], r['window'])):
             print('%s %s: %g%% left, resets %s, read %s' % (
-                r['provider'], r['win'], r['pct_left'], r['resets_at'] or 'unknown', r['read_at']))
+                r['provider'], r['window'], r['pct_left'], r['resets_at'] or 'unknown', r['at']))
         if not rows:
             print('no reading')
         for model, n, limit in daily():
@@ -186,6 +374,14 @@ def main(a):
         with staffdb.transaction() as c:
             record(c, a[1], a[2])
         print('recorded %s quality %s' % (a[1], a[2]))
+    elif a[:1] == ['schedule'] and len(a) == 1:
+        with staffdb.transaction() as c:
+            plan = schedule(c)
+        if not plan:
+            print('no backlog jobs')
+        for p in plan:
+            print('job %s "%s": %s' % (p['job_id'], p['title'],
+                  'wait for reset' if p['model'] is None else '%s (group %s, ~%.1f%%)' % (p['model'], p['group'], p['cost_pct'])))
     else:
         sys.stderr.write(__doc__)
         return 2

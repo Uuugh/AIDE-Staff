@@ -1,11 +1,13 @@
 ---
 name: aide-core-skill-usage
-description: "Use before you dispatch a task, launch a subagent or pick a model, when checking quota or usage, after a quota or model error, and to score a finished task. Runs scripts/usage.py."
+description: "Use when you mark the ladder after a quota or model error, when you score a finished job, and when you plan the backlog. Holds usage.py, which run_job.py dispatch calls to pick the model: the assistant never reads usage or picks a model before a dispatch (D151). Runs scripts/usage.py."
 metadata:
   source: local
 ---
 
 # Usage
+
+This skill is a suite of tools that track the usage of the different providers and estimate how much usage remains.
 
 The tool is `scripts/usage.py`; start it with `python3 -I` and a command from the table.
 
@@ -15,8 +17,11 @@ The tool is `scripts/usage.py`; start it with `python3 -I` and a command from th
 | `check PROVIDER WINDOW PCT_LEFT [RESETS_AT]` | Records a reading. |
 | `pick TYPE DIFFICULTY` | Best scored quality, then the cheaper model; else the order in `usage-ladder.md`. |
 | `record JOB_ID 1-5` | Scores a job after its last step. |
+| `schedule` | Plans the backlog: each job gets the cheapest model that still fits. Writes nothing. See `references/scheduler.md`. |
 
-- Gemini calls are counted by itself, per Pacific day, from OpenCode's database. A model stops at 80% of its limit. Reason: calls per day are limited.
+`dispatch` calls `pick` itself. The assistant never runs `check` or `pick` before a dispatch and never passes `--model` (D151, R258). After a quota error, mark `usage-ladder.md` and `usage-errors.md`, then dispatch again.
+
+- Gemini calls are counted by itself, per Pacific day, from OpenCode's database. A model stops at 95% of its limit, and for the rest of the day after a 429. Reason: calls per day are limited.
 - Sandbox calls are counted after `sandbox.sh result`, if the image's runner reports them.
 - Calls from other apps are not counted.
 - `usage-ladder.md` is the one model list; the tool reads its table. Put the reset date in "Retry after".
@@ -24,12 +29,9 @@ The tool is `scripts/usage.py`; start it with `python3 -I` and a command from th
 - Free models may train on what they receive. Pass `--private` to `pick`, or `--private yes` to `dispatch`, for any task with personal data, secrets, images or private code. Reason: a free provider can keep and reuse them.
 - Score with `references/rubric.md`.
 - A script cannot read the Claude quota. Read `quota_status` inside `execute`, then pass the numbers to `check`. Without that tool, skip this.
-- A provider with less than 15% left in a window that has not reset is not picked.
+- A provider with less than 15% left in a window that has not reset is not picked, and a model on cooldown is not picked.
 - Cost per step is the session's token count, read from OpenCode's database. It needs no action.
 - In other tools no token count exists; `--quota` can record a percent instead.
-- The ladder is `usage-ladder.md`, errors are `usage-errors.md`, and the older quota steps are `references/quota.md`.
+- The ladder is `usage-ladder.md`, errors are `usage-errors.md`, and the manual launch steps outside a job are `references/quota.md`, which also holds the readings log and estimate of `scripts/usage.sh` (Claude quota, cost per point, trend, projection).
 
-A new tool (`usage_v2.py`, with `schedule`: a predictive packer for the whole backlog) is
-being built alongside this one. It is not yet the default. See `references/scheduler.md` for
-how it decides, and `aide-core-skill-staffdb/references/rosetta.md` for a full index of
-every table and command across the new system.
+`aide-core-skill-staffdb/references/rosetta.md` indexes every table and command of the staff system.

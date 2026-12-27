@@ -82,7 +82,7 @@ One row per event: `job_id`/`step_id`/`validation_id` (whichever applies), `ts`,
 | tokens, tok_start, tok_end | Token counts |
 | outcome | ok, rate_limit, overload, error, stalled |
 | error, retry_after | Detail on a failure |
-| quality | 1-5, set once per job by usage_v2.py record |
+| quality | 1-5, set once per job by usage.py record |
 | session_id | Whose session ran it |
 
 ### usage_readings — what a provider says is left
@@ -132,7 +132,7 @@ Read-only from run_job.py's point of view; `aide-assistant-skill-todo` owns it.
 | `judge JOB_ID VALIDATION_ID pass|fail --judge NAME [--reason TEXT]` | either | Records a verdict on one requirement |
 | `close JOB_ID` | assistant | Seals a done, scored job |
 
-### usage_v2.py (the assistant)
+### usage.py (the assistant)
 
 | Command | Does |
 |---|---|

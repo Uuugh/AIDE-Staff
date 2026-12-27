@@ -2,7 +2,7 @@ Workflow of aide-core-skill-run-job. Source: its SKILL.md.
 1. Restate the request in one line.
 2. Write the steps file and the requirements file, one item per line.
 3. Rate the difficulty from 0 to 5 and decide whether the job needs --private yes.
-4. Read the usage with usage.py check, then run dispatch to create the job.
+4. Run dispatch to create the job; it picks the model itself.
 5. Check the printed prompt against the request and start the subagent with the printed model and prompt.
 6. The subagent runs step_begin and does only the step it prints.
 7. The subagent runs step_complete with a note and an evidence path.

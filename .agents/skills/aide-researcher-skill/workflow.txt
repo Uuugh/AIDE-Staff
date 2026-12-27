@@ -1,12 +1,11 @@
 Workflow of aide-researcher-skill. Source: its SKILL.md.
-1. Pick the model with usage.py pick from aide-core-skill-usage
-2. Create the task folder with the librarian
-3. Choose the effort tier and init the call budget
-4. Search inward first: dispatch a job for aide-core-skill-localsearch and name the branch of each hit
-5. Write the plan (quick tier: none)
-6. Get the plan approved [gate]
-7. Search wide, then narrow
-8. Read and record each source
-9. Verify the claims and write the report with scribe
-10. Lint and format the report with scribe, then close the task
-11. Report back
+1. Create the task folder with the librarian
+2. Choose the effort tier and init the call budget
+3. Search inward first: dispatch a job for aide-core-skill-localsearch and name the branch of each hit
+4. Write the plan (quick tier: none)
+5. Get the plan approved [gate]
+6. Search wide, then narrow
+7. Read and record each source
+8. Verify the claims and write the report with scribe
+9. Lint and format the report with scribe, then close the task
+10. Report back

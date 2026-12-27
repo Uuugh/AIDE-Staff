@@ -9,7 +9,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILLS = os.path.join(HERE, '..', '..')
 TOOLS = {n: os.path.join(SKILLS, 'aide-core-skill-%s' % d, 'scripts', f)
-         for n, d, f in (('job', 'run-job', 'run_job.py'), ('usage', 'usage', 'usage_v2.py'), ('staffdb', 'staffdb', 'staffdb_v2.py'))}
+         for n, d, f in (('job', 'run-job', 'run_job.py'), ('usage', 'usage', 'usage.py'), ('staffdb', 'staffdb', 'staffdb_v2.py'))}
 failed, passed = [], 0
 tmp = tempfile.mkdtemp()
 env = dict(os.environ, AIDE_STATE_DIR=os.path.join(tmp, 'state'), AIDE_OPENCODE_DB=os.path.join(tmp, 'oc.db'))
@@ -396,7 +396,7 @@ with concurrent.futures.ThreadPoolExecutor(10) as ex:
     codes = sorted(r[0] for r in ex.map(lambda _: run('job', 'step_complete', rj, '--note', 'n'), range(10)))
 failed += [] if codes == [0] + [1] * 9 else ['race complete %s' % codes]
 
-# --- ported from test_task.py (Job 89): usage ladder and quota cases, run against usage_v2 ---
+# --- ported from test_task.py (Job 89): usage ladder and quota cases, run against usage.py ---
 env["AIDE_MODELS_FILE"] = fixed
 expect('other difficulty, ladder', 0, 'ladder order', 'usage', 'pick', 'code', '5')
 expect('reading', 0, '5% left', 'usage', 'check', 'anthropic', 'week', '5', '2099-01-01T00:00:00Z')
@@ -431,7 +431,7 @@ expect('3.8 count', 0, 'google/gemini-3.8-flash: 15 of 20', 'usage', 'check')
 run('usage', 'check', 'anthropic', 'week', '1')
 run('usage', 'check', 'google', 'day', '100')
 expect('lite still free', 0, 'flash-lite', 'usage', 'pick', 'other', '1')
-calls('gemini-3.5-flash-lite', 472)   # 475 of 500: the 95% stop of usage_v2
+calls('gemini-3.5-flash-lite', 472)   # 475 of 500: the 95% stop of usage.py
 expect('lite at 95%', 0, 'gemini-3.8-flash', 'usage', 'pick', 'other', '1')
 import datetime, zoneinfo
 day = datetime.datetime.now(zoneinfo.ZoneInfo('America/Los_Angeles')).strftime('%Y-%m-%d')
@@ -518,6 +518,23 @@ failed += [] if sql("SELECT cleared FROM job_dashboard WHERE job_id=%s" % gj) ==
 expect('edit state refused', 1, 'only', 'staffdb', 'edit', gj, 'status', 'open')
 expect('edit column injection', 1, 'only', 'staffdb', 'edit', gj, "title=1, status", 'x')
 failed += [] if sql('PRAGMA integrity_check') == [('ok',)] else ['integrity']
+
+# --- Job 128 (D151, R258): dispatch picks the model itself; no manual usage call, no --model ---
+# a type with no past scores, so the pick follows the ladder order
+env['AIDE_MODELS_FILE'] = write('auto.md', rung('auto/first') + rung('auto/second'))
+readings_before = sql("SELECT COUNT(*) FROM usage_readings")
+auto = [x for x in dispatch(title='AutoPick', type='autotype') if x not in ('--model', 'claude-agent/sonnet')]
+out = expect('dispatch picks with no --model and no earlier usage call', 0, 'model: auto/first', 'job', *auto)
+auto_id = out.split('job: ')[1].split()[0]
+failed += [] if sql("SELECT COUNT(*) FROM usage_readings") == readings_before else ['dispatch needed or wrote a usage reading']
+failed += [] if sql("SELECT model FROM jobs WHERE job_id=%s" % auto_id) == [('auto/first',)] else ['picked model not stored on the job']
+# the first ladder model is on cooldown: dispatch skips it by itself (the old tool picked it)
+_c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
+_c.execute("INSERT OR REPLACE INTO model_cooldowns(model, until, reason) VALUES (?, ?, ?)", ('auto/first', '2999-01-01T00:00:00Z', 'test'))
+_c.commit(); _c.close()
+auto2 = [x for x in dispatch(title='AutoPickCooldown', type='autotype') if x not in ('--model', 'claude-agent/sonnet')]
+expect('dispatch skips a model on cooldown', 0, 'model: auto/second', 'job', *auto2)
+env['AIDE_MODELS_FILE'] = fixed
 
 if failed:
     print('FAILED %d of %d' % (len(failed), len(failed) + passed))
