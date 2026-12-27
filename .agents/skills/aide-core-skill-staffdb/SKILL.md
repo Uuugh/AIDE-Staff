@@ -27,3 +27,7 @@ The schema jobs/job_steps/job_validations lives in `staffdb_v2.py`; the commands
 old-schema `staffdb.py`. See `references/rosetta.md` for a full index of
 its tables and commands, `references/schema-v2.sql` for the exact SQL, and
 `aide-core-skill-run-job/references/job-v2.md` for the cutover status.
+
+## Import of the TSV files (Job 81)
+
+`scripts/import_tsv.py` copies `decisions.tsv`, `requirements.tsv` and `sandbox-calls.tsv` into staff.db as the tables `decisions`, `requirements` and `sandbox_calls`. The columns are the header row of each file, all text, the rows as in the file. It drops and makes only these three tables in one transaction, prints the row counts, and gives the same result when run twice. It changes no TSV file. The TSV files stay the source until a later job moves the readers. Test: `scripts/test_import_tsv.py`.
