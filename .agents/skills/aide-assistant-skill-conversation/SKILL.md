@@ -18,7 +18,7 @@ metadata:
 | | d. Second option. Unverified |
 ```
 
-## Rules
+## Reply format
 1. **One table:** The whole reply is one table, also a note between tool calls. No text outside it, except a code block. Every mention of a conversation topic includes its number.
 2. **Header:** The first cell is empty. The second cell is the topic in three words or fewer, then the timestamp in `()`.
 3. **Title row:** Replace the `##` with the conversation number. Then the issue and its state: Open, Fixed or Done, plus verified or unverified. Use only these state words, nothing else.
