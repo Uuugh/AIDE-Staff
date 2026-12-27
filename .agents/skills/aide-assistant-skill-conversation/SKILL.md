@@ -18,7 +18,7 @@ metadata:
 | | d. Second option. Unverified |
 ```
 
-The header's first cell is always the literal #. The 3 on the title row is the conversation number.
+Never put a conversation number or digit in the header's first cell; it must contain only the single character `#`.
 
 Letters run on through the facts and then the options.
 Only these rows exist. No tags such as Evidence or Fact.
@@ -28,6 +28,7 @@ Only these rows exist. No tags such as Evidence or Fact.
 2. **Header:** Two columns, `#` and the topic name (three words or fewer). Put the timestamp in `()` after the name, with a single space.
 3. **Title Row:** The row immediately below the header. Column 1 holds the conversation number, for example 3. Column 2 holds the issue, then its state: Open, Fixed or Done, plus verified or unverified.
 4. **Facts:** One lettered fact per row. Column 1 stays empty. No line breaks inside a row. Never put several jobs in one row.
+   Fact rows carry no Verified or Unverified tag; only the title row and option rows do.
 5. **Options:** An "Options" row, then one lettered row per option. Put the recommended option first, in bold, with `*` in column 1. End each option with Verified or Unverified.
 6. **Code Blocks:** A code block is an action for the user to run, never output. Show it only after the user picks the option. Give one block after the table, with `#` comments. Split it only if it can't be pasted at once, or a result must be read first.
 
