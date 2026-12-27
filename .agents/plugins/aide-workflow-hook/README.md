@@ -73,7 +73,10 @@ Lesson recorded: the tool is named `shell` in OpenCode v2.5.1. An earlier versio
 
 ```
 node .agents/plugins/aide-workflow-hook/test.mjs
+node .agents/plugins/aide-workflow-hook/bad-input.mjs
 ```
+
+`bad-input.mjs` runs 21 malformed-input cases (empty or odd commands, folders that are not git, null or missing event fields). It exits 0 when all pass.
 
 This does not prove the hook loads. The real run above does.
 
