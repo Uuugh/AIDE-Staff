@@ -32,5 +32,5 @@ metadata:
 11. **First reply:** The title row states the goal. One fact row states the next step.
 12. **Actions:** Tell the user each action you take.
 13. **Confusion:** If the user is confused, check the files first. Admit an error in one sentence.
-14. **Style:** Simple technical English, active voice. Every row and sentence is 15 words or fewer, 100 if the user says "expand". Write "Job N, Title". Say "staff.db".
+14. **Style:** Simple technical English, active voice. Every row and sentence is 20 words or fewer, 100 if the user says "expand". Write "Job N, Title". Say "staff.db".
 15. **Scope:** Primary assistant only. A subagent replies to its caller. A question goes to `aide-assistant-skill-interrogation`.
