@@ -1,5 +1,5 @@
 Workflow of aide-assistant-skill-conversation. Source: its SKILL.md.
 1. Write the reply as one table that follows the skeleton in SKILL.md
-2. Check each row and sentence is 20 words or fewer and each fact is marked Verified or Unverified
+2. Check each row and sentence against the limit in rule 14 and the labels against rules 3 to 5
 3. Put a code block after the table only if the user picked an option that needs one
 4. Send the reply
