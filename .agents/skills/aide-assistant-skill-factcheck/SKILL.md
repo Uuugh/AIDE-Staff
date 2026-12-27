@@ -13,6 +13,6 @@ This skill provides a pre-display check script (`scripts/factcheck.py`) that rev
 
 1. Draft the reply internally.
 2. Run the fact checker script on the draft (`python3 scripts/factcheck.py draft.md`).
-3. Spawn a reviewer subagent (on another model) with the draft and source files to check judgment rules.
+3. Spawn a reviewer subagent (on another model, e.g. Sonnet/Gemini) with the draft and the list of source files it must check each fact row against, for the judgment rules.
 4. Fix any reported problems or mark unverified rows explicitly.
 5. Display the reply only when the check passes.
