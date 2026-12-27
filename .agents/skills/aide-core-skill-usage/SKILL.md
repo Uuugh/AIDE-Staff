@@ -7,6 +7,8 @@ metadata:
 
 # Usage
 
+This skill is a suite of tools that track the usage of the different providers and estimate how much usage remains.
+
 The tool is `scripts/usage.py`; start it with `python3 -I` and a command from the table.
 
 | Command | What it does |
@@ -30,6 +32,6 @@ The tool is `scripts/usage.py`; start it with `python3 -I` and a command from th
 - A provider with less than 15% left in a window that has not reset is not picked, and a model on cooldown is not picked.
 - Cost per step is the session's token count, read from OpenCode's database. It needs no action.
 - In other tools no token count exists; `--quota` can record a percent instead.
-- The ladder is `usage-ladder.md`, errors are `usage-errors.md`, and the manual launch steps outside a job are `references/quota.md`.
+- The ladder is `usage-ladder.md`, errors are `usage-errors.md`, and the manual launch steps outside a job are `references/quota.md`, which also holds the readings log and estimate of `scripts/usage.sh` (Claude quota, cost per point, trend, projection).
 
 `aide-core-skill-staffdb/references/rosetta.md` indexes every table and command of the staff system.

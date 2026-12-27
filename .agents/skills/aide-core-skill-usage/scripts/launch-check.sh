@@ -3,7 +3,8 @@
 #   launch-check.sh claude L5 LW [TASK [TYPE SIZE]]   L5, LW = "N% left" of anthropic.five_hour and anthropic.weekly.
 #   launch-check.sh claude L5 LW R5 RW [TASK [TYPE SIZE]]   R5, RW = the "resets" ISO text of the same two rows
 #                                         (e.g. 2026-12-20T17:40:00.000Z). Adds the reset times to the line.
-#                                         Calls reading.sh now. TASK is only checked for its characters.
+#                                         Calls reading.sh now; with TASK also reading.sh before TASK,
+#                                         but only when the launch is allowed (ALLOW or CAUTION).
 #                                         TYPE SIZE (after TASK): one more line "estimate TYPE SIZE: n=N mean_pct=M low_conf=yes|no".
 #   launch-check.sh gemini MODEL          counts today's launches of MODEL in the usage log and
 #                                         compares them with the RPD limit in usage-ladder.md.
@@ -157,6 +158,9 @@ case "${1:-}" in
       line="$line; 5h resets $(hhmm "$r5") UTC, week resets $(dow "$rw") $(hhmm "$rw") UTC"
     fi
     verdict=$(claude_verdict "$(used "$l5")" "$(used "$lw")")
+    if [ "$verdict" != ASK ] && [ -n "$task" ]; then
+      sh "$reading" before "$task" "$l5" "$lw" > /dev/null || exit 2
+    fi
     printf '%s claude: %s\n' "$verdict" "$line"
     if [ "$verdict" != ASK ]; then
       record_reading anthropic five_hour "$l5" "$r5" "launch-check claude"
