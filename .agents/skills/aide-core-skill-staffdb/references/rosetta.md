@@ -59,11 +59,12 @@ One reference for every table, column and command of the job system, as it stand
 |---|---|
 | verdict_id | This row's own id |
 | validation_id | Which requirement |
-| judge | A script name, a model id, or `human` |
+| judge | `review.sh`, the reviewer's model, or `assistant`; old rows `human` |
+| judge_role | script, reviewer, assistant; human on old rows only |
 | verdict | pass or fail |
 | reason, at | Why, and when |
 
-Rule: a `human` verdict is final. A later human verdict can still revise it.
+Rule: the how is in `aide-core-skill-staffdb/SKILL.md` (A job: workflow and validation). `--approved` verdicts overrule.
 
 ### job_history — the append-only log
 
@@ -122,14 +123,14 @@ Read-only from run_job.py's point of view; `aide-assistant-skill-todo` owns it.
 
 | Command | Who | Does |
 |---|---|---|
-| `dispatch --agent --type --difficulty --title --steps [--requirements] [--model] [--private yes] [--status backlog]` | assistant | New job. `--status backlog`: park it with no steps yet |
-| `dispatch --job ID --steps FILE [--requirements FILE] [--model]` | assistant | Turn a backlog job into a working one. Refuses if `meta.depends_on` names an unmet job |
+| `dispatch --agent --type --difficulty --title --steps [--skill] [--model] [--private yes] [--status backlog]` | assistant | New job. `--status backlog`: park it with no steps yet |
+| `dispatch --job ID --steps FILE [--model]` | assistant | Turn a backlog job into a working one. Refuses if `meta.depends_on` names an unmet job |
 | `step_begin JOB_ID [--quota PCT]` | subagent | Prints the next step |
 | `step_complete JOB_ID --note TEXT [--evidence PATH] [--quota PCT]` | subagent | Finishes the current step |
 | `step_gate JOB_ID pass` | assistant | Approves a gated step |
 | `step_gate JOB_ID fail --reason TEXT [--amend TEXT]` | assistant | Rejects it; makes a redo row |
 | `step_reset JOB_ID --reason TEXT` | assistant | Un-stucks a running, not-yet-gated step whose worker is gone |
-| `judge JOB_ID VALIDATION_ID pass|fail --judge NAME [--reason TEXT]` | either | Records a verdict on one requirement |
+| `judge JOB_ID ID[,ID] pass|fail --reason EVIDENCE [--step N] [--approved]` | reviewer; assistant with `--approved` | Records verdicts. Roles: see SKILL.md of this skill |
 | `close JOB_ID` | assistant | Seals a done, scored job |
 
 ### usage.py (the assistant)

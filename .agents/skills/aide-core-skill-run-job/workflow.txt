@@ -1,11 +1,11 @@
 Workflow of aide-core-skill-run-job. Source: its SKILL.md.
 1. Restate the request in one line.
-2. Write the steps file and the requirements file, one item per line.
+2. Write the steps file, one item per line; the requirements are the ids of requirements.tsv for the agent and skill.
 3. Rate the difficulty from 0 to 5 and decide whether the job needs --private yes.
-4. Run dispatch to create the job; it picks the model itself.
+4. Run dispatch to create the job; it picks the worker and the reviewer model itself and makes the review step.
 5. Check the printed prompt against the request and start the subagent with the printed model and prompt.
 6. The subagent runs step_begin and does only the step it prints.
 7. The subagent runs step_complete with a note and an evidence path.
 8. Run step_gate pass or fail on each step that waits for the assistant. [gate]
-9. Judge each requirement with judge and the judge name. [gate]
+9. When the last step is done, start the reviewer with the printed model and prompt; the reviewer judges with judge, and a fail redoes a step. [gate]
 10. Record the usage score with usage.py record, then run close. [gate]
