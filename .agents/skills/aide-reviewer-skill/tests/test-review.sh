@@ -19,7 +19,7 @@ sh "$R" --root /no/such/dir x >"$T/o" 2>&1; ck bad-root 2 $?
 sh "$R" --help >"$T/o" 2>&1; ck help 0 $?; has help Usage "$T/o"
 sh "$R" /no/such/file >"$T/o" 2>&1; ck missing-target 1 $?
 has missing-target NOCHECK "$T/o"; has missing-target "result=incomplete" "$T/o"
-sh "$R" aide-core-skill-board >"$T/o" 2>&1; has bare-name "result=judge" "$T/o"
+sh "$R" aide-coder-skill-dart-flutter >"$T/o" 2>&1; has bare-name "result=judge" "$T/o"
 sh "$R" no-such-skill-name >"$T/o" 2>&1; has bare-name-missing NOCHECK "$T/o"
 printf 'plain text\n' >"$T/x.txt"
 sh "$R" "$T/x.txt" >"$T/o" 2>&1; ck plain-file 0 $?

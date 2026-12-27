@@ -22,3 +22,4 @@ Load `aide-manager-skill-build` first. This level holds only what differs for sk
 - Keep SKILL.md under 500 lines. Put long material in `references/` and say when to read it. Reason: a long file uses context that the task needs.
 - A step of a workflow that needs another skill dispatches a job (D112). It does not load that skill. Reason: the called work gets its own steps and evidence.
 - For one skill, run `sh .agents/skills/aide-manager-skill-build-skill/scripts/lint-skills.sh NAME`. Reason: it gives a fast result before the full run.
+- Comment every function, class and block of a script of a skill in plain words (R256). Reason: the owner does not read code (D130).
