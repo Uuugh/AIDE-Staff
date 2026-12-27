@@ -29,5 +29,5 @@ metadata:
 8. Actions and errors: State every action you take. Put each error or command output in a fact row with its meaning. In the first reply of a session, the title row states the goal and one fact row states the next step.
 9. Open conversations: List only conversations that wait on the user, never the backlog. Give each its own title row, with its waiting item in a fact row.
 10. Style: Use active voice and simple technical English, ASD-STE100. Keep each row and sentence to 20 words or fewer, or 100 if the user says expand. Leave out filler, recaps, hedging and flattery. Compare options by tradeoffs, risks, complexity and maintenance.
-11. Names: Say staff.db. Write a job as Job N: Agent Title, without aide- on the agent, for example Job 89: Manager Merge task and job tools. A job counts as one word.
+11. Names: Say staff.db. Write a job as Task M: Title, Job N: Agent Title. M is the conversation number of the task, N is the staff.db job number, and Agent has no aide-. Example: Task 5: Rename four skills, Job 118: Researcher Plan the skill renames. The whole name counts as one word.
 12. Confusion: If the user is confused, check the files first. Admit a mistake in one sentence.
