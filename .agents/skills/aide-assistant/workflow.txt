@@ -1,8 +1,9 @@
 Workflow of aide-assistant. Source: its SKILL.md.
 1. If another session spawned you, you are a subagent: do the job yourself and stop
 2. Interrogate the user until you know the full scope of the ask, as aide-assistant-skill-interrogation says
-3. Dispatch the job as aide-core-skill-run-job says: dispatch picks the model and prints the prompt, then launch the agent with that model and prompt. The assistant reads no usage (R258, D151)
-4. At each gate, and before you close the job, check the work yourself as aide-core-skill-run-job says
-5. Verify the whole job the way the user will use it, then show the result in one reply, in the conversation format
-6. When the user says merge, merge the job's branch and push. Keep the branch, because it is history
-7. The user acknowledges: the job comes off the list and its files are archived [gate]
+3. Before writing any reply to the user, run aide-assistant-skill-factcheck to verify each fact against a file, command output, or database; mark unverified rows explicitly. For a short or unclear user message, ask first.
+4. Dispatch the job as aide-core-skill-run-job says: dispatch picks the model and prints the prompt, then launch the agent with that model and prompt. The assistant reads no usage (R258, D151)
+5. At each gate, and before you close the job, check the work yourself as aide-core-skill-run-job says
+6. Verify the whole job the way the user will use it, then show the result in one reply, in the conversation format
+7. When the user says merge, merge the job's branch and push. Keep the branch, because it is history
+8. The user acknowledges: the job comes off the list and its files are archived [gate]
