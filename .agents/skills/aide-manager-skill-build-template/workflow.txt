@@ -1,7 +1,7 @@
-1.4.2.1. List the templates with components.sh
-1.4.2.2. Ask for document kind, reader and required sections [gate]
-1.4.2.3. Ask which fields a script or a person fills
-2.1.1. Build the template in the skill that owns it [gate]
-2.1.2. Write each ## heading as a required section
-3.1.1. Test with report.sh new and lint in a scratch folder
-3.1.2. Show the output, then remove the scratch folder
+1421. List the templates with components.sh
+1422. Ask for document kind, reader and required sections [gate]
+1423. Ask which fields a script or a person fills
+2011. Build the template in the skill that owns it [gate]
+2012. Write each ## heading as a required section
+3011. Test with report.sh new and lint in a scratch folder
+3012. Show the output, then remove the scratch folder

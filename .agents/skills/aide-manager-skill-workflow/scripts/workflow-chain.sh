@@ -9,14 +9,13 @@
 # "-word" of its name. A name with no such folder has the top as parent. The lookup reads the
 # real folders, so a rename of a skill needs no change here.
 
-# A step line is "NUM. text": NUM is N, N.M or N.M.K.
-
-# Awk code: key(NUM) makes a string that sorts as the numbers do (2 < 2.1 < 2.1.1 < 2.2 < 2.10 < 3).
-WF_AWK_LIB='function key(n,   a, k, i, s) {
-  k = split(n, a, "."); s = ""
-  for (i = 1; i <= k; i++) s = s sprintf("%06d", a[i])
-  return s
-}'
+# A step line is "NUM. text". NUM is a whole number, 1 or more, with no leading zero. The run order is the
+# number order (D178). The scale of a number is read from its trailing zeros, and the scale is the level:
+#   top file       1000, 2000, 3000, 4000
+#   level 1 skill  steps of 100 inside the gap after a top step        (2100, 2200)
+#   level 2 skill  steps of 10 inside the gap after a level 1 step     (2110, 2120)
+#   level 3, deeper steps of 1 inside the gap after a level 2 step     (2111, 2112)
+# The parent of a number is the number rounded down to the scale above it: 2170 -> 2100 -> 2000.
 
 # wf_parent SKILLS NAME: print the parent folder name of NAME, or "." for the top.
 wf_parent() {
@@ -74,5 +73,34 @@ wf_is_flat() {
 
 # wf_numbers FILE: print the step numbers of FILE, one per line, in file order.
 wf_numbers() {
-  awk '/^[0-9]+(\.[0-9]+)*\. [^ ]/ { n = $1; sub(/\.$/, "", n); print n }' "$1"
+  awk '/^[0-9]+\. [^ ]/ { n = $1; sub(/\.$/, "", n); print n }' "$1"
+}
+
+# wf_depth SKILLS ENTRY: the level of ENTRY in its chain: 0 for the top, 1 for a skill under the top,
+# 2 for the next level, and so on. The level counts each folder of the chain, with or without a file.
+wf_depth() {
+  wf_n=0
+  for wf_e in $(wf_chain "$1" "$2"); do wf_n=$((wf_n + 1)); done
+  printf '%s\n' $((wf_n - 1))
+}
+
+# wf_unit DEPTH: the step of the numbers of a level: 1000 for the top, 100 for level 1, 10 for level 2,
+# 1 for level 3 and deeper.
+wf_unit() {
+  case $1 in
+    0) printf '1000\n' ;;
+    1) printf '100\n' ;;
+    2) printf '10\n' ;;
+    *) printf '1\n' ;;
+  esac
+}
+
+# wf_parent_unit DEPTH: the scale of the parent numbers of a level: 1000 for level 1, 100 for level 2, 10 for
+# level 3 and deeper. The parent of a step is the step rounded down to this scale.
+wf_parent_unit() {
+  case $1 in
+    1) printf '1000\n' ;;
+    2) printf '100\n' ;;
+    *) printf '10\n' ;;
+  esac
 }

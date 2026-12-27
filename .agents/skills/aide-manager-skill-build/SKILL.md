@@ -53,4 +53,4 @@ The workflows are a hierarchy (D177): the top `.agents/skills/workflow.txt`, the
 
 1. Dispatch loads the chain of your level and orders the steps by number (Job 206). Report each step with `run_job.py step_begin` and `step_complete`. Reason: the job then holds the real source files.
 2. Mark only these steps as `[gate]`: the approval of the requirements, the start of the build and the return before the commit. Reason: each gate stops the builder, so a gate on every step makes the build slow.
-3. When the steps of a level change, change its `workflow.txt` with `workflow-tree.sh` in the same task. Reason: the script renumbers every level below it.
+3. When the steps of a level change, change its `workflow.txt` with `workflow-tree.sh` in the same task. Reason: the script shifts the steps and the references below it.

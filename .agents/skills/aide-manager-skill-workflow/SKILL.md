@@ -1,6 +1,6 @@
 ---
 name: aide-manager-skill-workflow
-description: "Use always when you write, change or check the workflow.txt of any AIDE skill or agent, when a skill needs a workflow, and when a correction of how we build things must become part of the manager standard (D113). Holds the workflow hierarchy (top file, one chain per skill name), the number format, the gate rules, the dispatch rule (D112), the template, and the scripts workflow-lint.sh and workflow-tree.sh that lint and renumber the chain."
+description: "Use always when you write, change or check the workflow.txt of any AIDE skill or agent, when a skill needs a workflow, and when a correction of how we build things must become part of the manager standard (D113). Holds the workflow hierarchy (top file, one chain per skill name), the whole number scale by level, the gate rules, the dispatch rule (D112), the template, and the scripts workflow-lint.sh and workflow-tree.sh that lint and renumber the chain."
 metadata:
   source: local
 ---
@@ -24,30 +24,32 @@ The manager is the AIDE standard (D113). Workflows work like skills (D177): a ba
 
 ## Hierarchy
 
-- The top file `.agents/skills/workflow.txt` is the basic workflow: 1 Restate the request and name what you work on. 2 Do the work. 3 Check it against your checklist. 4 Return the result in 12 lines or fewer [gate]. Reason: every job then has the same four stages, and a skill adds only what is special.
-- The hierarchy is the skill name. Drop the last `-word` until a skill folder exists: the parent of `aide-manager-skill-build-skill` is `aide-manager-skill-build`, then `aide-manager-skill`, then the top. The parent of a skill with no existing parent folder is the top, so `aide-researcher-skill` and `aide-core-skill-run-job` follow the top. `aide-assistant-skill-conversation` follows `aide-assistant`, because that folder exists. The lookup reads the real folders (`scripts/workflow-chain.sh`, the only place of the rule), so a rename of a skill needs no change.
+- The top file `.agents/skills/workflow.txt` is the basic workflow: 1000 Restate the request and name what you work on. 2000 Do the work. 3000 Check it against your checklist. 4000 Return the result in 12 lines or fewer [gate]. Reason: every job then has the same four stages, and a skill adds only what is special.
+- The hierarchy is the skill name. Drop the last `-word` until a skill folder exists: the parent of `aide-manager-skill-build-skill` is `aide-manager-skill-build`, then `aide-manager-skill`, then the top. The parent of a skill with no existing parent folder is the top, so `aide-researcher-skill` follows the top, and `aide-assistant-skill-conversation` follows `aide-assistant`, because that folder exists. The lookup reads the real folders (`scripts/workflow-chain.sh`, the only place of the rule), so a rename of a skill needs no change.
 - A skill with no workflow.txt adds nothing and follows its parents. It is no finding, and R261 does not ask for a file.
 - Dispatch loads the files down the chain and orders the steps by number (Job 206). Do not write a merge rule or a flat copy of the chain.
 - The file of a skill holds only the steps that it adds. No title, no comment, no blank line, no section marker. Reason: the number places each step, and any other line is a second place to keep true.
 
 ## Format
 
-- One step per line: `NUM. text`. NUM is `N`, `N.M` or `N.M.K`, with no leading zero. Reason: the number is the place, and `2.1` follows step 2.
-- A skill below the top numbers a step under the parent step it follows, as a child of the nearest parent that has a step there. If `aide-manager-skill-build` adds 2.1, a level that adds a step after it uses 2.1.1. Reason: a later step added to a parent then never pushes a child.
-- Numbers compare part by part as numbers: 2 < 2.1 < 2.1.1 < 2.2 < 2.10 < 3. Inside a file they rise. A number is used once in a chain.
+- One step per line: `NUM. text`. NUM is a whole number with no leading zero and no decimal. The run order is the number order. Reason: a number is the place of the step, and no other file has to say where it goes (D178).
+- The level of a number is read from its trailing zeros, and a file uses the level of its place in the chain: the top 1000, 2000, 3000, 4000; a level 1 skill steps of 100 (2100, 2200); a level 2 skill steps of 10 (2110, 2120); level 3 and deeper steps of 1 (2111, 2112). The manager chain has four levels, so top is 1000s, `aide-manager-skill` 100s, `aide-manager-skill-build` 10s, the level 1s.
+- The parent of a number is the number rounded down to the scale above: 2170 is under 2100, which is under 2000. A step sits in the gap after its parent, before the next number of the parent's scale. The first gaps are wide (nine steps in each), because a workflow with more than 20 steps is not expected.
+- Inside a file the numbers rise. A number is used once in a chain.
 - One instruction per step, in plain words. Reason: a step that holds two actions hides one of them.
 - A step names the work, not a skill to load. The chain does the load. Reason: R260 and D112 no longer conflict.
 - An old flat file (a "Workflow of" title line, steps 1 to N) is reported as an info line and adds no steps to a chain until it is moved. Move one chain at a time, with the manager chain as the example. Do not edit a flat file in place.
 
 ## Change the numbers
 
-Never renumber by hand. `TREE` follows the hierarchy and changes a file and every skill below it:
+Never renumber by hand. `TREE` follows the hierarchy:
 
 - `TREE show NAME` prints the steps of the chain in number order, each with its owner. `TREE chain NAME` lists the files.
-- `TREE renumber NAME OLD NEW`: step `OLD` of the skill becomes `NEW`. Each `OLD.x` in its file and in every skill below it becomes `NEW.x`, and each "step OLD" in their text becomes "step NEW". An upper step 2 that becomes 3 needs no other edit.
-- `TREE insert NAME NUM --text TEXT`: adds a step. The later steps of the same parent move up by one, each in the file that owns it.
-- `TREE remove NAME NUM`: deletes a step and closes the gap. It lists each orphan (a child step in the skill or below) and each "step NUM" reference, changes nothing and exits 1 while any is left. Fix them, then run it again.
-- Each command is a dry run and prints the diff. Add `--apply` after you read it. A refused change (NEW in use, another parent, a broken order) changes nothing.
+- `TREE insert NAME --after P --text TEXT`: adds a step right after step P of the chain. The number is P plus one step of the level of the skill (after 2100: 2110 for a level 2 skill). When that number is used, the steps from it on move up by one step with their sub steps, each "step N" in the text follows, and every changed number is printed. A full gap (the move would leave the gap of the parent) is refused.
+- `TREE renumber NAME OLD NEW`: step OLD with its sub steps becomes NEW. NEW has the same level and parent, is free, and no other step lies between them.
+- `TREE remove NAME NUM`: deletes a step. It lists each sub step and each "step NUM" reference, changes nothing and exits 1 while any is left. Fix them, then run it again.
+- Each command is a dry run and prints the diff. Add `--apply` after you read it. The top file is never changed by `TREE`.
+- When a gap is full, that skill has more than nine steps in one place: move a step up a level or split the work, as the user decides.
 
 ## Gate rules
 

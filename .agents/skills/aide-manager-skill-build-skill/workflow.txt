@@ -1,5 +1,5 @@
-1.4.2.1. Ask for name, purpose, triggers and limits [gate]
-2.1.1. Scaffold the skill with scaffold.sh [gate]
-2.1.2. Fill the skill by the rules of -build-skill
-2.1.3. Write its workflow.txt, only when the skill adds steps, and run workflow-lint.sh NAME (aide-manager-skill-workflow)
-3.1.1. Run lint-skills.sh NAME
+1421. Ask for name, purpose, triggers and limits [gate]
+2011. Scaffold the skill with scaffold.sh [gate]
+2012. Fill the skill by the rules of -build-skill
+2013. Write its workflow.txt, only when the skill adds steps, and run workflow-lint.sh NAME (aide-manager-skill-workflow)
+3011. Run lint-skills.sh NAME

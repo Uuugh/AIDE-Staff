@@ -1,5 +1,5 @@
-1.4.2.1. Ask for name, purpose, caller, mode, tools and limits [gate]
-2.1.1. Scaffold the agent with scaffold.sh [gate]
-2.1.2. Add missing stubs with stubs.sh
-2.1.3. Main agent: create the handoff with handoff.sh
-3.1.1. Run lint-agents.sh NAME
+1421. Ask for name, purpose, caller, mode, tools and limits [gate]
+2011. Scaffold the agent with scaffold.sh [gate]
+2012. Add missing stubs with stubs.sh
+2013. Main agent: create the handoff with handoff.sh
+3011. Run lint-agents.sh NAME

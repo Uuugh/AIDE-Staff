@@ -42,7 +42,7 @@ expect "skill" 0 'created: .*/aide-a/SKILL.md' skill aide-a "Use when a test nee
 expect "skill is never overwritten" 1 'already exists' skill aide-a d
 if grep -q '^name: aide-a$' "$t/.agents/skills/aide-a/SKILL.md"; then echo "ok   skill file content"
 else echo "FAIL skill file content"; bad=1; fi
-if grep -q '^2\.1\. TODO-AIDE' "$t/.agents/skills/aide-a/workflow.txt"; then echo "ok   skill stub workflow.txt"
+if grep -q '^2100\. TODO-AIDE' "$t/.agents/skills/aide-a/workflow.txt"; then echo "ok   skill stub workflow.txt"
 else echo "FAIL skill stub workflow.txt"; bad=1; fi
 expect "agent" 0 'created=4' agent aide-b "Test agent"
 for f in .agents/agents/aide-b.md .opencode/agents/aide-b.md .claude/agents/aide-b.md .codex/agents/aide-b.toml .github/agents/aide-b.agent.md; do

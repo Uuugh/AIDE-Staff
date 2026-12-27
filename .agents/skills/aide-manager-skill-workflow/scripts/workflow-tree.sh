@@ -1,7 +1,7 @@
 #!/bin/sh
 # workflow-tree.sh - show and change the numbered steps of the workflow hierarchy (D177).
 # Part of aide-manager-skill-workflow. Shell: POSIX sh. Needs: awk, sed, sort, diff, cmp, cp, mv, mktemp.
-# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
+# shellcheck disable=SC2154,SC2046,SC2086 # aide_ variables come from paths.sh; skill names and step numbers hold no spaces
 set -eu
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 # shellcheck source=/dev/null
@@ -14,22 +14,27 @@ usage() {
   cat <<'EOF2'
 Usage: workflow-tree.sh [--root DIR] COMMAND ARGS
 NAME is a skill folder name, or "top" for .agents/skills/workflow.txt.
+Steps are whole numbers; the run order is the number order. The top file is 1000, 2000, 3000, 4000 and
+is never changed here. The level of a number is read from its trailing zeros: level 1 uses 100s (2100),
+level 2 uses 10s (2110), level 3 and deeper use 1s (2111). The parent of 2170 is 2100, then 2000.
 Read-only:
   chain NAME                  The workflow files of NAME, top first, one path per line.
   show NAME                   The steps of the whole chain of NAME in number order:
-                              NUMBER, tab, owner, tab, text. A flat (old format) file is skipped.
+                              number, tab, owner, tab, text. A flat (old format) file is skipped.
 Changing (a dry run unless --apply is given; the dry run prints the diff and changes nothing):
+  insert NAME --after P --text TEXT [--apply]
+                              Add a step to NAME right after step P of its chain: the number is P plus one
+                              step of NAME's level (after 2100: 2110 at level 2). When that number is used,
+                              the steps from it on, with their sub steps and each "step N" in the text of the
+                              skills below the same level 1 skill, move up by one step of the level. Every
+                              changed number is printed. Refused when a step would leave the gap of its parent
+                              (the gap is full).
   renumber NAME OLD NEW [--apply]
-                              Step OLD of NAME becomes NEW, with the same parent. Every number
-                              OLD.x in NAME and in each skill below NAME becomes NEW.x, and each
-                              "step OLD" in the text of those files becomes "step NEW".
-                              Refused when NEW is used, or when the order would break.
-  insert NAME NUM --text TEXT [--apply]
-                              Add step NUM to NAME. The steps from NUM on, with the same parent,
-                              move up by one, each in the file that owns it, with their children.
-  remove NAME NUM [--apply]
-                              Delete step NUM of NAME and close the gap. Refused, with a list,
-                              when a step or a "step NUM" reference still uses NUM (orphans).
+                              Step OLD of NAME, with its sub steps, becomes NEW. NEW has the same level and
+                              parent. Refused when NEW is used, or when a step lies between (the order
+                              must stay). "step OLD" in the text becomes "step NEW".
+  remove NAME NUM [--apply]   Delete step NUM of NAME. Refused, with a list, while a sub step of NUM or a
+                              "step NUM" reference remains.
 Exit: 0 ok, 1 refused or a problem, 2 usage error.
 A reference is the text "step N" or "steps N" with a step number.
 EOF2
@@ -40,7 +45,7 @@ usage_error() { printf 'workflow-tree.sh: %s\n' "$*" >&2; usage >&2; exit 2; }
 # die: print a message and stop with exit code 1.
 die() { printf 'workflow-tree.sh: %s\n' "$*" >&2; exit 1; }
 
-# entry_of NAME: top is written "."; any other name must be a skill folder.
+# entry_of: top is written "."; any other name must be a skill folder.
 entry_of() {
   case $1 in
     top|.) printf '.\n' ;;
@@ -68,20 +73,25 @@ make_mirror() {
   done
 }
 
-# visible NAME: the usable entries of the chain of NAME and of every skill below NAME.
-visible() {
-  for e in $(wf_chain "$skills" "$1") $(wf_descendants "$skills" "$1"); do
+# chain_entries ENTRY: the usable entries of the chain of ENTRY, top first, ENTRY included.
+chain_entries() {
+  for e in $(wf_chain "$skills" "$1"); do
     usable "$e" && printf '%s\n' "$e"
   done
   return 0
 }
 
-# below NAME: the usable entries of NAME and of every skill below NAME.
+# below ENTRY: the usable entries of ENTRY and of every skill below ENTRY.
 below() {
   for e in "$1" $(wf_descendants "$skills" "$1"); do
     usable "$e" && printf '%s\n' "$e"
   done
   return 0
+}
+
+# numbers_of ENTRIES...: the step numbers of each given entry, one per line.
+numbers_of() {
+  for e in "$@"; do wf_numbers "$(mirror_file "$e")"; done
 }
 
 # has_step FILE NUM: succeed when FILE has the step NUM.
@@ -91,74 +101,41 @@ has_step() {
 
 # ordered FILE: succeed when the step numbers of FILE rise, with none twice.
 ordered() {
-  awk "$WF_AWK_LIB"'
-    /^[0-9]+(\.[0-9]+)*\. [^ ]/ { n = $1; sub(/\.$/, "", n); k = key(n); if (seen && k <= last) bad = 1; last = k; seen = 1 }
-    END { exit bad }' "$1"
+  awk '/^[0-9]+\. [^ ]/ { n = $1; sub(/\.$/, "", n); n += 0; if (seen && n <= last) bad = 1; last = n; seen = 1 } END { exit bad }' "$1"
 }
 
-# map_file FILE OLD NEW: change OLD and OLD.x to NEW and NEW.x in the numbers and in the "step N" text.
+# map_file FILE PAIRS NUMBERS: PAIRS is "old=new old=new". Each step number in PAIRS changes when NUMBERS
+# is yes. Each "step N" in the text changes the same way.
 map_file() {
   tmp=$(mktemp)
-  awk -v old="$2" -v new="$3" '
-    function renum(n) {
-      if (n == old) return new
-      if (index(n, old ".") == 1) return new substr(n, length(old) + 1)
-      return n
-    }
-    function fixrefs(s,   out, pre, m, p) {
+  awk -v pairs="$2" -v nums="$3" '
+    BEGIN { k = split(pairs, p, " "); for (i = 1; i <= k; i++) { split(p[i], q, "="); m[q[1]] = q[2] } }
+    function fixrefs(s,   out, pre, t, w) {
       out = ""
-      while (match(s, /[Ss]teps? [0-9]+(\.[0-9]+)*/)) {
-        pre = substr(s, 1, RSTART - 1); m = substr(s, RSTART, RLENGTH)
-        split(m, p, " ")
-        out = out pre p[1] " " renum(p[2])
+      while (match(s, /[Ss]teps? [0-9]+/)) {
+        pre = substr(s, 1, RSTART - 1); t = substr(s, RSTART, RLENGTH)
+        split(t, w, " ")
+        out = out pre w[1] " " ((w[2] in m) ? m[w[2]] : w[2])
         s = substr(s, RSTART + RLENGTH)
       }
       return out s
     }
     {
-      if (match($0, /^[0-9]+(\.[0-9]+)*\. [^ ]/)) {
+      if (match($0, /^[0-9]+\. [^ ]/)) {
         num = $1; sub(/\.$/, "", num)
         rest = substr($0, length($1) + 1)
-        print renum(num) "." fixrefs(rest)
+        if (nums == "yes" && (num in m)) num = m[num]
+        print num "." fixrefs(rest)
       } else print
     }' "$1" > "$tmp"
   mv "$tmp" "$1"
 }
 
-# parent_of NUM: NUM without its last part (empty for a top level number).
-parent_of() {
-  case $1 in
-    *.*) printf '%s\n' "${1%.*}" ;;
-    *) printf '\n' ;;
-  esac
-}
-
-# op_renumber ENTRY OLD NEW: the work of renumber, on the scratch copy.
-op_renumber() {
-  oe=$1; old=$2; new=$3
-  of=$(mirror_file "$oe")
-  if ! { [ -f "$of" ] && has_step "$of" "$old"; }; then die "$oe has no step $old"; fi
-  [ "$old" != "$new" ] || die "OLD and NEW are the same: $old"
-  [ "$(parent_of "$old")" = "$(parent_of "$new")" ] || die "NEW must have the same parent as OLD ($old, $new)"
-  # NEW must be free in every file that shares a chain with a file that changes.
-  for e in $(visible "$oe"); do
-    clash=$(wf_numbers "$(mirror_file "$e")" | awk -v n="$new" '$0 == n || index($0, n ".") == 1 { print; exit }')
-    [ -z "$clash" ] || die "step $new is in use ($e has $clash); renumber that step first"
-  done
-  for e in $(below "$oe"); do
-    map_file "$(mirror_file "$e")" "$old" "$new"
-    ordered "$(mirror_file "$e")" || die "step $new does not keep the order of $e"
-  done
-}
-
-# siblings NAME PARENT K COMPARE: print "LAST ENTRY NUMBER" for each step with parent PARENT whose last
-# part is >= K (COMPARE ge) or > K (COMPARE gt), in the files that NAME shares a chain with.
-siblings() {
-  for e in $(visible "$1"); do
-    wf_numbers "$(mirror_file "$e")" | awk -v e="$e" -v p="$2" -v k="$3" -v c="$4" '
-      { n = $0; i = n; sub(/.*\./, "", i); q = n; if (q ~ /\./) sub(/\.[0-9]+$/, "", q); else q = ""
-        if (q == p && ((c == "ge" && i + 0 >= k + 0) || (c == "gt" && i + 0 > k + 0))) print i, e, n }'
-  done
+# group_of ENTRY: the level 1 skill above ENTRY (ENTRY itself at level 1): the skills below it share numbers.
+group_of() {
+  set -- $(wf_chain "$skills" "$1")
+  [ $# -ge 2 ] || die "the top file is fixed; it is not changed here"
+  printf '%s\n' "$2"
 }
 
 # report: print the diff of each changed file; with apply=yes copy the changed files back.
@@ -168,8 +145,8 @@ report() {
     real=$skills/$(wf_rel "$e"); mir=$(mirror_file "$e")
     [ -f "$mir" ] || continue
     cmp -s "$real" "$mir" && continue
-    [ -f "$real" ] || real=/dev/null
     nfiles=$((nfiles + 1))
+    [ -f "$real" ] || real=/dev/null
     diff -u -L "a/$(wf_rel "$e")" -L "b/$(wf_rel "$e")" "$real" "$mir" || true
     if [ "$apply" = yes ]; then
       dest=$skills/$(wf_rel "$e")
@@ -183,86 +160,146 @@ report() {
   fi
 }
 
-# cmd_chain: the chain command: list the workflow files of a skill.
+# cmd_chain: list the workflow files of a skill.
 cmd_chain() {
-  e=$(entry_of "$1")
-  for c in $(wf_chain "$skills" "$e"); do
+  ent=$(entry_of "$1")
+  for c in $(wf_chain "$skills" "$ent"); do
     [ -f "$skills/$(wf_rel "$c")" ] && printf '%s\n' ".agents/skills/$(wf_rel "$c")"
   done
   return 0
 }
 
-# cmd_show: the show command: print the steps of the chain in number order.
+# cmd_show: print the steps of the chain in number order.
 cmd_show() {
-  e=$(entry_of "$1")
-  for c in $(wf_chain "$skills" "$e"); do
+  ent=$(entry_of "$1")
+  for c in $(wf_chain "$skills" "$ent"); do
     f=$skills/$(wf_rel "$c")
     [ -f "$f" ] || continue
     if wf_is_flat "$f"; then printf 'workflow-tree: skipped flat file of %s\n' "$c" >&2; continue; fi
-    awk -v o="$c" '/^[0-9]+(\.[0-9]+)*\. [^ ]/ { n = $1; sub(/\.$/, "", n); t = substr($0, length($1) + 2); print n "\t" o "\t" t }' "$f"
-  done | awk "$WF_AWK_LIB"'{ print key($1) "\t" $0 }' | sort -t "$(printf '\t')" -k1,1 | cut -f2-
+    awk -v o="$c" '/^[0-9]+\. [^ ]/ { n = $1; sub(/\.$/, "", n); print n "\t" o "\t" substr($0, length($1) + 2) }' "$f"
+  done | sort -n -t "$(printf '\t')" -k1,1
+}
+
+# domain_numbers GROUP: every step number of the files below GROUP, one per line.
+domain_numbers() {
+  numbers_of $(below "$1")
+}
+
+# size_of NUM: the size of the block of NUM, read from its trailing zeros: 1000, 100, 10 or 1.
+size_of() {
+  awk -v n="$1" 'BEGIN { if (n % 1000 == 0) print 1000; else if (n % 100 == 0) print 100; else if (n % 10 == 0) print 10; else print 1 }'
 }
 
 # cmd_renumber: the renumber command.
 cmd_renumber() {
-  ent=$(entry_of "$1")
+  ent=$(entry_of "$1"); old=$2; new=$3
+  group=$(group_of "$ent")
   make_mirror
-  op_renumber "$ent" "$2" "$3"
+  of=$(mirror_file "$ent")
+  if ! { [ -f "$of" ] && has_step "$of" "$old"; }; then die "$ent has no step $old"; fi
+  [ "$old" != "$new" ] || die "OLD and NEW are the same: $old"
+  sz=$(size_of "$old")
+  [ "$sz" -lt 1000 ] || die "step $old is a top step, which is fixed"
+  [ "$(size_of "$new")" = "$sz" ] || die "step $new is not a number of the level of step $old (its step is $sz)"
+  psz=$((sz * 10))
+  [ $((old / psz)) -eq $((new / psz)) ] || die "step $new has another parent than step $old; the parent is the number rounded down to $psz"
+  # NEW must be free, and no other step may lie between the two blocks, so the order stays.
+  { domain_numbers "$group"; numbers_of $(chain_entries "$ent"); } | sort -u | awk -v o="$old" -v n="$new" -v z="$sz" '
+    function inblock(v, b) { return v >= b && v < b + z }
+    BEGIN { lo = (o < n) ? o : n; hi = ((o < n) ? n : o) + z }
+    { v = $1 + 0
+      if (inblock(v, o)) next
+      if (inblock(v, n)) { print "in use " v; exit }
+      if (v >= lo && v < hi) { print "between " v; exit } }' > "$W/why"
+  case $(cat "$W/why") in
+    "in use "*) die "step $new is in use; choose a free number" ;;
+    "between "*) die "step $new would pass step $(cut -d' ' -f2 "$W/why"); the order must stay" ;;
+  esac
+  # The block of OLD moves to NEW with its sub steps, in every skill below the group.
+  pairs=$(domain_numbers "$group" | sort -u | awk -v o="$old" -v n="$new" -v z="$sz" '$1 + 0 >= o && $1 + 0 < o + z { printf "%d=%d ", $1, $1 - o + n }')
+  for pair in $pairs; do printf 'workflow-tree: changed number: %s -> %s\n' "${pair%%=*}" "${pair##*=}"; done
+  for e in $(below "$group"); do map_file "$(mirror_file "$e")" "$pairs" yes; done
+  ordered "$of" || die "step $new does not keep the order of $ent"
   report
 }
 
 # cmd_insert: the insert command.
 cmd_insert() {
-  ent=$(entry_of "$1"); num=$2
+  ent=$(entry_of "$1"); after=$2
+  group=$(group_of "$ent")
   make_mirror
   f=$(mirror_file "$ent")
   [ -f "$f" ] || { mkdir -p "$(dirname -- "$f")"; : > "$f"; }
   ! wf_is_flat "$f" || die "$ent has a flat (old format) workflow.txt; move it first"
-  par=$(parent_of "$num"); k=${num##*.}
-  # The parent step must exist in the chain, except for a top level number in the top file.
-  if [ -n "$par" ]; then
-    found=no
-    for c in $(wf_chain "$skills" "$ent"); do
-      usable "$c" && has_step "$(mirror_file "$c")" "$par" && found=yes
-    done
-    [ "$found" = yes ] || die "parent step $par is not in the chain of $ent"
-  else
-    [ "$ent" = . ] || die "only the top file has top level numbers; use $num under a parent step"
+  # The step to follow must be in this skill or in a workflow above it.
+  numbers_of $(chain_entries "$ent") | grep -qxF -- "$after" || die "step $after is not in the chain of $ent"
+  depth=$(wf_depth "$skills" "$ent")
+  unit=$(wf_unit "$depth")
+  pu=$(wf_parent_unit "$depth")
+  new=$((after + unit))
+  # The new step must stay in the gap of the parent of the step it follows.
+  [ $((new / pu)) -eq $((after / pu)) ] || die "the gap of step $((after / pu * pu)) is full: step $new would leave it"
+  # All numbers that a step of this chain may not take: the chain above, this skill and the skills below it.
+  { numbers_of $(chain_entries "$ent"); numbers_of $(below "$ent"); } | sort -u > "$W/used"
+  if grep -qxF -- "$new" "$W/used"; then
+    # The number is used. Each block [x, x + unit) that holds a used number moves up by one unit, with its sub
+    # steps, so a step keeps its parent. The blocks run on from the new number until one is empty.
+    domain_numbers "$group" | sort -u > "$W/all"
+    pairs=$(awk -v s="$new" -v u="$unit" -v p="$pu" '
+      { n++; used[n] = $1 + 0 }
+      END {
+        x = s
+        while (1) {
+          found = 0
+          for (i = 1; i <= n; i++) if (used[i] >= x && used[i] < x + u) {
+            if (int((used[i] + u) / p) != int(used[i] / p)) { print "FULL " int(used[i] / p) * p; full = 1; exit }
+            out = out sprintf("%d=%d ", used[i], used[i] + u); found = 1
+          }
+          if (!found) break
+          x += u
+        }
+      }
+      END { if (!full) print out }' "$W/all")
+    case $pairs in
+      FULL*) die "the gap of step ${pairs#FULL } is full: the steps cannot move up one more" ;;
+    esac
+    for pair in $pairs; do printf 'workflow-tree: changed number: %s -> %s\n' "${pair%%=*}" "${pair##*=}"; done
+    for e in $(below "$group"); do map_file "$(mirror_file "$e")" "$pairs" yes; done
   fi
-  # Move the later siblings up by one, the highest first, each in the file that owns it.
-  siblings "$ent" "$par" "$k" ge | sort -rn | while read -r _ owner n; do
-    op_renumber "$owner" "$n" "${par:+$par.}$(( ${n##*.} + 1 ))"
-  done
   # Put the new step where its number belongs. The text goes in through the environment.
   tmp=$(mktemp)
-  N=$num T=$text awk "$WF_AWK_LIB"'
-    BEGIN { n = ENVIRON["N"]; t = ENVIRON["T"]; nk = key(n); done = 0 }
-    /^[0-9]+(\.[0-9]+)*\. [^ ]/ { m = $1; sub(/\.$/, "", m); if (!done && key(m) > nk) { print n ". " t; done = 1 } }
+  N=$new T=$text awk '
+    BEGIN { n = ENVIRON["N"] + 0; t = ENVIRON["T"]; done = 0 }
+    /^[0-9]+\. [^ ]/ { m = $1; sub(/\.$/, "", m); if (!done && m + 0 > n) { print ENVIRON["N"] ". " t; done = 1 } }
     { print }
-    END { if (!done) print n ". " t }' "$f" > "$tmp"
+    END { if (!done) print ENVIRON["N"] ". " t }' "$f" > "$tmp"
   mv "$tmp" "$f"
-  ordered "$f" || die "step $num does not keep the order of $ent"
+  ordered "$f" || die "step $new does not keep the order of $ent"
+  printf 'workflow-tree: new step %s in %s\n' "$new" "$ent"
   report
 }
 
 # cmd_remove: the remove command.
 cmd_remove() {
   ent=$(entry_of "$1"); num=$2
+  group_of "$ent" >/dev/null
   make_mirror
   f=$(mirror_file "$ent")
   if ! { [ -f "$f" ] && has_step "$f" "$num"; }; then die "$ent has no step $num"; fi
-  # Steps below NUM, in NAME or in a skill below NAME, are orphans when NUM goes.
+  sz=$(size_of "$num")
+  [ "$sz" -lt 1000 ] || die "step $num is a top step, which is fixed"
+  # The sub steps of NUM are the numbers in its block.
   for c in $(below "$ent"); do
-    wf_numbers "$(mirror_file "$c")" | awk -v n="$num" -v c="$c" 'index($0, n ".") == 1 { print "ORPHAN step " $0 " in " c }'
+    wf_numbers "$(mirror_file "$c")" | awk -v a="$num" -v z="$sz" -v c="$c" '$1 + 0 > a && $1 + 0 < a + z { print "SUB step " $1 " in " c }'
   done > "$W/problems"
   # A "step NUM" reference in those files is left without a target.
   for c in $(below "$ent"); do
     awk -v n="$num" -v c="$c" '
-      /^[0-9]+(\.[0-9]+)*\. [^ ]/ { me = $1; sub(/\.$/, "", me) }
+      /^[0-9]+\. [^ ]/ { me = $1; sub(/\.$/, "", me) }
       { s = $0
-        while (match(s, /[Ss]teps? [0-9]+(\.[0-9]+)*/)) {
+        while (match(s, /[Ss]teps? [0-9]+/)) {
           split(substr(s, RSTART, RLENGTH), p, " ")
-          if (p[2] == n || index(p[2], n ".") == 1) print "REF step " p[2] " in the text of step " me " of " c
+          if (p[2] == n && me != n) print "REF step " p[2] " in the text of step " me " of " c
           s = substr(s, RSTART + RLENGTH)
         } }' "$(mirror_file "$c")"
   done >> "$W/problems"
@@ -272,12 +309,8 @@ cmd_remove() {
     exit 1
   fi
   tmp=$(mktemp)
-  awk -v n="$num" '/^[0-9]+(\.[0-9]+)*\. [^ ]/ { m = $1; sub(/\.$/, "", m); if (m == n) next } { print }' "$f" > "$tmp"
+  awk -v n="$num" '/^[0-9]+\. [^ ]/ { m = $1; sub(/\.$/, "", m); if (m == n) next } { print }' "$f" > "$tmp"
   mv "$tmp" "$f"
-  par=$(parent_of "$num"); k=${num##*.}
-  siblings "$ent" "$par" "$k" gt | sort -n | while read -r _ owner n; do
-    op_renumber "$owner" "$n" "${par:+$par.}$(( ${n##*.} - 1 ))"
-  done
   report
 }
 
@@ -286,18 +319,16 @@ main() {
   root=$aide_root
   apply=no
   text=''
+  after=''
   while [ $# -gt 0 ]; do
     case $1 in
       -h|--help) usage; exit 0 ;;
       --root) [ $# -ge 2 ] || usage_error "--root needs a value"; root=$2; shift 2 ;;
-      --apply) apply=yes; shift ;;
-      --text) [ $# -ge 2 ] || usage_error "--text needs a value"; text=$2; shift 2 ;;
       --) shift; break ;;
       -*) usage_error "unknown option: $1" ;;
       *) break ;;
     esac
   done
-  # Options may also follow the command words.
   [ $# -ge 1 ] || usage_error "give a command"
   command=$1; shift
   args=''
@@ -305,6 +336,7 @@ main() {
     case $1 in
       --apply) apply=yes ;;
       --text) [ $# -ge 2 ] || usage_error "--text needs a value"; text=$2; shift ;;
+      --after) [ $# -ge 2 ] || usage_error "--after needs a value"; after=$2; shift ;;
       -*) usage_error "unknown option: $1" ;;
       *) args="$args $1" ;;
     esac
@@ -316,23 +348,22 @@ main() {
   [ -d "$skills" ] || usage_error "no skills folder: $skills"
   W=''
   trap '[ -z "$W" ] || rm -rf "$W"' EXIT HUP INT TERM
-  num_re='^[0-9]+(\.[0-9]+)*$'
+  num_re='^[1-9][0-9]*$'
   case $command in
     chain) [ $# -eq 1 ] || usage_error "chain NAME"; cmd_chain "$1" ;;
     show) [ $# -eq 1 ] || usage_error "show NAME"; cmd_show "$1" ;;
     renumber)
       [ $# -eq 3 ] || usage_error "renumber NAME OLD NEW"
-      printf '%s\n%s\n' "$2" "$3" | grep -Eq "$num_re" || usage_error "OLD and NEW must be step numbers"
-      [ "$(printf '%s\n%s\n' "$2" "$3" | grep -Ecx "$num_re")" -eq 2 ] || usage_error "OLD and NEW must be step numbers"
+      [ "$(printf '%s\n%s\n' "$2" "$3" | grep -Ecx "$num_re")" -eq 2 ] || usage_error "OLD and NEW must be whole step numbers"
       cmd_renumber "$1" "$2" "$3" ;;
     insert)
-      [ $# -eq 2 ] || usage_error "insert NAME NUM --text TEXT"
-      printf '%s\n' "$2" | grep -Eqx "$num_re" || usage_error "NUM must be a step number"
+      [ $# -eq 1 ] || usage_error "insert NAME --after N --text TEXT"
+      printf '%s\n' "$after" | grep -Eqx "$num_re" || usage_error "insert needs --after with a whole step number"
       [ -n "$text" ] || usage_error "insert needs --text"
-      cmd_insert "$1" "$2" ;;
+      cmd_insert "$1" "$after" ;;
     remove)
       [ $# -eq 2 ] || usage_error "remove NAME NUM"
-      printf '%s\n' "$2" | grep -Eqx "$num_re" || usage_error "NUM must be a step number"
+      printf '%s\n' "$2" | grep -Eqx "$num_re" || usage_error "NUM must be a whole step number"
       cmd_remove "$1" "$2" ;;
     *) usage_error "unknown command: $command" ;;
   esac
