@@ -18,6 +18,7 @@ import zoneinfo
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'aide-core-skill-staffdb', 'scripts'))
 import staffdb_v2 as staffdb  # noqa: E402
+import tsvdb  # noqa: E402
 
 MIN_LEFT = 15.0   # a provider with less than this in any window is not picked
 
@@ -160,14 +161,8 @@ def calls_today():
 
 def sandbox_calls():
     """[(model id, requests)] that sandbox runs reported for this Pacific day."""
-    path = os.path.join(os.path.dirname(staffdb.db_path()), 'sandbox-calls.tsv')
     today = datetime.datetime.now(zoneinfo.ZoneInfo('America/Los_Angeles')).strftime('%Y-%m-%d')
-    try:
-        with open(path, encoding='utf-8', errors='replace') as f:
-            rows = [x.split('\t') for x in f.read().splitlines()]
-    except OSError:
-        return []
-    return [(r[1], int(r[2])) for r in rows if len(r) == 3 and r[0] == today and r[2].isdigit() and len(r[2]) < 6]
+    return tsvdb.sandbox_calls(today)
 
 
 PROVIDERS = {'github-copilot': 'copilot', 'claude-agent': 'anthropic'}

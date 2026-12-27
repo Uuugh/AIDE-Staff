@@ -445,9 +445,11 @@ box_sh = os.path.join(SKILLS, 'aide-core-skill-sandbox', 'scripts', 'sandbox.sh'
 for n in (1, 2):   # reading the result twice counts once
     p = subprocess.run(['sh', box_sh, 'result'], env=env, capture_output=True, text=True)
     failed += [] if p.returncode == 0 else ['sandbox result: %s' % p.stderr]
-with open(os.path.join(env['AIDE_STATE_DIR'], 'sandbox-calls.tsv')) as f:
-    got = f.read()
-failed += [] if got == '%s\tgemini-3.8-flash\t1\n' % day else ['bad sandbox ledger: %r' % got]
+import sqlite3
+dbc = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
+got = dbc.execute('SELECT day, model, requests FROM sandbox_calls ORDER BY call_id').fetchall()
+dbc.close()
+failed += [] if got == [(day, 'gemini-3.8-flash', 1)] else ['bad sandbox ledger: %r' % got]
 expect('sandbox calls counted', 0, 'gemini-3.8-flash: 16 of 20', 'usage', 'check')
 calls('gemini-3.8-flash', 3)   # 16 + 3 = 19 of 20: the 95% stop
 expect('all spent', 1, 'no model has usage left', 'usage', 'pick', 'other', '1')

@@ -5,6 +5,7 @@ set -eu
 
 BOX=${AIDE_SANDBOX_DIR:-${AIDE_HOME:-/home/aide}/sandbox}
 
+# Print the help text.
 usage() {
   cat <<'EOF'
 Usage: sandbox.sh new --job FILE [--code DIR]   write job.md and code/ (replaces the old job)
@@ -15,9 +16,12 @@ Folder: $AIDE_SANDBOX_DIR, default $AIDE_HOME/sandbox.
 Exit: 0 ok, 1 runtime problem or refused, 2 usage error.
 EOF
 }
+# Print an error and exit 1.
 die() { printf 'sandbox.sh: %s\n' "$*" >&2; exit 1; }
+# Print a usage error and exit 2.
 usage_error() { printf 'sandbox.sh: %s\n' "$*" >&2; usage >&2; exit 2; }
 
+# Prepare the job folder for a run.
 new_job() {
   job='' code=''
   while [ $# -gt 0 ]; do
@@ -48,13 +52,15 @@ new_job() {
 import_usage() {
   u=$BOX/out/usage.tsv
   { [ -f "$u" ] && [ ! -L "$u" ]; } || return 0
-  state=${AIDE_STATE_DIR:-${HOME}/.local/state/aide}
-  mkdir -p "$state"
+  # The lines go into the table sandbox_calls of staff.db, one row each, dated by the Pacific day.
   head -c 4000 "$u" | grep -E '^gemini-[a-z0-9.-]{1,60} [0-9]{1,5}$' |
-    awk -v d="$(TZ=America/Los_Angeles date +%F)" '{ printf "%s\t%s\t%s\n", d, $1, $2 }' >> "$state/sandbox-calls.tsv" || true
+    while read -r model count; do
+      python3 -I "$(dirname -- "$0")/../../aide-core-skill-staffdb/scripts/tsvdb.py" sandbox-add "$(TZ=America/Los_Angeles date +%F)" "$model" "$count" || true
+    done
   rm -f -- "$u"   # read once
 }
 
+# Print the result of the last run.
 show_result() {
   [ $# -eq 0 ] || usage_error "result takes no argument"
   for f in "$BOX/out" "$BOX/out/status" "$BOX/out/result.log"; do

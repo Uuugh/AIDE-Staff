@@ -17,15 +17,7 @@ aide_board=${AIDE_BOARD_DIR:-$aide_deliverables/board.d}
 # when it holds the file, or when the old place holds none.
 aide_state=${AIDE_STATE_DIR:-$HOME/.local/state/aide}
 
-aide_decisions=${AIDE_DECISIONS_FILE:-}
-if [ -z "$aide_decisions" ]; then
-  if [ -f "$aide_state/decisions.tsv" ] || { [ -d "$aide_state" ] && [ ! -f "$aide_root/.agents/agents/decisions.tsv" ]; }; then
-    aide_decisions=$aide_state/decisions.tsv
-  else
-    aide_decisions=$aide_root/.agents/agents/decisions.tsv
-  fi
-fi
-
+# True when the folder in $1 holds a handoff file.
 aide_has_handoff() {
   for aide_f in "$1"/*-handoff.md; do [ -f "$aide_f" ] && return 0; done
   return 1

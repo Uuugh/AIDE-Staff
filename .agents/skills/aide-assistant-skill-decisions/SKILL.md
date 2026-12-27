@@ -19,6 +19,6 @@ One log holds every decision, so the next session and other agents can repeat th
 ## Rules
 
 - Change the log only with the script. Reason: it keeps the columns, the ids and the history.
-- The log is `.agents/agents/decisions.tsv`. Do not copy it into a skill folder and do not commit it. Reason: it holds names and email addresses.
-- Set `AIDE_DECISIONS_FILE` to use another file, for example in a test. Reason: a test must not write to the real log, and every script that reads it uses this one setting.
-- One writer at a time. Reason: the script takes no lock.
+- The log is the table `decisions` of staff.db. Do not export it to a file in git. Reason: it holds names and email addresses.
+- Set `AIDE_STATE_DIR` to a temporary folder in a test. Reason: a test must not write to the real log, and the database is found there.
+- Several writers are safe. Reason: SQLite locks the table for each change.

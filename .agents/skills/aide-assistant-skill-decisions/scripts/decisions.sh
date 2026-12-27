@@ -1,19 +1,15 @@
 #!/bin/sh
-# shellcheck disable=SC2154 # the aide_ variables come from paths.sh
-# decisions.sh - append-only shared decision log, decisions.tsv (POSIX sh; needs awk, cut, grep, sed, mktemp).
+# decisions.sh - append-only shared decision log, table decisions in staff.db (POSIX sh; needs python3, sed, grep).
 set -eu
-# shellcheck source=/dev/null
-. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
+# Print the help text.
 usage() {
   cat <<'EOF'
 Usage: decisions.sh [--agent NAME] COMMAND [ARGS]
 
-Append-only decision log, one shared file, decisions.tsv (paths.sh finds it).
-AIDE_DECISIONS_FILE names another file (tests). The file is private: never commit it.
-One row per decision. Columns, tab-separated:
-id, agent, date, status, title, tags, decision, why. Row 1 is the header.
-Backslash, tab, newline and CR inside a field are stored as \\, \t, \n, \r.
+Append-only decision log, one shared table, decisions in staff.db (AIDE_STATE_DIR names the folder, for tests).
+The data is private: never commit or export it.
+One row per decision: id, agent, date, status, title, tags, decision, why.
 
 Commands:
   add --title T --decision D --why W [--tags A,B] [--supersedes D3,D5] [--date YYYY-MM-DD]
@@ -25,11 +21,13 @@ Commands:
 
 --agent NAME (aide- + letters, digits, hyphens) sets the author for add.
 For find and list it limits output to that agent; without it, all agents show.
-Exit codes: 0 ok, 1 runtime problem, 2 usage error. No locking: one writer at a time.
+Exit codes: 0 ok, 1 runtime problem, 2 usage error. SQLite takes the lock.
 EOF
 }
 
+# Print an error and exit 1.
 die() { printf 'decisions.sh: %s\n' "$*" >&2; exit 1; }
+# Print a usage error and exit 2.
 usage_error() { printf 'decisions.sh: %s\n' "$*" >&2; printf 'Try: decisions.sh --help\n' >&2; exit 2; }
 
 NL='
@@ -51,78 +49,12 @@ norm_id() {
   printf '%s\n' "$v" | sed 's/^0*\(.\)/\1/'
 }
 
-# Shared awk reader. Variables: mode (find|show|list), all, want; ENV TERMS, AG.
-# shellcheck disable=SC2016
-AWK_READ='
-function unesc(s,   o, i, c, d) {
-  o = ""
-  for (i = 1; i <= length(s); i++) {
-    c = substr(s, i, 1)
-    if (c == "\\" && i < length(s)) {
-      d = substr(s, ++i, 1)
-      if (d == "n") o = o "\n"
-      else if (d == "t") o = o "\t"
-      else if (d == "r") o = o "\r"
-      else o = o d
-    } else o = o c
-  }
-  return o
-}
-BEGIN {
-  FS = "\t"
-  nt = split(tolower(ENVIRON["TERMS"]), T, "\n")
-  if (ENVIRON["TERMS"] == "") nt = 0
-  ag = ENVIRON["AG"]
-}
-NR == 1 { next }
-NF != 8 { printf "decisions.sh: skipping malformed row %d\n", NR > "/dev/stderr"; next }
-{
-  if (mode == "show") { if ($1 == want) { print block(); found = 1 } ; next }
-  if (ag != "" && $2 != ag) next
-  if (all != "1" && $4 != "active") next
-  if (mode == "list") { print $1 " | " $2 " | " $4 " | " unesc($5); next }
-  b = block(); low = tolower(b); ok = 1
-  for (i = 1; i <= nt; i++) if (index(low, T[i]) == 0) ok = 0
-  if (ok) { if (printed) print ""; print b; printed = 1 }
-}
-function block(   b) {
-  b = "## " $1 " | " $3 " | " unesc($5) "\nAgent: " $2 "\nStatus: " $4
-  if ($6 != "") b = b "\nTags: " unesc($6)
-  return b "\nDecision: " unesc($7) "\nWhy: " unesc($8)
-}
-END { if (mode == "show" && !found) exit 1 }
-'
+# The decisions live in the table decisions of staff.db; tsvdb.py reads and writes it (D152).
+TSVDB=$(dirname -- "$0")/../../aide-core-skill-staffdb/scripts/tsvdb.py
+# Run one tsvdb.py command; it does all the work on the table.
+db() { python3 -I "$TSVDB" "$@"; }
 
-# Writer awk for add: rewrite rows (supersede), append the new row. Values come from ENVIRON.
-# shellcheck disable=SC2016
-AWK_ADD='
-function esc(s,   o, i, c) {
-  o = ""
-  for (i = 1; i <= length(s); i++) {
-    c = substr(s, i, 1)
-    if (c == "\\") o = o "\\\\"
-    else if (c == "\t") o = o "\\t"
-    else if (c == "\n") o = o "\\n"
-    else if (c == "\r") o = o "\\r"
-    else o = o c
-  }
-  return o
-}
-BEGIN {
-  FS = OFS = "\t"
-  n = split(ENVIRON["SUP"], S, ",")
-  for (i = 1; i <= n; i++) if (S[i] != "") sup["D" S[i]] = 1
-  new = ENVIRON["NEWID"]
-}
-NR == 1 { print; next }
-{ if ($1 in sup) $4 = "superseded by D" new; print }
-END {
-  print "D" new, ENVIRON["H_AGENT"], ENVIRON["H_DATE"], "active", esc(ENVIRON["H_TITLE"]), \
-    esc(ENVIRON["H_TAGS"]), esc(ENVIRON["H_DECISION"]), esc(ENVIRON["H_WHY"])
-}
-'
-
-LOG=
+# Check the --agent name.
 init_paths() {
   case $AGENT in
     aide-*) ;;
@@ -131,10 +63,9 @@ init_paths() {
   case $AGENT in
     *[!A-Za-z0-9-]*) usage_error "--agent allows only letters, digits, hyphens" ;;
   esac
-  LOG=$aide_decisions
-  DIR=$(dirname -- "$LOG")
 }
 
+# add: check the fields and add the row.
 cmd_add() {
   title='' decision='' why='' tags='' sup='' date=''
   have_t=0 have_d=0 have_w=0
@@ -186,40 +117,14 @@ cmd_add() {
   fi
 
   init_paths
-  aide_need_writable "$DIR"
-  mkdir -p -- "$DIR" || die "cannot create $DIR"
-  if [ ! -s "$LOG" ]; then
-    printf 'id\tagent\tdate\tstatus\ttitle\ttags\tdecision\twhy\n' >"$LOG" || die "cannot create $LOG"
-  fi
-
-  ids=$(sed 1d "$LOG" | cut -f1 | sed -n 's/^D\([0-9][0-9]*\)$/\1/p')
-  maxid=$(printf '%s\n' "$ids" | awk 'BEGIN{m=0} $1+0>m{m=$1+0} END{print m}')
-  newid=$((maxid + 1))
-
-  if [ -n "$supl" ]; then
-    rest=${supl#,}
-    while [ -n "$rest" ]; do
-      n=${rest%%,*}
-      rest=${rest#*,}
-      printf '%s\n' "$ids" | grep -qx "$n" || die "cannot supersede missing id D$n"
-    done
-  fi
-
-  tmp=$(mktemp "$DIR/.decisions.XXXXXX") || die "mktemp failed"
-  trap 'rm -f -- "$tmp"' EXIT HUP INT TERM
-
-  SUP=$supl NEWID=$newid H_AGENT=$AGENT H_DATE=$date H_TITLE=$title H_TAGS=$tags \
-    H_DECISION=$decision H_WHY=$why awk "$AWK_ADD" "$LOG" >"$tmp" || die "rewrite failed"
-
-  chmod 644 "$tmp" 2>/dev/null || true
-  mv -- "$tmp" "$LOG" || die "cannot replace $LOG"
-  trap - EXIT HUP INT TERM
-  printf 'D%s\n' "$newid"
+  # tsvdb.py numbers the entry, marks the superseded ones and prints the new id, in one transaction.
+  db dec-add "$AGENT" "$date" "$title" "$decision" "$why" "$tags" "$(printf '%s' "$supl" | sed 's/^,//;s/,$//')"
 }
 
 # agent_filter : print the agent to filter on (empty = all agents)
 agent_filter() { if [ "$AGENT_SET" = 1 ]; then printf '%s' "$AGENT"; fi; }
 
+# find: print the rows that hold every term.
 cmd_find() {
   all=0 terms=
   while [ $# -gt 0 ]; do
@@ -234,18 +139,23 @@ cmd_find() {
   for t in "$@"; do terms=${terms:+$terms$NL}$t; done
   [ -n "$terms" ] || usage_error "find needs at least one TERM"
   init_paths
-  [ -f "$LOG" ] || return 0
-  AG=$(agent_filter) TERMS=$terms awk -v mode=find -v all="$all" "$AWK_READ" "$LOG"
+  # shellcheck disable=SC2086
+  set -f; oldifs=$IFS; IFS=$NL
+  # shellcheck disable=SC2086
+  set -- $terms
+  IFS=$oldifs; set +f
+  db dec-find "$(agent_filter)" "$all" "$@"
 }
 
+# show: print one row.
 cmd_show() {
   [ $# -eq 1 ] || usage_error "show needs exactly one ID"
   n=$(norm_id "$1")
   init_paths
-  [ -f "$LOG" ] || die "no log file: $LOG"
-  awk -v mode=show -v want="D$n" "$AWK_READ" "$LOG" || die "no such entry: D$n"
+  db dec-show "$n"
 }
 
+# list: one line per row.
 cmd_list() {
   all=0
   while [ $# -gt 0 ]; do
@@ -256,10 +166,10 @@ cmd_list() {
     shift
   done
   init_paths
-  [ -f "$LOG" ] || return 0
-  AG=$(agent_filter) awk -v mode=list -v all="$all" "$AWK_READ" "$LOG"
+  db dec-list "$(agent_filter)" "$all"
 }
 
+# Read the global options, then run the command.
 main() {
   AGENT=aide-assistant AGENT_SET=0
   while [ $# -gt 0 ]; do
