@@ -152,7 +152,7 @@ R150	Fail scribe lint on leftover TODO or placeholder marks, table column errors
 R151	Fail scribe lint on raw HTML or on an unsafe link target.	The author must see what the renderer will neutralize.	aide-core-skill-scribe,scribe.sh,safe.lua	active		scribe/selftest
 R152	Fail scribe lint on a repeated step number, code block or long prose line.	Repeated procedures drift apart and waste the time of the reader.	aide-core-skill-scribe,scribe.sh	active		scribe/selftest
 R153	Fail scribe lint on a help document with a shell placeholder, set -e, bare exit or unmarked unsourced code.	The user pastes these blocks into an interactive shell and trusts them.	aide-core-skill-scribe,scribe.sh	active		scribe/selftest
-R154	With a ledger, fail scribe lint on citations, URLs or a Sources table that do not match the ledger.	A research claim without a matching source cannot be checked.	aide-core-skill-scribe,scribe.sh	active		
+R154	With a sources, fail scribe lint on citations, URLs or a Sources table that do not match the sources.	A research claim without a matching source cannot be checked.	aide-core-skill-scribe,scribe.sh	active		
 R155	Make scribe.sh exit 1 with a clear message when pandoc is missing, and never install it.	The user decides what is installed in the container.	aide-core-skill-scribe,scribe.sh	active		scribe/selftest
 R156	When you change a build file in repo/AIDE, update deliverables/aide-report.html: run python3 deliverables/aide-report-update.py, then edit the prose that changed. Sources in the report are HTML links.	User 2026-12-16: the report stays current and lives in deliverables (D66).	all	active		
 R157	After a commit, give the user the commit message.	The user wants to see what was committed without reading git.	all,commit.sh	retired	D67	
@@ -202,7 +202,7 @@ R200	Keep the agent and stub templates agent.md, stub-opencode.md, stub-claude.m
 R201	Use the aide-manager agent to build or change a skill, an agent or a template.	One manager owns the build workflow and its levels.	all	active		
 R202	Give every agent and skill a workflow: numbered steps that are followed in order.	The user: that is the point of AIDE; agents use the right skills in the right order every time.	skill,agent	retired	D177	
 R203	Any task that fetches or searches the web must load the aide-core-websearch skill first.	The skill picks the right research tool and keeps the method the same each time.	all	active		
-R204	Use the aide-researcher agent and the aide-researcher-skill skill for research.	One research method with a source ledger and a citation check.	all	active		
+R204	Use the aide-researcher agent and the aide-researcher-skill skill for research.	One research method with a source sources and a citation check.	all	active		
 R205	Provide an aide-reviewer agent with the skill aide-reviewer-skill.	The user wants a dedicated reviewer that any caller can start.	aide-reviewer,aide-reviewer-skill	active		
 R206	The reviewer reviews skills, agents and code against requirements.	Requirements are the agreed measure of a component.	aide-reviewer,aide-reviewer-skill	active		
 R207	The reviewer runs the linter first, then judges only what the linter cannot.	Scripts are exact and cost no model usage.	aide-reviewer,aide-reviewer-skill	active		
@@ -223,7 +223,7 @@ R221	Never read logs or TSV files yourself; run a script that prints only the sh
 R222	Reuse one method: whatever works for one skill or agent must be the way every other one does it.	The user: this is important; separate methods drift and repeat work.	all	active		
 R223	Mark each step that needs the assistant's ok as a gate in the workflow file; other steps continue without one.	The same script then gates every agent, and only where needed.	skill,agent,aide-assistant-skill-todo	retired	D165	
 R224	Report each finished step through the todo script, and wait for the assistant's ok at gate steps.	The todo script and the assistant are the gate.	agent,aide-manager,aide-assistant-skill-todo	retired	D165	
-R225	Write each research report with scribe.sh new --task in its librarian task folder, filled from research/budget.txt and ledger.tsv.	One method for every document (R222).	aide-researcher-skill,aide-researcher,scribe.sh	active		
+R225	Write each research report with scribe.sh new --task in its librarian task folder, filled from research/budget.txt and sources.tsv.	One method for every document (R222).	aide-researcher-skill,aide-researcher,scribe.sh	active		
 R226	todo.sh keeps item ids stable and treats the order of the list as the priority; the page never sorts items by id.	Saved references stay correct and the user sets the priority.	aide-assistant-skill-todo,todo.sh	retired	D165	
 R227	todo.sh shows the next N open top items (next N, focused first), the top items (list) and a tree to depth N (list -L N), so no caller pipes its output through head.	A cut pipe loses lines and can kill the run.	aide-assistant-skill-todo,todo.sh	retired	D165	
 R228	todo.sh ack removes only done items, after it filed their text, date and task records with the librarian.	A removed item must not lose information.	aide-assistant-skill-todo,todo.sh	retired	D165	

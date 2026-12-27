@@ -94,11 +94,11 @@ current() {
 # Evidence path that a finished step recorded.
 recorded() { rows | awk -F '\t' -v s="$1" '$1 == s { print $4; exit }'; }
 
-# Host names with 3 or more cited ledger sources that the sources table lacks.
+# Host names with 3 or more cited sources sources that the sources table lacks.
 new_sites() {
   rep=$(recorded 2.2)
-  led=$(dirname -- "$rep")/ledger.tsv
-  [ -f "$led" ] || return 0   # a skipped search has no ledger
+  led=$(dirname -- "$rep")/sources.tsv
+  [ -f "$led" ] || return 0   # a skipped search has no sources
   table=$(awk '/^## /{ on = 0 } /[Ss]ources by topic/{ on = 1 } on && /^\|/' "$SEARCH" | tr '[:upper:]' '[:lower:]')
   body=$(awk '/^## Sources/{ exit } { print }' "$rep")
   while IFS="$TAB" read -r id url _; do

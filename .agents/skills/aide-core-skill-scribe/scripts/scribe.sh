@@ -27,7 +27,7 @@ Usage: scribe.sh COMMAND [ARGS]
   new --task FOLDER --as KIND [--title T] [--tier T] [--model M]
                                    write FOLDER/TASK.md into an existing librarian task folder.
                                    Kind research: fills tier, model, calls and Sources from
-                                   FOLDER/research/budget.txt and ledger.tsv. TOPIC = TASK
+                                   FOLDER/research/budget.txt and sources.tsv. TOPIC = TASK
   sources TOPIC                    refresh calls, source count and Sources table from research/
   format TOPIC                     render ROOT/TOPIC.html (never edits the md)
   publish TOPIC                    copy the page to ROOT/TOPIC.d/publish/index.html
@@ -151,8 +151,8 @@ run_facts() {
 	if [ -f "$1/research/budget.txt" ]; then
 		CALLS=$(awk -F= '$1 == "used" { u = $2 } $1 == "max" { m = $2 } END { print u " of " m }' "$1/research/budget.txt")
 	fi
-	[ ! -f "$1/research/ledger.tsv" ] || NSRC=$(awk 'END { print NR }' "$1/research/ledger.tsv")
-	sources_table "$1/research/ledger.tsv" >"$WORK/src"
+	[ ! -f "$1/research/sources.tsv" ] || NSRC=$(awk 'END { print NR }' "$1/research/sources.tsv")
+	sources_table "$1/research/sources.tsv" >"$WORK/src"
 }
 
 cmd_sources() {
@@ -306,9 +306,9 @@ cmd_format() {
 	printf '%s\n' "$out"
 }
 
-# lint_source FILE SKELETON KIND LEDGER: checks on the markdown text itself.
+# lint_source FILE SKELETON KIND SOURCES: checks on the markdown text itself.
 lint_source() {
-	SC_SKEL=$2 SC_KIND=${3%%-*} SC_LEDGER=$4 awk -f "$HERE/lint.awk" "$1"
+	SC_SKEL=$2 SC_KIND=${3%%-*} SC_SOURCES=$4 awk -f "$HERE/lint.awk" "$1"
 }
 
 cmd_lint() {
@@ -325,15 +325,15 @@ cmd_lint() {
 	need_pandoc
 	workdir
 	expand "$(skeleton "$KIND")" >"$WORK/skel" || die "cannot expand the skeleton"
-	ledger="$BASE/$1.d/research/ledger.tsv"
-	[ -f "$ledger" ] || ledger="$BASE/$1.d/ledger.tsv"
-	[ -f "$ledger" ] || ledger=''
-	lint_source "$SRC" "$WORK/skel" "$KIND" "$ledger" >"$WORK/found" || die "lint failed to run"
+	sources="$BASE/$1.d/research/sources.tsv"
+	[ -f "$sources" ] || sources="$BASE/$1.d/sources.tsv"
+	[ -f "$sources" ] || sources=''
+	lint_source "$SRC" "$WORK/skel" "$KIND" "$sources" >"$WORK/found" || die "lint failed to run"
 	SCRIBE_REPORT="$WORK/ast" run_pandoc "$SRC" --output="$WORK/discard" || die "pandoc failed"
 	cat -- "$WORK/ast" >>"$WORK/found"
-	# A research run has a budget; without its ledger no citation could be checked.
-	if [ "${KIND%%-*}" = research ] && [ -z "$ledger" ] && [ -f "$BASE/$1.d/research/budget.txt" ]; then
-		echo 'line 0: LEDGER research run without research/ledger.tsv' >>"$WORK/found"
+	# A research run has a budget; without its sources no citation could be checked.
+	if [ "${KIND%%-*}" = research ] && [ -z "$sources" ] && [ -f "$BASE/$1.d/research/budget.txt" ]; then
+		echo 'line 0: SOURCES research run without research/sources.tsv' >>"$WORK/found"
 	fi
 	n=$(awk 'END { print NR }' "$WORK/found")
 	cat -- "$WORK/found"
