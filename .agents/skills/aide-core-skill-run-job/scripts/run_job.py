@@ -13,6 +13,12 @@ assistant:
       (a running, not-yet-completed step whose worker is gone: back to waiting, open run
       closed as outcome=stalled, session cleared. For a step already waiting_approval,
       use step_gate fail instead: it keeps the review and makes a redo.)
+  run_job.py failover JOB_ID --reason TEXT
+      (the job's model failed: a running or waiting job only. Puts the model on cooldown,
+      picks the next model, resets a running step, prints the new model and the launch prompt.
+      A model that failed in this job is never picked again for it.)
+  run_job.py list
+      (open jobs; a running step with no activity for 10 minutes is STALLED? with its failover command)
   run_job.py judge JOB_ID VALIDATION_ID pass|fail --judge NAME [--reason TEXT]
   run_job.py close JOB_ID
 subagent:
@@ -325,16 +331,80 @@ def reset(c, job_id, o):
                       (job_id, s['step_seq'])).fetchone()[0]
     if tries >= MAX_TRIES:
         raise Refuse('step %d already failed or reset %d times: use step_gate fail --amend, or ask the user' % (s['step_seq'], tries))
+    redo_step(c, job_id, s, reason, 'stalled')
+    return ['reset %s step %d' % (job_id, s['step_seq']), 'a worker may step_begin %s again' % job_id]
+
+
+def redo_step(c, job_id, s, reason, outcome):
+    """Close the open run of a running step with OUTCOME, reject the step and make a new waiting
+    row for it. The job goes back to waiting. Shared by step_reset and failover."""
     now = staffdb.now()
-    c.execute('UPDATE usage_runs SET ended = ?, outcome = ? WHERE step_id = ? AND ended IS NULL',
-              (now, 'stalled', s['step_id']))
+    c.execute('UPDATE usage_runs SET ended = ?, outcome = ?, error = ? WHERE step_id = ? AND ended IS NULL',
+              (now, outcome, reason if outcome != 'stalled' else '', s['step_id']))
     c.execute("UPDATE job_steps SET status = 'rejected' WHERE step_id = ?", (s['step_id'],))
     c.execute('INSERT INTO job_steps (job_id, step_seq, step, gate, status, redo_of_step_id, reason, updated) '
               'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
               (job_id, s['step_seq'], s['step'], s['gate'], 'waiting', s['step_id'], reason, now))
     c.execute("UPDATE jobs SET status = 'waiting', updated = ? WHERE job_id = ?", (now, job_id))
     log(c, job_id, 'assistant', 'reset', '%d: %s' % (s['step_seq'], reason), 'warning', step_id=s['step_id'])
-    return ['reset %s step %d' % (job_id, s['step_seq']), 'a worker may step_begin %s again' % job_id]
+
+
+def failover(c, job_id, o):
+    """The job's model failed. Never ask the assistant to edit model_cooldowns or jobs.model by hand."""
+    j = staffdb.job_row(c, job_id)
+    if j['status'] not in ('running', 'waiting'):
+        raise Refuse('job %s is %s; failover is for a running or waiting job' % (job_id, j['status']))
+    reason = line(o.get('reason', ''), 500)
+    if not reason:
+        raise Refuse('--reason is needed')
+    s = staffdb.current_step(c, job_id)
+    if s is not None and s['status'] == 'running':
+        staffdb.not_the_worker(c, job_id, except_step_id=s['step_id'])
+    else:
+        staffdb.not_the_worker(c, job_id)
+    old = j['model']
+    until = usage.cooldown(c, old, o.get('until', ''), 'failover job %s: %s' % (job_id, reason))
+    # remember the failure in this job, so the model is never picked again for it
+    if s is not None and s['status'] == 'running':
+        redo_step(c, job_id, s, 'model %s failed: %s' % (old, reason), 'failover')
+    else:
+        c.execute('INSERT INTO usage_runs (step_id, job_id, provider, model, type, difficulty, started, ended, outcome, error) '
+                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'failover', ?)",
+                  (s['step_id'] if s else None, job_id, old.split('/', 1)[0], old, j['type'], j['difficulty'],
+                   staffdb.now(), staffdb.now(), reason))
+    failed = [r['model'] for r in c.execute("SELECT DISTINCT model FROM usage_runs WHERE job_id = ? AND outcome = 'failover'",
+                                            (job_id,))]
+    try:
+        meta = json.loads(j['meta']) if j['meta'] else {}
+    except ValueError:
+        meta = {}
+    private = bool(meta.get('private')) if isinstance(meta, dict) else False
+    try:
+        model = usage.pick(c, j['type'], j['difficulty'], private, exclude=failed)[0]
+    except Refuse as e:
+        # keep the cooldown: the failure is a fact even when no model is left
+        log(c, job_id, 'assistant', 'failover', '%s failed (%s); no next model: %s' % (old, reason, e), 'error')
+        return ['cooldown set for %s until %s' % (old, until), 'no next model: %s' % e,
+                'job %s keeps model %s; ask the user' % (job_id, old)]
+    out = ['job: %s' % job_id, 'agent: %s' % j['agent'], 'model: %s' % model, '--- prompt ---',
+           prompt(job_id, line(j['title'], 200), line(j['assignment'], 4000))]
+    if usage.is_free(model):
+        refuse_pii('\n'.join(out))
+    c.execute('UPDATE jobs SET model = ?, updated = ? WHERE job_id = ?', (model, staffdb.now(), job_id))
+    log(c, job_id, 'assistant', 'failover', '%s -> %s: %s' % (old, model, reason), 'warning')
+    return ['failover: %s -> %s (%s on cooldown until %s)' % (old, model, old, until)] + out
+
+
+def listing(c):
+    """One block per open job; a stalled running step shows the failover command."""
+    me = 'python3 -I ' + shlex.quote(os.path.join(HERE, 'run_job.py'))
+    out = []
+    for j in c.execute("SELECT * FROM jobs WHERE status IN ('running', 'waiting', 'judging') ORDER BY job_id"):
+        out.append('%s [%s] model=%s %s' % (j['job_id'], j['status'], j['model'], j['title']))
+        for step_id, mins in staffdb.stalled(c, j['job_id']):
+            out.append('  STALLED? step %d: no activity for %d minutes' % (step_id, mins))
+            out.append('  %s failover %s --reason stalled' % (me, j['job_id']))
+    return out or ['no open jobs']
 
 
 def judge(c, job_id, validation_id, verdict, o):
@@ -400,7 +470,7 @@ def close(c, job_id):
 
 def main(a):
     cmd, rest = (a[0], a[1:]) if a else ('', [])
-    if cmd not in ('dispatch', 'step_begin', 'step_complete', 'step_gate', 'step_reset', 'judge', 'close') or not rest:
+    if cmd not in ('dispatch', 'step_begin', 'step_complete', 'step_gate', 'step_reset', 'failover', 'list', 'judge', 'close') or (not rest and cmd != 'list'):
         sys.stderr.write(__doc__)
         return 2
     if cmd == 'dispatch':
@@ -414,6 +484,14 @@ def main(a):
             out = dispatch(c, opts)
         print('\n'.join(out))
         return
+    if cmd == 'list':
+        if rest:
+            sys.stderr.write(__doc__)
+            return 2
+        with staffdb.transaction() as c:
+            out = listing(c)
+        print('\n'.join(out))
+        return
     job_id, rest = staffdb.check_job_id(rest[0]), rest[1:]
     with staffdb.transaction() as c:
         if cmd == 'step_begin':
@@ -424,6 +502,8 @@ def main(a):
             out = gate(c, job_id, rest[0], options(rest[1:], ('reason', 'amend')))
         elif cmd == 'step_reset':
             out = reset(c, job_id, options(rest, ('reason',), ('reason',)))
+        elif cmd == 'failover':
+            out = failover(c, job_id, options(rest, ('reason', 'until'), ('reason',)))
         elif cmd == 'judge' and len(rest) >= 2 and rest[1] in ('pass', 'fail'):
             out = judge(c, job_id, rest[0], rest[1], options(rest[2:], ('judge', 'reason')))
         elif cmd == 'close' and not rest:

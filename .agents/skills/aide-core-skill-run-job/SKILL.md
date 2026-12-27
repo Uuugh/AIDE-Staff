@@ -32,8 +32,10 @@ Words (R243, D117, R257):
 5. Check the printed prompt against the request. Start the subagent with the printed model and prompt.
 6. On `wait`, check the evidence. To pass: `step_gate JOB_ID pass`. Then resume the subagent.
    To fail: `step_gate JOB_ID fail --reason TEXT [--amend TEXT]`. It makes a new step row and keeps the old one.
-7. A subagent with no activity for 10 minutes shows `STALLED?` in `staffdb.py read`.
-   Stop it with `step_reset JOB_ID --reason stalled`, then start a new subagent.
+7. `list` shows each open job. A running step with no activity for 10 minutes shows `STALLED?` and its failover command.
+   A rate limit, a provider error, a stream error or a stall means the model failed: run `failover JOB_ID --reason TEXT`. It works on a running or waiting job. It puts the model on cooldown, picks the next model for the job's type, difficulty and private flag, resets a running step, and prints the new model and the launch prompt. Start a new subagent with them.
+   A model that failed in a job is never picked again for that job. A private job never gets a free model; a free model refuses a prompt with a secret. When no model is left it keeps the cooldown, changes nothing else and says so: ask the user.
+   Never write `model_cooldowns` or `jobs.model` by hand. Use `step_reset JOB_ID --reason TEXT` only when the model works and the worker is gone. The layers of usage are in `aide-core-skill-usage`.
 8. When every step is done the job is `judging`. Judge each requirement: `judge JOB_ID VALIDATION_ID pass|fail --judge NAME [--reason TEXT]`.
    `--judge human` is final.
 9. Score it with the rubric of aide-core-skill-usage: `usage.py record JOB_ID 1-5`. Then `close JOB_ID`.

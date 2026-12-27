@@ -536,6 +536,78 @@ auto2 = [x for x in dispatch(title='AutoPickCooldown', type='autotype') if x not
 expect('dispatch skips a model on cooldown', 0, 'model: auto/second', 'job', *auto2)
 env['AIDE_MODELS_FILE'] = fixed
 
+# --- Job 125: failover moves a failed job to the next model by code ---
+def sqlw(q):
+    c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
+    c.execute(q)
+    c.commit()
+    c.close()
+
+
+def job_of(out):
+    return out.split('job: ')[1].split()[0]
+
+
+env['AIDE_MODELS_FILE'] = write('fo.md', rung('fo/one') + rung('fo/two') + rung('fo/three'))
+fo = job_of(expect('failover job dispatched', 0, 'model: fo/one', 'job', *dispatch(type='fotype', model='fo/one', title='Fo')))
+expect('failover needs a reason', 1, '--reason', 'job', 'failover', fo)
+expect('step runs', 0, 'step 1/3', 'job', 'step_begin', fo)
+out = expect('failover moves a running job', 0, 'model: fo/two', 'job', 'failover', fo, '--reason', 'stream error')
+failed += [] if 'step_begin %s' % fo in out and '--- prompt ---' in out else ['failover did not print the launch prompt']
+failed += [] if sql("SELECT model FROM jobs WHERE job_id=%s" % fo) == [('fo/two',)] else ['jobs.model not moved']
+failed += [] if sql("SELECT COUNT(*) FROM model_cooldowns WHERE model='fo/one' AND reason LIKE '%%stream error%%'") == [(1,)] else ['no cooldown row']
+failed += [] if sql("SELECT status FROM jobs WHERE job_id=%s" % fo) == [('waiting',)] else ['running step not reset']
+failed += [] if sql("SELECT outcome FROM usage_runs WHERE job_id=%s" % fo) == [('failover',)] else ['run not marked failover']
+expect('new worker begins the same step', 0, 'step 1/3', 'job', 'step_begin', fo)
+# the first model leaves its cooldown; it is still never picked again for this job
+sqlw("DELETE FROM model_cooldowns WHERE model='fo/one'")
+expect('old model is not picked again', 0, 'model: fo/three', 'job', 'failover', fo, '--reason', 'rate limit')
+out = expect('nothing left: cooldown kept, job keeps its model', 0, 'no next model', 'job', 'failover', fo, '--reason', 'again')
+failed += [] if sql("SELECT model FROM jobs WHERE job_id=%s" % fo) == [('fo/three',)] else ['model changed with no next model']
+failed += [] if sql("SELECT COUNT(*) FROM model_cooldowns WHERE model='fo/three'") == [(1,)] else ['no cooldown for the last model']
+
+# a waiting job moves too
+env['AIDE_MODELS_FILE'] = write('fo2.md', rung('fw/one') + rung('fw/two'))
+fw = job_of(expect('waiting job dispatched', 0, 'model: fw/one', 'job', *dispatch(type='fwtype', model='fw/one', title='Fw')))
+expect('failover moves a waiting job', 0, 'model: fw/two', 'job', 'failover', fw, '--reason', 'provider error')
+# a job that is neither running nor waiting is refused
+expect('failover refuses a judging job', 1, 'running or waiting', 'job', 'failover', '1', '--reason', 'x')
+
+# a private job never gets a free model
+env['AIDE_MODELS_FILE'] = write('fo3.md', rung('pv/free', cost='free') + rung('pv/paid1') + rung('pv/paid2'))
+pv = job_of(expect('private job dispatched', 0, 'model: pv/paid1', 'job', *dispatch(type='pvtype', model='pv/paid1', private='yes', title='Pv')))
+expect('private failover picks the paid model', 0, 'model: pv/paid2', 'job', 'failover', pv, '--reason', 'error')
+expect('private failover never picks the free model', 0, 'no next model', 'job', 'failover', pv, '--reason', 'error')
+failed += [] if sql("SELECT model FROM jobs WHERE job_id=%s" % pv) == [('pv/paid2',)] else ['private job got another model']
+
+# a free model refuses a prompt with a secret; the refusal changes nothing
+env['AIDE_MODELS_FILE'] = write('fo4.md', rung('sx/paid') + rung('sx/free', cost='free'))
+sx = job_of(expect('secret job dispatched', 0, 'model: sx/paid', 'job', *dispatch(type='sxtype', model='sx/paid', title=secret)))
+expect('failover to a free model refuses a secret', 1, 'personal data or a secret', 'job', 'failover', sx, '--reason', 'error')
+failed += [] if sql("SELECT model FROM jobs WHERE job_id=%s" % sx) == [('sx/paid',)] else ['refused failover moved the model']
+failed += [] if sql("SELECT COUNT(*) FROM model_cooldowns WHERE model='sx/paid'") == [(0,)] else ['refused failover left a cooldown']
+
+# the cooldown command: explicit date, default date, bad input; shown in check
+expect('cooldown with a date', 0, 'cooldown cd/x until 2999-01-01T00:00:00Z', 'usage', 'cooldown', 'cd/x', '2999-01-01T00:00:00Z', 'rate limit')
+expect('cooldown shown in check', 0, 'cooldown cd/x until 2999-01-01T00:00:00Z: rate limit', 'usage', 'check')
+out = expect('cooldown default is the end of the UTC day', 0, 'cooldown cd/y until', 'usage', 'cooldown', 'cd/y', 'free limit')
+failed += [] if sql("SELECT until FROM model_cooldowns WHERE model='cd/y'")[0][0].endswith('T00:00:00Z') else ['default is not midnight UTC']
+expect('cooldown in the past', 1, 'past', 'usage', 'cooldown', 'cd/z', '2000-01-01T00:00:00Z', 'x')
+expect('cooldown bad time', 1, 'bad time', 'usage', 'cooldown', 'cd/z', 'tomorrow', 'x')
+expect('cooldown no reason', 1, 'reason', 'usage', 'cooldown', 'cd/z', '2999-01-01T00:00:00Z', '  ')
+
+# list: a silent running step is STALLED? and shows its failover command
+env['AIDE_MODELS_FILE'] = write('fo5.md', rung('ls/one') + rung('ls/two'))
+ls = job_of(expect('list job dispatched', 0, 'model: ls/one', 'job', *dispatch(type='lstype', model='ls/one', title='Ls')))
+expect('list job begins', 0, 'step 1/3', 'job', 'step_begin', ls)
+out = expect('list: a fresh run is not stalled', 0, 'ls/one', 'job', 'list')
+failed += [] if 'STALLED' not in out else ['list flagged a fresh run']
+sqlw("UPDATE job_steps SET updated='2020-01-01T00:00:00Z' WHERE job_id=%s AND status='running'" % ls)
+out = expect('list: an old silent run is stalled', 0, 'STALLED? step', 'job', 'list')
+failed += [] if 'failover %s --reason stalled' % ls in out else ['list did not print the failover command']
+expect('list takes no arguments', 2, 'run_job.py', 'job', 'list', 'x')
+env['AIDE_MODELS_FILE'] = fixed
+
 if failed:
     print('FAILED %d of %d' % (len(failed), len(failed) + passed))
     for f in failed:
