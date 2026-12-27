@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Known results and attacks for run_job.py / staffdb_v2.py / usage.py. Run: sh test-run-job.sh"""
+import datetime
 import os
 import sqlite3
 import subprocess
@@ -672,6 +673,7 @@ expect('new worker begins the same step', 0, 'step 1/3', 'job', 'step_begin', fo
 # the first model leaves its cooldown; it is still never picked again for this job
 sqlw("DELETE FROM model_cooldowns WHERE model='fo/one'")
 expect('old model is not picked again', 0, 'model: fo/three', 'job', 'failover', fo, '--reason', 'rate limit')
+run('job', 'step_begin', fo)   # fo/three starts its run first: a second move needs that (see the refusal test below)
 out = expect('nothing left: cooldown kept, job keeps its model', 0, 'no next model', 'job', 'failover', fo, '--reason', 'again')
 failed += [] if sql("SELECT model FROM jobs WHERE job_id=%s" % fo) == [('fo/three',)] else ['model changed with no next model']
 failed += [] if sql("SELECT COUNT(*) FROM model_cooldowns WHERE model='fo/three'") == [(1,)] else ['no cooldown for the last model']
@@ -687,6 +689,7 @@ expect('failover refuses a judging job', 1, 'running or waiting', 'job', 'failov
 env['AIDE_MODELS_FILE'] = write('fo3.md', rung('pv/free', cost='free') + rung('pv/paid1') + rung('pv/paid2'))
 pv = job_of(expect('private job dispatched', 0, 'model: pv/paid1', 'job', *dispatch(type='pvtype', model='pv/paid1', private='yes', title='Pv')))
 expect('private failover picks the paid model', 0, 'model: pv/paid2', 'job', 'failover', pv, '--reason', 'error')
+run('job', 'step_begin', pv)   # pv/paid2 starts its run before any second move
 expect('private failover never picks the free model', 0, 'no next model', 'job', 'failover', pv, '--reason', 'error')
 failed += [] if sql("SELECT model FROM jobs WHERE job_id=%s" % pv) == [('pv/paid2',)] else ['private job got another model']
 
@@ -745,6 +748,116 @@ sqlw("INSERT INTO usage_runs (step_id, job_id, started, ended) SELECT step_id, j
 out = expect('audit: only the waiting next step is left', 1, 'NO-BEGIN job %s step 2' % au, 'job', 'audit')
 failed += [] if 'NO-RUN' not in out and 'OPEN-RUN' not in out else ['audit kept a fixed problem: ' + out]
 env['AIDE_STATE_DIR'] = real_state
+
+# --- Job 217: a step held by a dead session is released by step_release; a busy holder is refused; the job's
+# state is printed; a second failover waits for the model it moved to; a wrong cooldown can be cleared ---
+# OpenCode's turn record: ses_busy is in a turn, ses_dead's turn ended (interrupted), ses_nobody has no record.
+hold_db = os.path.join(tmp, 'hold.db')
+hc = sqlite3.connect(hold_db)
+hc.execute('CREATE TABLE session_v2 (id TEXT, tokens_input INT, tokens_output INT, tokens_reasoning INT, '
+           'tokens_cache_read INT, tokens_cache_write INT, time_busy INT, time_idle INT, idle_outcome TEXT)')
+hc.execute('CREATE TABLE session_message (session_id TEXT, time_updated INT)')
+hc.executemany('INSERT INTO session_v2 (id, time_busy, time_idle, idle_outcome) VALUES (?, ?, ?, ?)',
+               [('ses_busy', 1000, None, None), ('ses_dead', 1000, 2000, 'interrupted')])
+hc.commit()
+hc.close()
+env['AIDE_OPENCODE_DB'] = hold_db
+env['AIDE_MODELS_FILE'] = fixed
+ASST = 'ses_asst'   # the assistant: a session that never worked on these jobs
+
+
+# The job number from the output of dispatch, so that the next command can name it.
+def job_id_of(out):
+    return out.split('job: ')[1].split()[0]
+
+
+# Run one write on the scratch staff.db of this test, with its arguments.
+def sql_do(q, args=()):
+    c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
+    c.execute(q, args)
+    c.commit()
+    c.close()
+
+
+hsteps = write('hold2.txt', 'Step one\nStep two\n')
+
+# a busy holder: its step is not released, by anyone
+bj = job_id_of(expect('busy: dispatch', 0, 'model:', 'job', *dispatch(title='Busy', steps=hsteps)))
+expect('busy: the holder begins step 1', 0, 'step 1/2', 'job', 'step_begin', bj, sid='ses_busy')
+expect('busy: the assistant cannot release it', 1, 'is busy', 'job', 'step_release', bj, '--reason', 'try', sid=ASST)
+expect('busy: the holder cannot release its own step', 1, 'is busy', 'job', 'step_release', bj, '--reason', 'try', sid='ses_busy')
+failed += [] if sql("SELECT status, session_id FROM job_steps WHERE job_id=%s AND step_seq=1 ORDER BY step_id DESC LIMIT 1" % bj) \
+    == [('running', 'ses_busy')] else ['a refused release changed the step']
+
+# a dead holder: step 1 done, step 2 begun, then the turn ended without step_complete
+dj = job_id_of(expect('dead: dispatch', 0, 'model:', 'job', *dispatch(title='Dead', steps=hsteps)))
+expect('dead: holder begins step 1', 0, 'step 1/2', 'job', 'step_begin', dj, sid='ses_dead')
+expect('dead: holder completes step 1, with evidence', 0, 'continue', 'job', 'step_complete', dj, '--note', 'wrote a.txt',
+       '--evidence', evid, sid='ses_dead')
+expect('dead: holder begins step 2, then its turn ends', 0, 'step 2/2', 'job', 'step_begin', dj, sid='ses_dead')
+expect('dead: the assistant cannot complete it: the refusal names the release', 1, 'step_release', 'job',
+       'step_complete', dj, '--note', 'x', sid=ASST)
+expect('dead: a new step_begin is refused with the release', 1, 'step_release', 'job', 'step_begin', dj, sid=ASST)
+
+# the attempt limit: two resets are under it, the third is refused, and the refusal names the release
+expect('dead: reset 1 (under the limit)', 0, 'state of job %s so far' % dj, 'job', 'step_reset', dj, '--reason', 'first', sid=ASST)
+expect('dead: the holder begins again', 0, 'step 2/2', 'job', 'step_begin', dj, sid='ses_dead')
+expect('dead: reset 2 (under the limit)', 0, 'reset %s step 2' % dj, 'job', 'step_reset', dj, '--reason', 'second', sid=ASST)
+expect('dead: the holder begins a third time', 0, 'step 2/2', 'job', 'step_begin', dj, sid='ses_dead')
+expect('dead: reset 3 is refused, and names the release', 1, 'step_release', 'job', 'step_reset', dj, '--reason', 'third', sid=ASST)
+expect('dead: release needs a reason', 1, '--reason is needed', 'job', 'step_release', dj, sid=ASST)
+out = expect('dead: the idle holder is released past the limit', 0, 'released %s step 2' % dj, 'job', 'step_release', dj,
+             '--reason', 'worker interrupted before step_complete', sid=ASST)
+failed += [] if all(x in out for x in ('state of job %s so far' % dj, 'wrote a.txt', 'continue this step 2', ' M f.txt')) \
+    else ['release did not print the state of the job: ' + out]
+row = sql("SELECT status, reason FROM job_steps WHERE job_id=%s AND step_seq=2 ORDER BY step_id DESC LIMIT 1" % dj)[0]
+failed += [] if row[0] == 'waiting' and row[1] == ('released: holder session ses_dead is idle (last turn interrupted): '
+                                                    'worker interrupted before step_complete') \
+    else ['the released step row does not keep the reason: %r' % (row,)]
+failed += [] if sql("SELECT outcome FROM usage_runs WHERE job_id=%s ORDER BY run_id DESC LIMIT 1" % dj) == [('released',)] \
+    else ['the held run was not closed as released']
+failed += [] if sql("SELECT COUNT(*) FROM job_history WHERE job_id=%s AND event='release'" % dj) == [(1,)] else ['no history entry for the release']
+failed += [] if sql("SELECT status FROM jobs WHERE job_id=%s" % dj) == [('waiting',)] else ['the job is not waiting after the release']
+expect('dead: nothing running after the release', 1, 'is waiting', 'job', 'step_release', dj, '--reason', 'again', sid=ASST)
+expect('dead: a new worker begins the released step, which says why', 0, 'it failed before: released', 'job', 'step_begin', dj, sid='ses_new')
+expect('dead: the new worker completes the last step', 0, 'is judging', 'job', 'step_complete', dj, '--note', 'done', sid='ses_new')
+
+# a holder with no turn record is not released: the tool cannot tell that it is gone
+uj = job_id_of(expect('unknown: dispatch', 0, 'model:', 'job', *dispatch(title='Unknown', steps=hsteps)))
+expect('unknown: the holder begins', 0, 'step 1/2', 'job', 'step_begin', uj, sid='ses_nobody')
+expect('unknown: the holder is not released', 1, 'cannot tell', 'job', 'step_release', uj, '--reason', 'x', sid=ASST)
+
+# a failover prints the state; a second failover waits until the model it moved to has started a run
+env['AIDE_MODELS_FILE'] = write('dr.md', rung('dr/one') + rung('dr/two') + rung('dr/three'))
+dr = job_id_of(expect('double: dispatch on dr/one', 0, 'model: dr/one', 'job', *dispatch(type='drtype', model='dr/one', title='Double', steps=hsteps)))
+out = expect('double: first failover moves to dr/two, with the state', 0, 'model: dr/two', 'job', 'failover', dr, '--reason', 'stream error')
+failed += [] if 'state of job %s so far' % dr in out and '--- prompt ---' in out else ['failover printed no state: ' + out]
+out = expect('double: a second failover is refused until dr/two starts a run', 1, 'has not started a run', 'job', 'failover', dr, '--reason', 'again')
+failed += [] if 'Launch the prompt that the failover printed, on dr/two' in out and 'step_begin %s' % dr in out else ['the refusal does not say what to do: ' + out]
+failed += [] if sql("SELECT COUNT(*) FROM model_cooldowns WHERE model='dr/two'") == [(0,)] else ['the refused failover put dr/two on cooldown']
+failed += [] if sql("SELECT model FROM jobs WHERE job_id=%s" % dr) == [('dr/two',)] else ['the refused failover moved the job']
+run('job', 'step_begin', dr)   # dr/two starts its run
+expect('double: once dr/two has started, the next failover is allowed', 0, 'model: dr/three', 'job', 'failover', dr, '--reason', 'timeout')
+
+# usage clear: a wrong cooldown is removed, logged; a model that really failed today keeps its cooldown
+env['AIDE_MODELS_FILE'] = fixed
+expect('clear: cooldown set', 0, 'cooldown cl/x until', 'usage', 'cooldown', 'cl/x', '2999-01-01T00:00:00Z', 'rate limit')
+expect('clear: --reason is needed', 2, 'usage.py', 'usage', 'clear', 'cl/x')
+expect('clear: a model with no cooldown is refused', 1, 'has no cooldown', 'usage', 'clear', 'cl/none', '--reason', 'x')
+now_ = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')   # the stored UTC form
+sql_do("INSERT INTO usage_runs (step_id, job_id, provider, model, type, difficulty, started, ended, outcome, error) "
+       "VALUES (NULL, ?, 'cl', 'cl/bad', 'x', 1, ?, ?, 'failover', 'cl/bad: payment required (billing)')", (dj, now_, now_))
+sql_do("INSERT OR REPLACE INTO model_cooldowns (model, until, reason) VALUES ('cl/bad', '2999-01-01T00:00:00Z', 'failover')")
+expect('clear: a model that really failed today keeps its cooldown', 1, 'really failed', 'usage', 'clear', 'cl/bad', '--reason', 'not wrong')
+sql_do("INSERT INTO usage_runs (step_id, job_id, provider, model, type, difficulty, started, ended, outcome, error) "
+       "VALUES (NULL, ?, 'cl', 'cl/haiku', 'x', 1, ?, ?, 'failover', 'cl/other: payment required (billing error)')", (dj, now_, now_))
+sql_do("INSERT OR REPLACE INTO model_cooldowns (model, until, reason) VALUES ('cl/haiku', '2999-01-01T00:00:00Z', 'failover job 215')")
+expect('clear: a wrong cooldown is removed, with the reason', 0, 'cooldown cl/haiku cleared', 'usage', 'clear', 'cl/haiku',
+       '--reason', 'billing error of cl/other, not of this model')
+failed += [] if sql("SELECT COUNT(*) FROM model_cooldowns WHERE model='cl/haiku'") == [(0,)] else ['the cooldown is still there']
+failed += [] if sql("SELECT text FROM job_history WHERE event='cooldown-clear' ORDER BY history_id DESC LIMIT 1") \
+    and 'billing error of cl/other' in sql("SELECT text FROM job_history WHERE event='cooldown-clear' ORDER BY history_id DESC LIMIT 1")[0][0] \
+    else ['the clear is not in the history']
 
 if failed:
     print('FAILED %d of %d' % (len(failed), len(failed) + passed))

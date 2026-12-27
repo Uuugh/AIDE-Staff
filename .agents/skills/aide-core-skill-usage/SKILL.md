@@ -17,6 +17,7 @@ The tool is `scripts/usage.py`; start it with `python3 -I` and a command from th
 | `check PROVIDER WINDOW PCT_LEFT [RESETS_AT]` | Records a reading. |
 | `pick TYPE DIFFICULTY` | Best scored quality, then the cheaper model; else the order in `usage-ladder.md`. |
 | `cooldown MODEL [UNTIL] REASON` | Skips MODEL until UNTIL (like 2026-12-28T00:00:00Z; default the end of the UTC day). `check` lists the active ones. |
+| `clear MODEL --reason TEXT` | Removes a wrong cooldown, logged in the history with the reason. Refused when MODEL's own failure is recorded in a job today (its failure text names the model). |
 | `record JOB_ID 1-5` | Scores a job after its last step. |
 
 Layers (D155). Each layer reads only the one below it:
@@ -26,7 +27,7 @@ Layers (D155). Each layer reads only the one below it:
 3. Tables in staff.db hold the dated facts: `usage_readings`, `model_cooldowns`, `usage_runs`. Call counts come from OpenCode's database.
 4. Estimates are views over those tables (`usage_estimates`).
 
-Only `cooldown` writes `model_cooldowns` (D152). Reason: one writer keeps the dates in one place. To move a failed job to the next model use `run_job.py failover` (skill `aide-core-skill-run-job`), not `cooldown` by hand.
+Only `cooldown` and `clear` write `model_cooldowns` (D152). Reason: one writer keeps the dates in one place. To move a failed job to the next model use `run_job.py failover` (skill `aide-core-skill-run-job`), not `cooldown` by hand.
 | `schedule` | Plans the backlog: each job gets the cheapest model that still fits. Writes nothing. See `references/scheduler.md`. |
 
 `dispatch` calls `pick` itself. The assistant never runs `check` or `pick` before a dispatch and never passes `--model` (D151, R258). After a quota error, mark `usage-ladder.md` and `usage-errors.md`, then dispatch again.

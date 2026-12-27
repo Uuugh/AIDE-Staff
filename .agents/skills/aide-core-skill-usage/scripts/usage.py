@@ -4,6 +4,7 @@
 usage: usage.py check [PROVIDER WINDOW PCT_LEFT [RESETS_AT]]   record a reading, or show all
        usage.py pick TYPE DIFFICULTY [--private]   (private: never a free model)
        usage.py record JOB_ID QUALITY(1-5)
+       usage.py clear MODEL --reason TEXT   remove a wrong cooldown (logged); refused if MODEL really failed today
        usage.py schedule   predictive: assign each backlog job the cheapest model that still fits
 Exit: 0 ok, 1 refused or store error, 2 usage error.
 """
@@ -238,6 +239,39 @@ def cooldown(c, model, until, reason):
     return until
 
 
+def failed_today(c, model):
+    """The first failure of MODEL recorded in a job today (UTC), or ''. A failure counts when its text names the
+    model: a failover row written for another model's error (Job 215: haiku, billing of sambanova) is not this
+    model's failure, so its cooldown can be cleared."""
+    short = model.split('/', 1)[-1]
+    today = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
+    rows = c.execute("SELECT outcome, error FROM usage_runs WHERE model = ? AND started LIKE ? "
+                     "AND outcome IN ('failover', 'error', 'rate_limit', 'overload')", (model, today + '%')).fetchall()
+    for r in rows:
+        if short and short in (r['error'] or ''):
+            return '%s: %s' % (r['outcome'], r['error'])
+    return ''
+
+
+def clear(c, model, reason):
+    """Remove the cooldown of MODEL, logged with the reason. Refused when no cooldown exists, or when MODEL really
+    failed in a job today: that cooldown stands until its own time. Returns the cooldown that was removed."""
+    model, reason = staffdb.line(model, 200), staffdb.line(reason, 500)
+    if not model:
+        raise staffdb.Refuse('model is empty')
+    if not reason:
+        raise staffdb.Refuse('--reason is needed: say why the cooldown is wrong')
+    row = c.execute('SELECT until FROM model_cooldowns WHERE model = ?', (model,)).fetchone()
+    if row is None:
+        raise staffdb.Refuse('%s has no cooldown' % model)
+    fail = failed_today(c, model)
+    if fail:
+        raise staffdb.Refuse('%s really failed in a job today (%s): its cooldown stands until %s' % (model, fail, row['until']))
+    c.execute('DELETE FROM model_cooldowns WHERE model = ?', (model,))
+    staffdb.log(c, None, 'usage', 'cooldown-clear', '%s cleared (was until %s): %s' % (model, row['until'], reason), 'warning')
+    return row['until']
+
+
 def pick(c, type_, difficulty, private=False, exclude=()):
     """(model, why). Best scored quality for this type and difficulty, then the cheaper (earlier) ladder entry, else the ladder.
     exclude: models that are never picked (a model that already failed in this job)."""
@@ -403,6 +437,10 @@ def main(a):
         with staffdb.transaction() as c:
             until = cooldown(c, a[1], until, reason)
         print('cooldown %s until %s' % (a[1], until))
+    elif a[:1] == ['clear'] and len(a) == 4 and a[2] == '--reason':
+        with staffdb.transaction() as c:
+            was = clear(c, a[1], a[3])
+        print('cooldown %s cleared (was until %s)' % (a[1], was))
     elif a[:1] == ['record'] and len(a) == 3:
         with staffdb.transaction() as c:
             record(c, a[1], a[2])

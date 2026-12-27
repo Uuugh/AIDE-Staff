@@ -204,6 +204,27 @@ def last_activity(sid):
     return row[0] / 1000 if row and row[0] else None
 
 
+def holder_state(sid):
+    """(state, outcome) of an OpenCode session: 'busy' while it is in a turn, 'idle' when its last turn ended
+    (outcome: succeeded, failed or interrupted), 'unknown' when OpenCode has no turn record for it. Read only."""
+    path = opencode_db()
+    if not sid or not os.path.isfile(path):
+        return 'unknown', ''
+    try:
+        c = sqlite3.connect('file:%s?mode=ro' % path, uri=True, timeout=5)
+        try:
+            row = c.execute('SELECT time_busy, time_idle, idle_outcome FROM session_v2 WHERE id = ?', (sid,)).fetchone()
+        finally:
+            c.close()
+    except sqlite3.Error:
+        return 'unknown', ''
+    if row is None or row[0] is None:   # no session, or it never ran a turn
+        return 'unknown', ''
+    if row[1] is None or row[1] < row[0]:   # a turn started and has not ended
+        return 'busy', ''
+    return 'idle', row[2] or ''
+
+
 def line(text, limit=4000):
     """One stored line: no control characters, bounded."""
     return re.sub(r'[\x00-\x1f\x7f]+', ' ', text or '').strip()[:limit]

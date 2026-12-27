@@ -13,10 +13,14 @@ assistant:
       (a running, not-yet-completed step whose worker is gone: back to waiting, open run
       closed as outcome=stalled, session cleared. For a step already waiting_approval,
       use step_gate fail instead: it keeps the review and makes a redo.)
+  run_job.py step_release JOB_ID --reason TEXT
+      (a running step whose holder session is idle: its turn ended without step_complete. Back to waiting, with
+      the reason in the new step row and in the history. Refuses a busy or unknown holder. Not limited by the 3 tries.)
   run_job.py failover JOB_ID --reason TEXT
       (the job's model failed: a running or waiting job only. Puts the model on cooldown,
-      picks the next model, resets a running step, prints the new model and the launch prompt.
-      A model that failed in this job is never picked again for it.)
+      picks the next model, resets a running step, prints the new model and the launch prompt with the job's
+      state so far. A model that failed in this job is never picked again for it. Refused while the model it
+      moved to has not started a run.)
   run_job.py list
       (open jobs; a running step with no activity for 10 minutes is STALLED? with its failover command)
   run_job.py audit
@@ -111,7 +115,9 @@ def review_model_for(c, o, type_, difficulty, worker_model, private):
         raise Refuse('no other model than %s is left for the reviewer: %s' % (worker_model, e))
 
 
-def prompt(job_id, title, assignment=''):
+def prompt(job_id, title, assignment='', state=()):
+    """The launch prompt a worker is given. state: the job's state so far (job_state), so that a new worker
+    starts from it and does not redo the done steps."""
     me = shlex.quote(os.path.join(HERE, 'run_job.py'))
     base = os.environ.get('AIDE_STATE_DIR')
     run = ('AIDE_STATE_DIR=%s ' % shlex.quote(base) if base else '') + 'python3 -I ' + me
@@ -124,7 +130,9 @@ def prompt(job_id, title, assignment=''):
         '2. Do the step it prints.',
         '3. Run: %s step_complete %s --note "what you did" --evidence PATH' % (run, job_id),
         '4. continue: go to 1. wait or done: return what it printed, and stop.',
-        'Never run step_gate, judge or close: only the assistant does.'])
+        'Never run step_gate, judge or close: only the assistant does.'] + (
+        ['This job was handed to you part way. The state so far is below. Do not redo a done step;',
+         'continue the step named there, from the worktree it names.'] + list(state) if state else []))
 
 
 def review_prompt(job_id, title):
@@ -163,6 +171,101 @@ def enter_judging(c, job_id, now):
 
 def quota_of(o):
     return usage.pct(o['quota']) if 'quota' in o else None
+
+
+MAIN_BRANCH = 'main'   # a job works on its own task branch, never on main (R243)
+
+
+def git_out(cwd, *args):
+    """Output lines of one read-only git command in cwd, or None when it fails. No optional locks: nothing is written."""
+    try:
+        p = subprocess.run(['git', '-C', cwd, '--no-optional-locks', *args], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return p.stdout.splitlines() if p.returncode == 0 else None
+
+
+def where_am_i(cwd):
+    """(worktree, branch) of cwd when cwd is a job's branch, not main; None otherwise."""
+    top, br = git_out(cwd, 'rev-parse', '--show-toplevel'), git_out(cwd, 'rev-parse', '--abbrev-ref', 'HEAD')
+    if not top or not br:
+        return None
+    branch = br[0].strip()
+    if branch in ('', 'HEAD', MAIN_BRANCH):
+        return None
+    return top[0], branch
+
+
+def remember_place(c, step_id):
+    """Write the worktree and branch of this folder into the step's meta, so that a failover or a release can show
+    the work so far. A folder on main is not recorded: a job never works there."""
+    found = where_am_i(os.getcwd())
+    if found is None:
+        return
+    row = c.execute('SELECT meta FROM job_steps WHERE step_id = ?', (step_id,)).fetchone()
+    meta = json.loads(row['meta']) if row and row['meta'] else {}
+    meta.update(worktree=found[0], branch=found[1])
+    c.execute('UPDATE job_steps SET meta = ? WHERE step_id = ?', (json.dumps(meta), step_id))
+
+
+def job_place(c, job_id):
+    """(worktree, branch) that the job's latest step recorded, or None."""
+    for r in c.execute('SELECT meta FROM job_steps WHERE job_id = ? ORDER BY step_id DESC', (job_id,)):
+        meta = json.loads(r['meta']) if r['meta'] else {}
+        if meta.get('worktree'):
+            return meta['worktree'], meta.get('branch', '')
+    return None
+
+
+def git_block(title, lines):
+    """A titled list of git lines, with the two plain answers: none, or git could not run."""
+    if lines is None:
+        return [title, '  git could not run here']
+    return [title] + (['  ' + x for x in lines] or ['  none'])
+
+
+def job_state(c, job_id):
+    """The job so far, from staff.db and git, read only: where the work is, its commits and uncommitted files,
+    each done step with its note and evidence, the step to continue with its reason, and the last failover."""
+    out = ['state of job %s so far (read only):' % job_id]
+    place = job_place(c, job_id)
+    if place is None:
+        out.append('worktree: none recorded (no step has run in a job branch)')
+    else:
+        wt, branch = place
+        out.append('worktree: %s  branch: %s' % (wt, branch))
+        if not os.path.isdir(wt):
+            out.append('  the worktree folder is missing')
+        else:
+            out += git_block('commits on the branch (git log %s..HEAD):' % MAIN_BRANCH,
+                             git_out(wt, 'log', '--format=%h %s', '%s..HEAD' % MAIN_BRANCH))
+            out += git_block('uncommitted (git status --short):', git_out(wt, 'status', '--short'))
+    # the latest done row of each work step: its note and evidence
+    last_done = {}
+    for r in staffdb.steps_of(c, job_id):
+        if r['status'] == 'done' and r['role'] == 'work':
+            last_done[r['step_seq']] = r
+    out.append('done steps (do not redo them):')
+    out += ['  step %d: %s%s' % (seq, line(r['output'], 300), ' [evidence: %s]' % r['evidence'] if r['evidence'] else '')
+            for seq, r in sorted(last_done.items())] or ['  none']
+    s = staffdb.current_step(c, job_id)
+    if s is None:
+        out.append('no step is open')
+    else:
+        out.append('continue this step %d [%s]: %s' % (s['step_seq'], s['role'], s['step']))
+        if s['reason']:
+            out.append('it failed before, reason: %s' % s['reason'])
+    fo = c.execute("SELECT model, error FROM usage_runs WHERE job_id = ? AND outcome = 'failover' "
+                   'ORDER BY run_id DESC LIMIT 1', (job_id,)).fetchone()
+    if fo is not None:
+        out.append('last failover: %s: %s' % (fo['model'], line(fo['error'], 300)))
+    return out
+
+
+def held_by_idle(job_id, s, outcome):
+    """The refusal for a step held by a session whose turn has ended: the one way out is the release command."""
+    return ('step %d is held by session %s, which is idle (last turn %s): the assistant releases it with '
+            'step_release %s --reason TEXT' % (s['step_seq'], s['session_id'], outcome or 'ended', job_id))
 
 
 def mark_private(c, job_id, is_private):
@@ -261,6 +364,10 @@ def begin(c, job_id, o):
         raise Refuse('job %s has no open step' % job_id)
     if s['status'] == 'waiting_approval':
         raise Refuse('step %d waits for the assistant' % s['step_seq'])
+    if s['status'] == 'running' and s['session_id'] and s['session_id'] != staffdb.session():
+        state, outcome = staffdb.holder_state(s['session_id'])
+        if state == 'idle':   # the holder's turn ended without step_complete: a dead hold, released by the assistant
+            raise Refuse(held_by_idle(job_id, s, outcome))
     if (s['role'] == 'review') != (j['status'] == 'judging'):
         raise Refuse('the review step starts after the last step is done' if s['role'] == 'review'
                      else 'job %s is judging; only the reviewer works now' % job_id)
@@ -273,6 +380,7 @@ def begin(c, job_id, o):
     if s['status'] == 'waiting':
         c.execute("UPDATE job_steps SET status = 'running', session_id = ?, updated = ? WHERE step_id = ?",
                   (staffdb.session(), staffdb.now(), s['step_id']))
+        remember_place(c, s['step_id'])
         c.execute('INSERT INTO usage_runs (step_id, job_id, provider, model, type, difficulty, started, cost_pct, '
                   'session_id, tok_start) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                   (s['step_id'], job_id, j['model'].split('/', 1)[0], j['model'], j['type'], j['difficulty'],
@@ -293,7 +401,12 @@ def complete(c, job_id, o):
         raise Refuse('step is not running; run step_begin first')
     run = c.execute('SELECT session_id FROM usage_runs WHERE step_id = ? AND ended IS NULL', (s['step_id'],)).fetchone()
     if run and run['session_id'] and staffdb.session() and run['session_id'] != staffdb.session():
-        raise Refuse('another session works on this step; the assistant can stop it with step_gate fail')
+        state, outcome = staffdb.holder_state(run['session_id'])
+        if state == 'idle':
+            raise Refuse('another session works on this step, and it is idle (last turn %s): the assistant releases '
+                         'it with step_release %s --reason TEXT' % (outcome or 'ended', job_id))
+        raise Refuse('another session works on this step (%s): wait for it, or the assistant stops it with step_reset'
+                     % state)
     note, evidence = line(o['note'], 500), line(o.get('evidence', ''), 500)
     if not note:
         raise Refuse('--note is empty')
@@ -301,6 +414,7 @@ def complete(c, job_id, o):
         raise Refuse('no such evidence: %s' % evidence)
     evidence = os.path.abspath(evidence) if evidence else ''
     now = staffdb.now()
+    remember_place(c, s['step_id'])
     end_quota = quota_of(o)
     # cost = quota spent = start minus end; unknown (NULL) unless both readings exist
     c.execute('UPDATE usage_runs SET ended = ?, '
@@ -378,23 +492,53 @@ def reset(c, job_id, o):
     tries = c.execute('SELECT COUNT(*) FROM job_steps WHERE job_id = ? AND step_seq = ?',
                       (job_id, s['step_seq'])).fetchone()[0]
     if tries >= MAX_TRIES:
-        raise Refuse('step %d already failed or reset %d times: use step_gate fail --amend, or ask the user' % (s['step_seq'], tries))
+        raise Refuse('step %d already failed or reset %d times: use step_gate fail --amend, or ask the user; '
+                     'if its holder session is idle, step_release %s --reason TEXT releases it' % (s['step_seq'], tries, job_id))
     redo_step(c, job_id, s, reason, 'stalled')
-    return ['reset %s step %d' % (job_id, s['step_seq']), 'a worker may step_begin %s again' % job_id]
+    return ['reset %s step %d' % (job_id, s['step_seq']), 'a worker may step_begin %s again' % job_id] + job_state(c, job_id)
 
 
-def redo_step(c, job_id, s, reason, outcome):
+def release(c, job_id, o):
+    """Release a running step whose holder session is idle: its turn ended without step_complete, so no worker is
+    left to finish it. Refuses a busy or unknown holder. The attempt limit does not apply here: the work of the dead
+    holder is not an attempt the job chose. The reason is kept in the new step row and in the history."""
+    j = staffdb.job_row(c, job_id)
+    if j['status'] not in ('running', 'judging'):
+        raise Refuse('job %s is %s: only a running or judging job has a held step' % (job_id, j['status']))
+    s = staffdb.current_step(c, job_id)
+    if s is None or s['status'] != 'running':
+        raise Refuse('no running step of job %s to release' % job_id)
+    holder = s['session_id'] or ''
+    if not holder:
+        raise Refuse('step %d has no holder session on record: nothing to release by session; use step_reset' % s['step_seq'])
+    staffdb.not_the_worker(c, job_id, except_step_id=s['step_id'])
+    reason = line(o.get('reason', ''), 300)
+    if not reason:
+        raise Refuse('--reason is needed')
+    state, outcome = staffdb.holder_state(holder)
+    if state == 'busy':
+        raise Refuse('holder session %s is busy: it still works on step %d; wait for it' % (holder, s['step_seq']))
+    if state == 'unknown':
+        raise Refuse('cannot tell whether holder session %s is gone: OpenCode has no turn record for it' % holder)
+    text = line('released: holder session %s is idle (last turn %s): %s' % (holder, outcome or 'ended', reason), 500)
+    redo_step(c, job_id, s, text, 'released', event='release')
+    return ['released %s step %d' % (job_id, s['step_seq']), 'a worker may step_begin %s again' % job_id] + job_state(c, job_id)
+
+
+def redo_step(c, job_id, s, reason, outcome, event='reset'):
     """Close the open run of a running step with OUTCOME, reject the step and make a new waiting
-    row for it. The job goes back to waiting. Shared by step_reset and failover."""
+    row for it, with the reason in that row. The job goes back to waiting, or to judging for the review
+    step. Shared by step_reset, failover and step_release."""
     now = staffdb.now()
     c.execute('UPDATE usage_runs SET ended = ?, outcome = ?, error = ? WHERE step_id = ? AND ended IS NULL',
               (now, outcome, reason if outcome != 'stalled' else '', s['step_id']))
     c.execute("UPDATE job_steps SET status = 'rejected' WHERE step_id = ?", (s['step_id'],))
-    c.execute('INSERT INTO job_steps (job_id, step_seq, step, gate, status, redo_of_step_id, reason, updated) '
-              'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-              (job_id, s['step_seq'], s['step'], s['gate'], 'waiting', s['step_id'], reason, now))
-    c.execute("UPDATE jobs SET status = 'waiting', updated = ? WHERE job_id = ?", (now, job_id))
-    log(c, job_id, 'assistant', 'reset', '%d: %s' % (s['step_seq'], reason), 'warning', step_id=s['step_id'])
+    c.execute('INSERT INTO job_steps (job_id, step_seq, step, gate, status, redo_of_step_id, reason, updated, role) '
+              'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+              (job_id, s['step_seq'], s['step'], s['gate'], 'waiting', s['step_id'], reason, now, s['role']))
+    back = 'judging' if s['role'] == 'review' else 'waiting'
+    c.execute('UPDATE jobs SET status = ?, updated = ? WHERE job_id = ?', (back, now, job_id))
+    log(c, job_id, 'assistant', event, '%d: %s' % (s['step_seq'], reason), 'warning', step_id=s['step_id'])
 
 
 def failover(c, job_id, o):
@@ -410,6 +554,17 @@ def failover(c, job_id, o):
         staffdb.not_the_worker(c, job_id, except_step_id=s['step_id'])
     else:
         staffdb.not_the_worker(c, job_id)
+    # A job moved by a failover to a model that has not started a run yet is not failed again: the failure
+    # was not that model's, and a second move on the same step only burns another model (Job 215: haiku).
+    moved = c.execute("SELECT run_id FROM usage_runs WHERE job_id = ? AND outcome = 'failover' "
+                      'ORDER BY run_id DESC LIMIT 1', (job_id,)).fetchone()
+    if moved is not None and not c.execute('SELECT 1 FROM usage_runs WHERE job_id = ? AND model = ? AND run_id > ? '
+                                           "AND outcome IS NOT 'failover'", (job_id, j['model'], moved['run_id'])).fetchone():
+        raise Refuse('job %s was moved to %s by a failover, and %s has not started a run: do not fail over again. '
+                     'Launch the prompt that the failover printed, on %s; its step_begin starts the run.\n'
+                     '--- prompt ---\n%s' % (job_id, j['model'], j['model'], j['model'],
+                                            prompt(job_id, line(j['title'], 200), line(j['assignment'], 4000),
+                                                   job_state(c, job_id))))
     old = j['model']
     until = usage.cooldown(c, old, o.get('until', ''), 'failover job %s: %s' % (job_id, reason))
     # remember the failure in this job, so the model is never picked again for it
@@ -435,7 +590,7 @@ def failover(c, job_id, o):
         return ['cooldown set for %s until %s' % (old, until), 'no next model: %s' % e,
                 'job %s keeps model %s; ask the user' % (job_id, old)]
     out = ['job: %s' % job_id, 'agent: %s' % j['agent'], 'model: %s' % model, '--- prompt ---',
-           prompt(job_id, line(j['title'], 200), line(j['assignment'], 4000))]
+           prompt(job_id, line(j['title'], 200), line(j['assignment'], 4000), job_state(c, job_id))]
     if usage.is_free(model):
         refuse_pii('\n'.join(out))
     c.execute('UPDATE jobs SET model = ?, updated = ? WHERE job_id = ?', (model, staffdb.now(), job_id))
@@ -723,7 +878,8 @@ def close(c, job_id):
 
 def main(a):
     cmd, rest = (a[0], a[1:]) if a else ('', [])
-    if cmd not in ('dispatch', 'step_begin', 'step_complete', 'step_gate', 'step_reset', 'failover', 'list', 'audit', 'judge', 'close') or (not rest and cmd not in ('list', 'audit')):
+    if cmd not in ('dispatch', 'step_begin', 'step_complete', 'step_gate', 'step_reset', 'step_release', 'failover',
+                   'list', 'audit', 'judge', 'close') or (not rest and cmd not in ('list', 'audit')):
         sys.stderr.write(__doc__)
         return 2
     if cmd == 'dispatch':
@@ -760,6 +916,8 @@ def main(a):
             out = gate(c, job_id, rest[0], options(rest[1:], ('reason', 'amend')))
         elif cmd == 'step_reset':
             out = reset(c, job_id, options(rest, ('reason',), ('reason',)))
+        elif cmd == 'step_release':
+            out = release(c, job_id, options(rest, ('reason',), ('reason',)))
         elif cmd == 'failover':
             out = failover(c, job_id, options(rest, ('reason', 'until'), ('reason',)))
         elif cmd == 'judge' and len(rest) >= 2 and rest[1] in ('pass', 'fail'):
