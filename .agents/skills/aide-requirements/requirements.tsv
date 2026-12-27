@@ -48,7 +48,7 @@ R46	Enforce each rule that a script can check with the matching linter: lint-ski
 R47	When you add or change a rule that a script can check, add or change its check in the same task.	A rule without a check drifts, and the linter keeps the two creators the same.	skill,agent	active		
 R48	Name in your reply each rule that no linter checks.	A rule without a check drifts, and the linter keeps the two creators the same.	skill,agent	active		
 R49	Give the reason for each rule.	A reader who knows the reason can apply the rule in a new case.	skill,agent,lint-common.sh	active		document/reason
-R50	Do not write rules in capital letters.	A reader who knows the reason can apply the rule in a new case.	skill,agent,lint-common.sh	active		document/caps
+R50	Do not write rules in capital letters.	A reader who knows the reason can apply the rule in a new case.	skill,agent,lint-common.sh	retired	D146	document/caps
 R51	Write in Simplified Technical English and follow aide-assistant/references/ste.md.	Short, clear text is read the same way by each model.	skill,agent	retired	D144	
 R52	Write sentences of 25 words or fewer.	It is the STE limit for a sentence.	skill,agent,lint-common.sh	retired	D144	document/sentence
 R53	In prose and titles write AIDE and AIDE-NAME, for example AIDE-manage-skill.	The project name is spelled the same way in all text.	skill,agent,lint-common.sh	active		document/aide-word
@@ -253,3 +253,4 @@ R251	A commit message is the title of its job, written 'Job N: title', built by 
 R252	Reply to the user in the format of the aide-assistant-skill-conversation skill.	The user reads replies on a phone screen, so every reply is one short table the user can scan and refer to by row.	aide-assistant-skill-conversation	active		
 R253	Write replies to the user in Simplified Technical English, as aide-assistant/references/ste.md describes.	Long answers lose the user (D3).	aide-assistant-skill-conversation	retired	D145	
 R254	Write replies to the user in Simplified Technical English, following ASD-STE100.	Long answers lose the user (D3).	aide-assistant-skill-conversation	active		skill/conversation-ste
+R255	Do not write a rule word in capital letters. A date format token such as YYYY is a placeholder, not a rule word.	A reader who knows the reason can apply the rule in a new case.	skill,agent,lint-common.sh	active		document/caps

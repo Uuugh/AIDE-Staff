@@ -36,10 +36,10 @@ echo x > "$t/docs/AIDE-x-Handoff.txt"
 echo x > "$t/.agents/aide-lost-handoff.md"
 expect "handoff outside .agents" 1 '^FAIL R115 docs/AIDE-x-Handoff.txt'
 expect "lost handoff is a misplaced agent file" 1 '^FAIL R77 .agents/aide-lost-handoff.md'
-expect "skill folder runs the SKILL.md checks" 1 '^FAIL R50 .agents/skills/aide-t/SKILL.md' .agents/skills/aide-t
-expect "skill folder with slash" 1 '^FAIL R50 ' .agents/skills/aide-t/
-expect "path with ./" 1 '^FAIL R50 ' ./.agents/skills/aide-t/SKILL.md
-expect "parent folder" 1 '^FAIL R50 ' .agents/skills
+expect "skill folder runs the SKILL.md checks" 1 '^FAIL R255 .agents/skills/aide-t/SKILL.md' .agents/skills/aide-t
+expect "skill folder with slash" 1 '^FAIL R255 ' .agents/skills/aide-t/
+expect "path with ./" 1 '^FAIL R255 ' ./.agents/skills/aide-t/SKILL.md
+expect "parent folder" 1 '^FAIL R255 ' .agents/skills
 expect "file with no check" 1 '^NOCHECK x.yaml' x.yaml
 expect "folder with no check" 1 '^NOCHECK .agents/skills/plain' .agents/skills/plain
 exit "$bad"

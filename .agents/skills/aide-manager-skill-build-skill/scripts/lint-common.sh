@@ -20,7 +20,7 @@ words that contain a slash (paths, URLs) are not prose.
         word sets have a Jaccard similarity of at least N (default 0.8).
   WARN: a bullet in a section titled Rules, Build rules or "... rules" has no
         "Reason:" text.
-  WARN: a word of 4 or more capital letters in prose, except: AIDE STE TOML JSON
+  WARN: a word of 4 or more capital letters in prose, except: AIDE YYYY STE TOML JSON
         YAML TSV POSIX FAIL WARN TODO HTTP HTTPS URL API CLI MCP README SKILL
         AGENTS CLAUDE OPENCODE CODEX COPILOT DART.
   WARN: "aide" or "Aide" as a word in prose (write AIDE; ids such as aide-foo
@@ -177,7 +177,7 @@ fence { next }
   }
 }
 BEGIN {
-  n = split("AIDE STE TOML JSON YAML TSV POSIX FAIL WARN TODO HTTP HTTPS URL API CLI MCP README SKILL AGENTS CLAUDE OPENCODE CODEX COPILOT DART", al, " ")
+  n = split("AIDE YYYY STE TOML JSON YAML TSV POSIX FAIL WARN TODO HTTP HTTPS URL API CLI MCP README SKILL AGENTS CLAUDE OPENCODE CODEX COPILOT DART", al, " ")
   for (i = 1; i <= n; i++) allowed[al[i]] = 1
 }
 END { printf "checked=0 fail=0 warn=%d\n", nw + 0 }
