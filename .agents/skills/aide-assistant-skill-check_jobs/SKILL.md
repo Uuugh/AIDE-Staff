@@ -11,7 +11,7 @@ Use this skill whenever checking running jobs in AIDE `staff.db`. It ensures the
 
 ## Overview
 
-The `check_jobs.py` script queries `staff.db` (respecting `AIDE_STATE_DIR`) and OpenCode `opencode.db` (`session_v2` table) via read-only SQLite URIs (`mode=ro`). It matches worker sessions by checking if the session title starts with `Job N` or contains the job title. It lists open jobs with run times, worker busy/idle states, waiting details, and flags such as tasks running over 30 minutes, idle workers with running jobs, judging tasks with no verdict, or approval gates.
+The `check_jobs.py` script queries `staff.db` (respecting `AIDE_STATE_DIR`) and OpenCode `opencode.db` (`session_v2` table) via read-only SQLite URIs (`mode=ro`). It matches worker sessions by title: the session title starts with `Job N` followed by a non-digit or the end (so `Job 21` never matches job 214). It lists open jobs with run times, worker busy/idle states, waiting details, and flags such as tasks running longer than the limit named in the script, idle workers with running jobs, judging tasks with no verdict, or approval gates.
 
 ## Instructions
 

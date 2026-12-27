@@ -13,6 +13,26 @@ import sys
 import time
 from datetime import datetime, timezone
 
+# The one limit, in minutes, after which a running job is flagged.
+RUN_LIMIT_MINUTES = 30
+
+# The queries this script runs; --dry-run prints them.
+STAFF_QUERIES = [
+    "SELECT job_id, title, agent, status, time_start FROM jobs WHERE status IN ('running','judging','waiting','waiting_approval')",
+    "SELECT job_id, step_seq, step, status FROM job_steps WHERE status IN ('running','waiting','waiting_approval')",
+    "SELECT validation_id, job_id FROM job_validations",
+    "SELECT validation_id FROM verdicts",
+]
+SESSION_QUERY = "SELECT id, title, agent, time_busy, time_idle, idle_outcome, time_updated FROM session_v2"
+
+def pick_step(steps):
+    """Return the step that matters: waiting_approval first, else running, else the first waiting; None if no steps."""
+    for wanted in ("waiting_approval", "running", "waiting"):
+        for st in steps:
+            if st["status"] == wanted:
+                return st
+    return None
+
 def get_staff_db_path():
     """Return the absolute path to staff.db respecting AIDE_STATE_DIR."""
     state_dir = os.environ.get("AIDE_STATE_DIR", os.path.expanduser("~/.local/state/aide"))
@@ -58,7 +78,7 @@ def query_active_jobs(staff_db_path=None, opencode_db_path=None):
 
     results = []
     if not os.path.exists(staff_db_path):
-        return results
+        raise RuntimeError(f"staff.db not found: {staff_db_path}")
 
     # Open staff.db read-only
     try:
@@ -93,8 +113,7 @@ def query_active_jobs(staff_db_path=None, opencode_db_path=None):
 
         conn.close()
     except Exception as e:
-        print(f"Error reading staff.db: {e}", file=sys.stderr)
-        return results
+        raise RuntimeError(f"cannot read staff.db: {e}")
 
     # Open opencode.db read-only
     sessions = []
@@ -102,7 +121,7 @@ def query_active_jobs(staff_db_path=None, opencode_db_path=None):
         try:
             oc_conn = sqlite3.connect(f"file:{opencode_db_path}?mode=ro", uri=True)
             oc_conn.row_factory = sqlite3.Row
-            sessions = [dict(r) for r in oc_conn.execute("SELECT id, title, agent, time_busy, time_idle, idle_outcome, time_updated FROM session_v2").fetchall()]
+            sessions = [dict(r) for r in oc_conn.execute(SESSION_QUERY).fetchall()]
             oc_conn.close()
         except Exception:
             pass
@@ -137,13 +156,13 @@ def query_active_jobs(staff_db_path=None, opencode_db_path=None):
         waiting_info = "none"
         if job_steps:
             # take the first active/waiting step
-            active_step = job_steps[0]
+            active_step = pick_step(job_steps)
             waiting_info = f"step {active_step['step_seq']}: {active_step['step']} ({active_step['status']})"
 
         # Flags computation
         flags = []
-        if status == 'running' and duration_mins > 30:
-            flags.append("RUNS_OVER_30M")
+        if status == 'running' and duration_mins > RUN_LIMIT_MINUTES:
+            flags.append("RUNS_OVER_LIMIT")
         
         # worker idle while job runs
         if status == 'running' and worker_idle:
@@ -174,19 +193,33 @@ def query_active_jobs(staff_db_path=None, opencode_db_path=None):
     return results
 
 def main(argv=None):
-    """Main CLI entry point: refuse unknown arguments, then print the running jobs table."""
+    """Main CLI entry point. Exit 0 ok, 1 problem reading a database, 2 usage error."""
     import argparse
-    argparse.ArgumentParser(description="List open jobs with run time, worker state and flags. Changes nothing.").parse_args(argv)
-    jobs = query_active_jobs()
+    ap = argparse.ArgumentParser(description="List open jobs with run time, worker state and flags. Reads only; changes nothing.")
+    ap.add_argument("--dry-run", action="store_true", help="print the two database paths and the queries, open nothing")
+    args = ap.parse_args(argv)
+    if args.dry_run:
+        print(f"staff.db: {get_staff_db_path()} (read-only)")
+        for q in STAFF_QUERIES:
+            print(f"  {q}")
+        print(f"opencode.db: {get_opencode_db_path()} (read-only)")
+        print(f"  {SESSION_QUERY}")
+        return 0
+    try:
+        jobs = query_active_jobs()
+    except RuntimeError as e:
+        print(f"check_jobs.py: {e}", file=sys.stderr)
+        return 1
     if not jobs:
         print("No open jobs found.")
-        return
+        return 0
 
     print("JOB ID | STATUS | TITLE | DURATION | WORKER STATE | WAITING FOR | FLAGS")
     print("-" * 90)
     for j in jobs:
         flags_str = ", ".join(j["flags"]) if j["flags"] else "none"
         print(f"Job {j['job_id']} | {j['status']} | {j['agent']}: {j['title']} | {j['duration_mins']}m | {j['worker_state']} | {j['waiting_info']} | {flags_str}")
+    return 0
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())
