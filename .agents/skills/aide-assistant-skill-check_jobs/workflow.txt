@@ -1,0 +1,2 @@
+2010. Run check_jobs.py and read the flags
+2020. Tell the user in one table what runs, how long, and what it waits for
