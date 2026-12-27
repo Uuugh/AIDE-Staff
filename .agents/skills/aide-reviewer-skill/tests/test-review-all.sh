@@ -23,15 +23,15 @@ for a in "$@"; do case $a in
   *compose.yaml) echo "NOCHECK $a" ;; esac; done
 echo "result=fail fail=1 pass=0 judge=0 nocheck=0"
 SH
-# stub job.py: record the call, never touch a real database
-cat >"$T/job.py" <<'PY'
+# stub run_job.py: record the call, never touch a real database
+cat >"$T/run_job.py" <<'PY'
 import os, sys
 open(os.path.join(os.path.dirname(__file__), 'calls'), 'a').write(' '.join(sys.argv[1:]) + '\n')
 print('job: 1')
 PY
 python3 -I -c "
 import sqlite3,sys;c=sqlite3.connect(sys.argv[1]);c.execute('CREATE TABLE jobs(job_id INTEGER PRIMARY KEY,title TEXT,status TEXT)');c.commit()" "$T/staff.db"
-AIDE_REVIEW_SH=$T/review.sh AIDE_JOB_PY=$T/job.py AIDE_STAFF_DB=$T/staff.db
+AIDE_REVIEW_SH=$T/review.sh AIDE_JOB_PY=$T/run_job.py AIDE_STAFF_DB=$T/staff.db
 export AIDE_REVIEW_SH AIDE_JOB_PY AIDE_STAFF_DB
 args="--root $T/staff --office $T/office --state $T/state"
 
@@ -45,7 +45,7 @@ has dry-file "would file: Review report $(date +%F): 2 failures" "$T/o"; has dry
 ck dry-nocalls 0 "$([ -f "$T/calls" ] && wc -l <"$T/calls" || echo 0)"
 ck dry-nostate 0 "$(find "$T/state" -type f | wc -l)"
 
-# real run (stub job.py): files one job, writes report and stamp
+# real run (stub run_job.py): files one job, writes report and stamp
 # shellcheck disable=SC2086
 sh "$S" --full $args >"$T/o" 2>&1; ck full-exit 0 $?
 has full-filed "filed: Review report $(date +%F): 2 failures" "$T/o"; ck full-calls 1 "$(grep -c '^dispatch ' "$T/calls")"

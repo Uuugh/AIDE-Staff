@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Additive migration to schema v2. Safe to run twice: it only creates tables that don't exist
 (staffdb_v2._ready(), via transaction()) and seeds quota_groups rows that aren't already there.
-It never touches, alters or drops the old task/subtask/run/score/quota/log tables, so the old
-task.py and the manager's own staffdb.py keep working on the same file. Run against a COPY first.
+It never touches, alters or drops the old task/subtask/run/score/quota/log tables (the old schema), so the
+manager's own staffdb.py keeps working on the same file. Run against a COPY first.
 
 usage: migrate_v2.py [--quiet]
 Exit: 0 ok, 1 error.

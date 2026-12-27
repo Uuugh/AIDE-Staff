@@ -1,5 +1,5 @@
 #!/bin/sh
-# test-file-failures.sh - tests of file-failures.sh with a stub job.py and a temporary database.
+# test-file-failures.sh - tests of file-failures.sh with a stub run_job.py and a temporary database.
 set -u
 HERE=$(cd -- "$(dirname -- "$0")" && pwd)
 S=$HERE/../scripts/file-failures.sh
@@ -9,9 +9,9 @@ pass=0 fail=0
 ck() { if [ "$2" = "$3" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL $1: got $3, want $2"; fi; }
 has() { if grep -q -- "$2" "$3"; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL $1: no '$2'"; fi; }
 
-AIDE_STAFF_DB="$T/staff.db"; AIDE_JOB_PY="$T/job.py"; export AIDE_STAFF_DB AIDE_JOB_PY
-# stub job.py: record arguments, insert a backlog job into the temporary database
-cat >"$T/job.py" <<'PY'
+AIDE_STAFF_DB="$T/staff.db"; AIDE_JOB_PY="$T/run_job.py"; export AIDE_STAFF_DB AIDE_JOB_PY
+# stub run_job.py: record arguments, insert a backlog job into the temporary database
+cat >"$T/run_job.py" <<'PY'
 import os, sqlite3, sys
 a = sys.argv[1:]
 open(os.path.join(os.path.dirname(__file__), 'calls'), 'a').write(' '.join(a) + '\n')

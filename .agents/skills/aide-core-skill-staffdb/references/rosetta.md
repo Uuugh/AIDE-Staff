@@ -114,11 +114,11 @@ provider-specific thing in the whole scheduler; everything else is one shared fu
 
 ### todo_item — the old to-do list
 
-Read-only from job.py's point of view; `aide-assistant-skill-todo` owns it.
+Read-only from run_job.py's point of view; `aide-assistant-skill-todo` owns it.
 
 ## Commands
 
-### job.py (the assistant and subagents)
+### run_job.py (the assistant and subagents)
 
 | Command | Who | Does |
 |---|---|---|

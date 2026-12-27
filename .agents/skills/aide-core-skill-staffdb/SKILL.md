@@ -1,6 +1,6 @@
 ---
 name: aide-core-skill-staffdb
-description: "Use whenever you read or edit a task in staff.db, or clear a task from the dashboard. Runs scripts/staffdb.py, which allows only valid changes."
+description: "Use whenever you read or edit a job in staff.db, or clear a job from the dashboard. Runs scripts/staffdb.py, which allows only valid changes."
 metadata:
   source: local
 ---
@@ -11,11 +11,11 @@ Run `python3 -I .agents/skills/aide-core-skill-staffdb/scripts/staffdb.py COMMAN
 
 | Command | What it does |
 |---|---|
-| `read [TASK]` | Shows open tasks, or one task with its subtasks. |
-| `edit TASK title\|type\|difficulty VALUE` | Changes one field. |
-| `clear TASK`, `unclear TASK` | Hides or shows the task on the dashboard. No task data changes. |
+| `read [JOB_ID]` | Shows open jobs, or one job with its steps. |
+| `edit JOB_ID title\|type\|difficulty VALUE` | Changes one field. |
+| `clear JOB_ID`, `unclear JOB_ID` | Hides or shows the job on the dashboard. No job data changes. |
 
-`dispatch` (skill aide-core-skill-task) writes new tasks.
+`dispatch` (skill aide-core-skill-run-job) writes new jobs. The old `task`, `subtask`, `run` and `score` tables are the old schema; they stay as they are.
 
 ## Rules
 
@@ -23,7 +23,7 @@ Run `python3 -I .agents/skills/aide-core-skill-staffdb/scripts/staffdb.py COMMAN
 
 The agreed workflow and names are in `references/design.md`.
 
-A new schema (jobs/job_steps/job_validations) is being built alongside this one, in
-`staffdb_v2.py`. It is not yet the default. See `references/rosetta.md` for a full index of
+The schema jobs/job_steps/job_validations lives in `staffdb_v2.py`; the commands above are the
+old-schema `staffdb.py`. See `references/rosetta.md` for a full index of
 its tables and commands, `references/schema-v2.sql` for the exact SQL, and
-`aide-core-skill-task/references/job-v2.md` for the cutover status.
+`aide-core-skill-run-job/references/job-v2.md` for the cutover status.

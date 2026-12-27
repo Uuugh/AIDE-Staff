@@ -158,7 +158,7 @@ def last_activity(sid):
 
 
 def stalled(c, task):
-    """(subtask, idle minutes) of each open run with no activity for STALL_MINUTES."""
+    """(step, idle minutes) of each open run with no activity for STALL_MINUTES."""
     out = []
     for r in c.execute('SELECT pos, started, session FROM run WHERE task_id = ? AND ended IS NULL', (task,)):
         start = datetime.datetime.strptime(r['started'], '%Y-%m-%dT%H:%M:%SZ')
@@ -170,7 +170,7 @@ def stalled(c, task):
 
 
 def not_the_worker(c, task):
-    """Refuse a gate, score or close from a session that did subtasks of this task or of its validation."""
+    """Refuse a gate, score or close from a session that did steps of this old-schema task or of its validation."""
     base = task.split('.')[0]
     if session() and c.execute('SELECT 1 FROM run WHERE session = ? AND task_id IN (?, ?)',
                                (session(), base, base + '.validate')).fetchone():
@@ -276,8 +276,8 @@ def describe(c, task=None):
             out.append('  %d %s%s %s' % (s['pos'], s['state'], ' [gate]' if s['gate'] else '', s['body']))
         out.append('  ' + tokens_line(c, t['id']))
         for pos, mins in stalled(c, t['id']):
-            out.append('  STALLED? subtask %d: no activity for %d minutes; stop it: subtask_gate %s fail --pos %d --cause work --reason stalled'
-                       % (pos, mins, t['id'], pos))
+            out.append('  STALLED? step %d: no activity for %d minutes; the assistant must stop it'
+                       % (pos, mins))
             seen = c.execute("SELECT 1 FROM history WHERE task_id = ? AND event = 'stalled' AND text = ?",
                              (t['id'], str(pos))).fetchone()
             if not seen:

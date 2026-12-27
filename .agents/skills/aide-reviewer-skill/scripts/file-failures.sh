@@ -3,7 +3,7 @@
 set -eu
 HERE=$(cd -- "$(dirname -- "$0")" && pwd)
 ROOT=$(cd -- "$HERE/../../../.." && pwd)
-JOB=${AIDE_JOB_PY:-$ROOT/.agents/skills/aide-core-skill-task/scripts/job.py}
+JOB=${AIDE_JOB_PY:-$ROOT/.agents/skills/aide-core-skill-run-job/scripts/run_job.py}
 DB=${AIDE_STAFF_DB:-/home/aide/.local/state/aide/staff.db}
 REVIEW=$HERE/review.sh
 
@@ -20,7 +20,7 @@ and the current count are printed. JUDGE and NOCHECK lines file nothing.
   --dry-run  print what would be filed; create nothing
   --list     print the open review report jobs (id, title, status) and a final count line
   --stdin    read review.sh output from stdin instead of running it
-Environment: AIDE_JOB_PY (job.py path), AIDE_STAFF_DB (staff.db path, read only here).
+Environment: AIDE_JOB_PY (run_job.py path), AIDE_STAFF_DB (staff.db path, read only here).
 Exit: 0 ok, 1 runtime problem, 2 usage error.
 USAGE
 }
@@ -104,7 +104,7 @@ if [ "$dry" -eq 1 ]; then
   echo "would file: $title"
 else
   r=$(python3 -I "$JOB" dispatch --status backlog --agent aide-manager --skill aide-manager-skill-build-skill \
-    --type code --difficulty 1 --title "$title" --assignment "$text") || die "job.py dispatch failed for $title"
+    --type code --difficulty 1 --title "$title" --assignment "$text") || die "run_job.py dispatch failed for $title"
   echo "filed: $title ($(printf '%s\n' "$r" | sed -n 's/^job: //p'))"
 fi
 echo "filed=1 skipped=0 dry_run=$dry"

@@ -230,7 +230,7 @@ def pick(c, type_, difficulty, private=False):
             if p not in out_of and m not in spent and m not in cooling and not (private and is_free)]
     if not free:
         raise staffdb.Refuse('no %smodel has usage left: under %d%% or at the daily limit' % ('paid ' if private else '', MIN_LEFT))
-    # rows meant for this kind of task first, each group in ladder order; easy tasks also take the "easy" rows
+    # rows meant for this kind of job first, each group in ladder order; easy jobs also take the "easy" rows
     wanted = {type_, 'any'} | ({'easy'} if difficulty <= 1 else set())
     allowed = [m for m, uses in sorted(free, key=lambda f: not f[1] & wanted)]
     rows = c.execute(

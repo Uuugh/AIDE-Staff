@@ -2,22 +2,22 @@
 """Run one job from dispatch to close. staff.db hands out one step at a time.
 
 assistant:
-  job.py dispatch --agent A --skill S --type T --difficulty 0-5 --title TEXT --steps FILE
+  run_job.py dispatch --agent A --skill S --type T --difficulty 0-5 --title TEXT --steps FILE
                    [--requirements FILE] [--model M] [--private yes] [--status backlog] [--assignment TEXT]
-  job.py dispatch --job JOB_ID --steps FILE [--requirements FILE] [--model M] [--private yes]
+  run_job.py dispatch --job JOB_ID --steps FILE [--requirements FILE] [--model M] [--private yes]
                    (attach steps to an existing backlog job instead of creating a new one;
                    refuses if meta.depends_on names a job that is not yet done or closed)
-  job.py step_gate JOB_ID pass
-  job.py step_gate JOB_ID fail --reason TEXT [--amend TEXT]
-  job.py step_reset JOB_ID --reason TEXT
+  run_job.py step_gate JOB_ID pass
+  run_job.py step_gate JOB_ID fail --reason TEXT [--amend TEXT]
+  run_job.py step_reset JOB_ID --reason TEXT
       (a running, not-yet-completed step whose worker is gone: back to waiting, open run
       closed as outcome=stalled, session cleared. For a step already waiting_approval,
       use step_gate fail instead: it keeps the review and makes a redo.)
-  job.py judge JOB_ID VALIDATION_ID pass|fail --judge NAME [--reason TEXT]
-  job.py close JOB_ID
+  run_job.py judge JOB_ID VALIDATION_ID pass|fail --judge NAME [--reason TEXT]
+  run_job.py close JOB_ID
 subagent:
-  job.py step_begin JOB_ID [--quota PCT_LEFT]
-  job.py step_complete JOB_ID --note TEXT [--evidence PATH] [--quota PCT_LEFT]
+  run_job.py step_begin JOB_ID [--quota PCT_LEFT]
+  run_job.py step_complete JOB_ID --note TEXT [--evidence PATH] [--quota PCT_LEFT]
 STEPS FILE: one step per line; a line ending in [gate] waits for the assistant. # starts a comment.
 REQUIREMENTS FILE: one requirement per line; a line ending in [mechanical] or [observable] is
   checked by script, anything else is [judged] (the default). # starts a comment.
@@ -89,7 +89,7 @@ def requirements_from(path):
 
 
 def prompt(job_id, title, assignment=''):
-    me = shlex.quote(os.path.join(HERE, 'job.py'))
+    me = shlex.quote(os.path.join(HERE, 'run_job.py'))
     base = os.environ.get('AIDE_STATE_DIR')
     run = ('AIDE_STATE_DIR=%s ' % shlex.quote(base) if base else '') + 'python3 -I ' + me
     head = ['Job %s: %s' % (job_id, title)]
@@ -146,7 +146,7 @@ def dispatch(c, o):
     if private not in ('yes', 'no'):
         raise Refuse('--private is yes or no')
     if private == 'yes' and o.get('model') and usage.is_free(o['model']):
-        raise Refuse('%s is a free model; a private task never goes to one' % o['model'])
+        raise Refuse('%s is a free model; a private job never goes to one' % o['model'])
     status = o.get('status', 'waiting')
 
     if 'job' in o:   # attach steps to an existing backlog job, instead of creating a new one

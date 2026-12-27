@@ -23,7 +23,7 @@ Runs a project-wide security audit. It does not review anything itself. It runs 
 ## Steps
 
 1. Confirm the target path and list its files and stack.
-2. Run each child with `job.py dispatch --agent aide-reviewer --skill CHILD --type review --difficulty 2 --title "Job N, Security CHILD" --steps FILE`, with the target path in the assignment. Never load a child.
+2. Run each child with `run_job.py dispatch --agent aide-reviewer --skill CHILD --type review --difficulty 2 --title "Job N, Security CHILD" --steps FILE`, with the target path in the assignment. Never load a child.
 3. A child with no matching files returns "skipped: reason". Keep that line.
 4. Collect the five returns.
 5. Merge the findings into one list. Give each an id from SEC-001, a severity (Critical, High, Medium, Low, Info), an `OWASP` class and a file and line.
@@ -32,7 +32,7 @@ Runs a project-wide security audit. It does not review anything itself. It runs 
 
 ## Rules
 
-- Run every child by job.py dispatch (D112). Reason: each child gets its own steps and evidence.
+- Run every child by run_job.py dispatch (D112). Reason: each child gets its own steps and evidence.
 - Name every finding with a file and line, like review.sh does. Reason: a finding without a place cannot be fixed or checked.
 - Never claim a scan that was not run. Reason: a false claim hides a real gap.
 - Write a scanner command as "if installed: `COMMAND`". If it is missing, grep the files and say in the finding that the scanner was not run. Reason: no scanner is installed in the office and the user is not root.

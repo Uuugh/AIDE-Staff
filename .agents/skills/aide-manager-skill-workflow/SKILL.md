@@ -24,21 +24,21 @@ The manager is the AIDE standard (D113). A workflow.txt holds the numbered steps
 
 The format comes from the existing files, not from a plan. Seven of the eight files on main follow it. `aide-assistant/workflow.txt` has no title line; the linter flags it.
 
-- Line 1 is a title: `Workflow of NAME. Source: its SKILL.md.` Reason: the older todo.sh needs a title line, and job.py skips non-step lines.
+- Line 1 is a title: `Workflow of NAME. Source: its SKILL.md.` Reason: the older todo.sh needs a title line, and run_job.py skips non-step lines.
 - Each other line is one step: `N. text`, numbered from 1 with no gap. Reason: the script hands out steps by their order.
 - One instruction per step, in plain words. Reason: a step that holds two actions hides one of them.
-- A blank line or a line that starts with `#` is a comment. job.py ignores it. Reason: the file is read by job.py as a list of steps.
+- A blank line or a line that starts with `#` is a comment. run_job.py ignores it. Reason: the file is read by run_job.py as a list of steps.
 - Every skill and agent has a workflow.txt (R202). Reason: a workflow that exists only in prose is not followed in order.
 
 ## Gate rules
 
 - End a step with ` [gate]` only when it needs the assistant's ok (R223). Reason: each gate stops the worker.
 - Gate the approval of the requirements, the start of the build and the return before the commit. Reason: these are the points where the user's trust is at stake.
-- Put `[gate]` last on the line, after the text. A step that holds only `[gate]` has no text and fails. Reason: job.py strips a trailing `[gate]` and nothing else.
+- Put `[gate]` last on the line, after the text. A step that holds only `[gate]` has no text and fails. Reason: run_job.py strips a trailing `[gate]` and nothing else.
 
 ## Dispatch rule (D112)
 
-A step that calls another skill is a `job.py dispatch` step. It becomes a job with its own steps and requirements. It is never an inline `Load skill X` or `Read skill X` step. Reason: the user decided that calling a sub skill uses dispatch (D112), so the called work gets its own steps, gates and evidence.
+A step that calls another skill is a `run_job.py dispatch` step. It becomes a job with its own steps and requirements. It is never an inline `Load skill X` or `Read skill X` step. Reason: the user decided that calling a sub skill uses dispatch (D112), so the called work gets its own steps, gates and evidence.
 
 `workflow-lint.sh` reports a step that starts with Load or Read and names an existing skill, as `D112`.
 

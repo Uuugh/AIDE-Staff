@@ -150,7 +150,7 @@ def record(c, task, quality):
     if str(quality) not in ('1', '2', '3', '4', '5'):
         raise staffdb.Refuse('quality must be 1 to 5, got %r' % quality)
     if t['phase'] != 'validating':
-        raise staffdb.Refuse('task %s is %s; score it after its last subtask' % (task, t['phase']))
+        raise staffdb.Refuse('job %s is %s; score it after its last step' % (task, t['phase']))
     v = c.execute('SELECT phase FROM task WHERE id = ?', (task + '.validate',)).fetchone()
     if v is None or v['phase'] != 'closed':
         raise staffdb.Refuse('validation of %s has not passed; score it after that' % task)

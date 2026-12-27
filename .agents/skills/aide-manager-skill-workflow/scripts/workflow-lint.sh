@@ -17,7 +17,7 @@ Checks .agents/skills/NAME/workflow.txt. NAME is aide-foo or the full folder nam
   FAIL D112: a step starts with Load or Read and names an existing skill.
   INFO R197: the same step loads the parent skill of a manager level, which R197
         requires. R197 and D112 conflict; the user decides. Both are reported.
-Blank lines and lines that start with # are ignored, as job.py ignores them.
+Blank lines and lines that start with # are ignored, as run_job.py ignores them.
 --all lints each skill that has a workflow.txt and lists each skill without one.
 Default DIR: the office root.
 Exit: 0 no FAIL, 1 a FAIL, 2 usage error. MISSING in --all does not change the exit.
@@ -61,7 +61,7 @@ lint_one() { # skills_dir name
   while IFS= read -r row; do
     for word in $(printf '%s' "$row" | tr -c 'a-z0-9-\n' ' '); do
       if [ -d "$1/$word" ] && [ -f "$1/$word/SKILL.md" ] && [ "$word" != "$2" ]; then
-        bad "$2 D112: step '${row#*:}' loads skill $word inline; use a job.py dispatch step"
+        bad "$2 D112: step '${row#*:}' loads skill $word inline; use a run_job.py dispatch step"
         case $2 in
           aide-manager-skill-*)
             case $2 in

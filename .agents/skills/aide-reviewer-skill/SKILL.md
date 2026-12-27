@@ -42,4 +42,4 @@ For a security audit, use the family `aide-reviewer-skill-security` (code, confi
 
 ## Tests
 
-`sh .agents/skills/aide-reviewer-skill/tests/test-review.sh` tests review.sh with good and bad input. `tests/test-file-failures.sh` tests file-failures.sh with a stub job.py. `tests/test-review-all.sh` tests review-all.sh with a stub review.sh, a stub job.py and a temporary state folder.
+`sh .agents/skills/aide-reviewer-skill/tests/test-review.sh` tests review.sh with good and bad input. `tests/test-file-failures.sh` tests file-failures.sh with a stub run_job.py. `tests/test-review-all.sh` tests review-all.sh with a stub review.sh, a stub run_job.py and a temporary state folder.

@@ -30,7 +30,7 @@ The steps are in `workflow.txt` of this skill. `INWARD` is `sh .agents/skills/ai
 - Write `exists on BRANCH, unmerged` or `on main` for each hit. Reason: the user found that answers from the current checkout alone miss finished upgrades.
 - Never search the `AIDE-Staff-*` worktree folders. Reason: each one repeats a branch that the repo search already covers.
 - Treat the office checkout as its own source. Reason: it can be behind or ahead of the project repo, and agents run from it.
-- `aide-researcher-skill` calls this skill with `job.py dispatch`, and does not load it (D112). Reason: the called work then has its own steps and evidence.
+- `aide-researcher-skill` calls this skill with `run_job.py dispatch`, and does not load it (D112). Reason: the called work then has its own steps and evidence.
 - State the scope when you report no hit: the sources, the branch count and the terms. Reason: "none found" without a scope proves nothing.
 - The to-do list is in `staff.db`, where the script reads it, and not in a `todo.md`. Reason: the old `todo.md` files are only in filed tasks, which the deliverable search finds.
 

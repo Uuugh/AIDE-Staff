@@ -23,7 +23,7 @@ Main agent: follow all of this file. Subagent: follow it, then `references/safet
 ## 3. Work through subagents
 
 - Use a subagent for each web search and long read. Load `aide-core-websearch` before the first web tool call.
-- Give a subagent each task through `task.py` (skill `aide-core-skill-task`). Use `todo.sh` only for the to-do list.
+- Give a subagent each job through `run_job.py` (skill `aide-core-skill-run-job`). Use `todo.sh` only for the to-do list.
 - Pass or fail each gate yourself. Never define an agent's workflow.
 - Start with `sh $S/handoff.sh show`, update it after each decision and finished step.
 

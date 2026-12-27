@@ -1,0 +1,57 @@
+---
+name: aide-core-skill-run-job
+description: "Use whenever a job is given to a subagent, a subagent works through a job, or someone passes or fails a gate, judges or closes a job. Runs scripts/run_job.py, which hands out one step at a time."
+metadata:
+  source: local
+---
+
+# Job
+
+Run `python3 -I .agents/skills/aide-core-skill-run-job/scripts/run_job.py COMMAND`. `--help` prints the forms.
+
+Words (R243, D117, R251):
+- A task is what the user asks for. It owns one branch, `task/NAME`.
+- A job is one worker assignment inside a task. One job makes one commit.
+- Jobs of one task share its branch and run one at a time. A different ask gets its own task and branch.
+- A step is one line of a job's workflow. A step is not a job.
+
+## Assistant
+
+1. Restate the request in one line.
+2. Write the steps, one per line, `[gate]` on each that needs your check. Put the requirements in a second file, one per line, `[mechanical]` or `[observable]` where a script can check it; anything else is `[judged]`.
+3. Rate the difficulty from 0 to 5. Give one point for each yes:
+   - Does it change more than three files?
+   - Are design choices needed?
+   - Is there no example to copy?
+   - Can code checks not verify it?
+   - Is the cause or the requirement unclear?
+4. Decide if the job holds personal data, secrets, images or private code. If so, add `--private yes`.
+   Then read the usage (`usage.py check`).
+   Then run `dispatch --agent A --type T --difficulty N --title TEXT --steps FILE --requirements FILE`.
+   Omit `--steps` and add `--status backlog` to park a job; later `dispatch --job JOB_ID --steps FILE` starts it.
+5. Check the printed prompt against the request. Start the subagent with the printed model and prompt.
+6. On `wait`, check the evidence. To pass: `step_gate JOB_ID pass`. Then resume the subagent.
+   To fail: `step_gate JOB_ID fail --reason TEXT [--amend TEXT]`. It makes a new step row and keeps the old one.
+7. A subagent with no activity for 10 minutes shows `STALLED?` in `staffdb.py read`.
+   Stop it with `step_reset JOB_ID --reason stalled`, then start a new subagent.
+8. When every step is done the job is `judging`. Judge each requirement: `judge JOB_ID VALIDATION_ID pass|fail --judge NAME [--reason TEXT]`.
+   `--judge human` is final.
+9. Score it with the rubric of aide-core-skill-usage: `usage.py record JOB_ID 1-5`. Then `close JOB_ID`.
+
+## Subagent
+
+1. `step_begin JOB_ID`. Do only the step it prints.
+2. `step_complete JOB_ID --note TEXT --evidence PATH`.
+3. On `continue`, go to step 1. On `wait` or `done`, return what it printed and stop.
+
+## Rules
+
+- A subagent never runs `step_gate`, `judge`, `close` or `usage.py record`. Reason: work checked by its author is not checked.
+- The tool refuses these from a session that worked on the job. Reason: a worker must not approve itself.
+- Token cost per step is recorded by itself. Nobody passes numbers. Reason: hand-passed numbers get forgotten.
+- After 3 failed tries of one step, change it with `--amend` or ask the user. Reason: a retry loop wastes usage.
+- A job never gains a step after dispatch. New work found mid-job is a new job. Reason: the plan the assistant approved stays the plan.
+
+`references/job-v2.md` holds the design notes and known gaps.
+`aide-core-skill-staffdb/references/rosetta.md` indexes every table and command.
+The old `task.py` is gone; its tests are in `scripts/test-run-job.sh` (body: `test-run-job.py`).
