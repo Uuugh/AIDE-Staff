@@ -18,9 +18,7 @@ MIGRATE=$HERE/migrate-to-db.py
 LAUNCH=$HERE/../../aide-core-skill-usage/scripts/launch-check.sh
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
-export AIDE_DELIVERABLES_DIR="$t/d" AIDE_STATE_DIR="$t/state" AIDE_TODO_NO_PAGE=1
-mkdir -p "$t/d/staff-todo.d"
-printf '# Staff todo\n\n## In order\n\n' > "$t/d/staff-todo.d/staff-todo.md"
+export AIDE_DELIVERABLES_DIR="$t/d" AIDE_STATE_DIR="$t/state"
 bad=0
 
 # expect LABEL RC PATTERN CMD...: run a command; check its exit code and a pattern in its output.
@@ -53,12 +51,9 @@ expect "todo report long note" 1 'limit is 80' sh "$TODO" report "$T" 1.1 --note
 expect "todo report with no task" 1 'no such task' sh "$TODO" report "$T" 1.1 --note x
 expect "todo reject without why" 2 'reject needs' sh "$TODO" reject "$T" 1.1
 expect "todo status two tasks" 2 'at most' sh "$TODO" status a b
-expect "todo ack without id" 2 'ack needs' sh "$TODO" ack
 expect "todo bad list" 2 'bad list' sh "$TODO" --list 'Bad!' status
-expect "todo add empty" 2 'empty text' sh "$TODO" add ' '
 
 # ---- a normal run: assign, load, report, gate, ok, reject ----
-expect "todo add item" 0 'added' sh "$TODO" add "Test item"
 expect "todo assign" 0 'assigned' sh "$TODO" assign "$T" aide-manager
 expect "todo assign other agent refused" 1 'belongs to' sh "$TODO" assign "$T" aide-other
 expect "todo load" 0 '1.2 Restate' sh "$TODO" load "$T" --file "$t/wf.txt"
@@ -163,45 +158,10 @@ expect "launch with a mismatched model refuses" 1 'not google/gemini-3.8-flash-l
 if [ "$(count_rows "SELECT COUNT(*) FROM history WHERE event = 'launch'")" = 1 ]; then echo "ok   refused launches write no history"
 else echo "FAIL refused launch wrote history"; bad=1; fi
 
-# ---- the list: one-time import, then the file is written from list_item ----
-l=$t/list
-mkdir -p "$l/d/staff-todo.d"
-cat > "$l/d/staff-todo.d/staff-todo.md" <<'LIST'
-<!-- kind: default -->
-# Test to-do
-
-Updated 2026-01-01.
-
-## In order
-
-- [x] 1 First item
-
-    - [x] 1.1 Step one
-    - [ ] 1.2 Step two
-
-- [ ] 2 ▶ Second item
-
-## Other
-
-- [ ] A1 Third item
-
-    - Task 2026-01-01-x, aide-manager
-        - [ ] 1 Hidden step
-LIST
-# shellcheck disable=SC2317 # lst is called through expect
-lst() { env AIDE_DELIVERABLES_DIR="$l/d" AIDE_STATE_DIR="$l/state" sh "$TODO" "$@"; }
-expect "list import counts" 0 'rows 5, task-block lines 1' lst import-list
-n=$(python3 -I -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("SELECT COUNT(*) FROM list_item").fetchone()[0])' "$l/state/staff.db")
-if [ "$n" = 5 ]; then echo "ok   list import stores 5 rows"; else echo "FAIL list rows $n"; bad=1; fi
-if grep -q '^Updated 2026-01-01' "$l/d/staff-todo.d/staff-todo.md" && grep -q '^## Other' "$l/d/staff-todo.d/staff-todo.md"; then echo "ok   list file is written from the store"
-else echo "FAIL list file after import"; bad=1; fi
-expect "list shows the focus mark" 0 '2 ▶ Second item' lst list
-expect "list done 2" 0 '\[x\] 2 ▶ Second item' lst "done" 2
-if grep -q '^- \[x\] 2 ▶ Second item' "$l/d/staff-todo.d/staff-todo.md"; then echo "ok   done is written to the file"
-else echo "FAIL done not in the file"; bad=1; fi
-expect "list add 3" 0 'added 3' lst add "Fourth item"
-expect "list remove 3" 0 'removed 3' lst remove 3 --why "test"
-expect "list add after remove keeps the id" 0 'added 4' lst add "Fifth item"
+# ---- the list commands and the page are retired (Job 83): todo.sh no longer knows them ----
+for c in list next add 'done' reopen edit focus remove ack import-list page; do
+	expect "retired command $c is unknown" 2 'unknown command' sh "$TODO" "$c"
+done
 
 # ---- usage sources: the table, its seed rows, and the gate's dispatch (launch-check.sh) ----
 expect "source list seeds four rows" 0 '^gemini.local.count.1' python3 -I "$STAFF" source-list

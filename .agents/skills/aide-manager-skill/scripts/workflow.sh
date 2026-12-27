@@ -17,7 +17,6 @@ LINT=$SKILLS/aide-manager-skill-build-skill/scripts/lint-all.sh
 SEARCH=$SKILLS/aide-core-websearch/SKILL.md
 LIB=$SKILLS/aide-core-skill-librarian/scripts/librarian.sh
 STAFF=$SKILLS/aide-assistant-skill-todo/scripts/staffdb.py
-TODO=$SKILLS/aide-assistant-skill-todo/scripts/todo.sh
 STEPS='1.1 1.2 1.3 1.4 2.1 2.2 2.3 3.1 3.2 3.3 3.4 3.5 4.1 4.2 4.3 4.4 5.1 5.2 5.3 5.4 5.5'
 TAB=$(printf '\t')
 
@@ -94,12 +93,6 @@ current() {
 
 # Evidence path that a finished step recorded.
 recorded() { rows | awk -F '\t' -v s="$1" '$1 == s { print $4; exit }'; }
-
-# after_write: rebuild the todo page after a change to a workflow, as todo.sh does for its own.
-after_write() {
-  [ -z "${AIDE_TODO_NO_PAGE:-}" ] || return 0
-  sh "$TODO" page >/dev/null || printf 'workflow.sh: page not updated; run todo.sh page to retry\n' >&2
-}
 
 # Host names with 3 or more cited ledger sources that the sources table lacks.
 new_sites() {
@@ -484,12 +477,12 @@ main() {
       fi
       python3 -I "$STAFF" wf-new "$TOPIC" >/dev/null
       printf 'created %s\nnext: sh %s/workflow.sh next %s\n' "$DIR" "$HERE" "$TOPIC"
-      after_write ;;
+      ;;
     next)
       need_state
       cur=$(current)
       if [ "$cur" = end ]; then echo "Topic $TOPIC: all steps are done."; else show_step "$cur"; fi ;;
-    done) need_state; finish "$step"; after_write ;;
+    done) need_state; finish "$step" ;;
   esac
 }
 

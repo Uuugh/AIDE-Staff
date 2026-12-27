@@ -15,11 +15,9 @@ t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 AIDE_DELIVERABLES_DIR=$t/d
 export AIDE_DELIVERABLES_DIR
-# The store is a scratch file too; the page is not rebuilt in tests.
+# The store is a scratch file too;
 AIDE_STATE_DIR=$t/state
 export AIDE_STATE_DIR
-AIDE_TODO_NO_PAGE=1
-export AIDE_TODO_NO_PAGE
 STAFF=$HERE/../../aide-assistant-skill-todo/scripts/staffdb.py
 mkdir -p "$t/d"
 bad=0
