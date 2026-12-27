@@ -608,6 +608,34 @@ failed += [] if 'failover %s --reason stalled' % ls in out else ['list did not p
 expect('list takes no arguments', 2, 'run_job.py', 'job', 'list', 'x')
 env['AIDE_MODELS_FILE'] = fixed
 
+# audit: read only; OPEN-RUN, NO-BEGIN, NO-RUN, ORPHAN-RUN in a state folder of its own
+real_state = env['AIDE_STATE_DIR']
+env['AIDE_STATE_DIR'] = os.path.join(tmp, 'audit-state')
+out = expect('audit with no database prints nothing and passes', 0, '', 'job', 'audit')
+failed += [] if out.strip() == '' else ['audit with no database printed: ' + out]
+expect('audit takes no arguments', 2, 'run_job.py', 'job', 'audit', 'x')
+au = job_of(expect('audit job dispatched', 0, 'model:', 'job', *dispatch(type='autype', title='Au')))
+expect('audit job begins', 0, 'step 1/3', 'job', 'step_begin', au)
+out = expect('audit: a fresh run is not a problem', 0, '', 'job', 'audit')
+failed += [] if out.strip() == '' else ['audit flagged a fresh run: ' + out]
+sqlw("UPDATE job_steps SET updated='2020-01-01T00:00:00Z' WHERE job_id=%s" % au)
+sqlw("UPDATE usage_runs SET started='2020-01-01T00:00:00Z' WHERE job_id=%s" % au)
+db_file = os.path.join(env['AIDE_STATE_DIR'], 'staff.db')
+before = open(db_file, 'rb').read()
+out = expect('audit: an old open run is OPEN-RUN', 1, 'OPEN-RUN job %s step 1 run' % au, 'job', 'audit')
+failed += [] if open(db_file, 'rb').read() == before else ['audit changed the database file']
+sqlw("UPDATE job_steps SET status='waiting' WHERE job_id=%s" % au)
+sqlw("UPDATE jobs SET updated='2020-01-01T00:00:00Z' WHERE job_id=%s" % au)
+out = expect('audit: an open run of a waiting step is ORPHAN-RUN', 1, 'ORPHAN-RUN run', 'job', 'audit')
+failed += [] if 'NO-BEGIN job %s step 1' % au in out else ['audit missed NO-BEGIN: ' + out]
+sqlw("UPDATE job_steps SET status='done' WHERE job_id=%s AND step_seq=1" % au)
+sqlw("DELETE FROM usage_runs WHERE job_id=%s" % au)
+expect('audit: a done step with no run is NO-RUN', 1, 'NO-RUN job %s step 1' % au, 'job', 'audit')
+sqlw("INSERT INTO usage_runs (step_id, job_id, started, ended) SELECT step_id, job_id, '2020-01-01T00:00:00Z', '2020-01-01T00:01:00Z' FROM job_steps WHERE job_id=%s AND step_seq=1" % au)
+out = expect('audit: only the waiting next step is left', 1, 'NO-BEGIN job %s step 2' % au, 'job', 'audit')
+failed += [] if 'NO-RUN' not in out and 'OPEN-RUN' not in out else ['audit kept a fixed problem: ' + out]
+env['AIDE_STATE_DIR'] = real_state
+
 if failed:
     print('FAILED %d of %d' % (len(failed), len(failed) + passed))
     for f in failed:
