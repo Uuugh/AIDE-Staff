@@ -331,6 +331,7 @@ def changed_files(cwd):
     """Files the branch of cwd changed since it left main, with uncommitted and new files, as paths under
     the repository top. [] when cwd is no git repository or has no main."""
     def git(*a):
+        """Output lines of one git command in cwd, or None when it fails."""
         p = subprocess.run(['git', '-C', cwd, *a], capture_output=True, text=True)
         return p.stdout.splitlines() if p.returncode == 0 else None
     top = git('rev-parse', '--show-toplevel')

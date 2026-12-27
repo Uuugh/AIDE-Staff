@@ -40,6 +40,7 @@ env['REVIEW_STUB_OUT'] = os.path.join(tmp, 'review-out.txt')
 
 
 def review_says(text):
+    """Set what the stub review.sh prints for the next review."""
     open(env['REVIEW_STUB_OUT'], 'w').write(text)
 
 
