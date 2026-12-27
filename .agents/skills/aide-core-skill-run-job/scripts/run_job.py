@@ -61,7 +61,7 @@ from staffdb_v2 import Refuse, line, log  # noqa: E402
 
 MAX_TRIES = 3   # our choice; queues set a cap, none gives a right number
 DEFAULT_REQUIREMENT = ('', 'Each step was done as asked, with evidence that a script can check.', 'judged')
-REVIEW_SH = os.path.join(HERE, '..', '..', 'aide-reviewer-skill', 'scripts', 'review.sh')
+REVIEW_SH = os.environ.get('AIDE_REVIEW_SH') or os.path.join(HERE, '..', '..', 'aide-reviewer-skill', 'scripts', 'review.sh')
 
 
 def options(a, names, required=()):
@@ -105,7 +105,10 @@ def requirements_of(agent, skill_name):
 
 def review_model_for(c, o, type_, difficulty, worker_model, private):
     """The reviewer is another model than the worker; usage.pick chooses it."""
-    return usage.pick(c, type_, difficulty, private, exclude=[worker_model])[0]
+    try:
+        return usage.pick(c, type_, difficulty, private, exclude=[worker_model])[0]
+    except Refuse as e:
+        raise Refuse('no other model than %s is left for the reviewer: %s' % (worker_model, e))
 
 
 def prompt(job_id, title, assignment=''):
@@ -263,7 +266,7 @@ def begin(c, job_id, o):
                      else 'job %s is judging; only the reviewer works now' % job_id)
     if s['role'] == 'review':
         return begin_review(c, job_id, j, s)
-    out = ['step %d/%d%s: %s' % (s['step_seq'], len(set(r['step_seq'] for r in staffdb.steps_of(c, job_id))),
+    out = ['step %d/%d%s: %s' % (s['step_seq'], len(set(r['step_seq'] for r in staffdb.steps_of(c, job_id) if r['role'] == 'work')),
                                   ' [gate]' if s['gate'] else '', s['step'])]
     if s['reason']:
         out.append('it failed before: %s' % s['reason'])
@@ -579,6 +582,7 @@ def open_lines(c, job_id):
 
 def begin_review(c, job_id, j, s):
     """Start the review step: record the reviewer's session and run, run the linter, list what is open."""
+    staffdb.not_the_worker(c, job_id, work_only=True)   # whoever worked a step of this job cannot review it
     out = ['step %d [review]: %s' % (s['step_seq'], s['step'])]
     if s['status'] == 'waiting':
         model = j['review_model'] or j['model']
