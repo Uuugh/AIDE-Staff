@@ -15,7 +15,7 @@ Load `aide-manager-skill` first: it gives the steps of the workflow. This level 
 2. Read `.agents/skills/aide-assistant/SKILL.md`.
 3. Read `.agents/skills/aide-core/SKILL.md` for the error table and the shared scripts. Read `.agents/skills/aide-core-skill-usage/references/quota.md` for the model ladder.
 4. Run `sh .agents/skills/aide-requirements/scripts/requirements.sh list --for KIND` (`skill` or `agent`) and read all of it.
-5. If you will write or change a script, load `aide-coder-skill-bash`. Then run `sh .agents/skills/aide-core/scripts/preflight.sh --require shellcheck`.
+5. If you will write or change a script, load the coder skill for its language: `aide-coder-skill-bash` for shell, `aide-coder-skill-python` for Python. Then run `sh .agents/skills/aide-core/scripts/preflight.sh --require shellcheck` for shell, or `--require python3` for Python.
 6. Load the level for your kind: `aide-manager-skill-build-skill`, `-build-agent` or `-build-template`.
 
 ## Build rules
@@ -38,7 +38,7 @@ Load `aide-manager-skill` first: it gives the steps of the workflow. This level 
 
 The task of the caller sets the scope. If it limits your checks, run only those and say which you skipped.
 
-1. Check each script that you wrote or changed: `sh -n FILE`, then `shellcheck -s sh FILE`. Put its tests in a `test-NAME.sh` in the same `scripts/` folder, with bad input, and run it. Reason: a test file repeats the check after each change.
+1. Check each script that you wrote or changed: for shell, `sh -n FILE`, then `shellcheck -s sh FILE`; for Python, `python3 -I -m py_compile FILE`. Put its tests in a `test-NAME.sh` or `test-NAME.py` in the same `scripts/` folder, with bad input, and run it. Reason: a test file repeats the check after each change.
 2. Run `sh .agents/skills/aide-manager-skill-build-skill/scripts/lint-all.sh` before and after a change. Fix each FAIL, and each WARN in the files that you changed.
 3. Write 2 or 3 realistic test prompts in a scratch file. Give its path to the user or the calling agent.
 4. Do not run the eval loop, the eval viewer or the description optimizer unless the user approves. These tools use many model calls.
