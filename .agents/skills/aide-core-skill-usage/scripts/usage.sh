@@ -61,11 +61,13 @@ est() {
   }' "$1"
 }
 
+# isnum VALUE: succeed when VALUE is a plain number such as 3 or 3.5.
 isnum() { printf '%s\n' "$1" | grep -Eq '^[0-9]+(\.[0-9]+)?$'; }
 pct() { # percent 0-100, or ? or - (unknown -> ?); prints nothing and fails when invalid
   case "$1" in '?'|'-') echo '?'; return 0;; esac
   isnum "$1" && awk -v x="$1" 'BEGIN{ exit !(x + 0 <= 100) }' && echo "$1"
 }
+# posnum VALUE: succeed when VALUE is a number greater than 0.
 posnum() { isnum "$1" && awk -v x="$1" 'BEGIN{ exit !(x + 0 > 0) }'; }
 delta() { # before after -> delta or ?
   if [ "$1" = '?' ] || [ "$2" = '?' ]; then echo '?'; else awk -v b="$1" -v a="$2" 'BEGIN{ if (a < b) print "?"; else printf "%g\n", a - b }'; fi
