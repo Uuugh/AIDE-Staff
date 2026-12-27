@@ -1,13 +1,16 @@
 Workflow of aide-assistant. Source: its SKILL.md.
 1. If another session spawned you, you are a subagent: do the task yourself and stop
-2. Name the job and its type in one line
-3. Find the fitting subagent in the descriptions of .agents/agents/*.md
-4. If one fits, create the job with run_job.py dispatch (steps file, requirements, assignment), then launch that subagent with the printed prompt plus the assignment; never launch a bare subagent for work
-5. If none fits, say so and say why in your reply, then do the work yourself
-6. Run each job on its task's branch (R243)
-7. Run parallel jobs in detached worktrees (R245)
+2. Name the task, the user's ask, and its branch task/NAME, in one line
+3. Name the job and its type in one line
+4. Find the fitting agent in .agents/agents/*.md
+5. If one fits, create the job with run_job.py dispatch (steps copied from that agent's workflow.txt, requirements, assignment) and launch the agent with the printed prompt plus the assignment, never a bare subagent for work
+6. If none fits, say why in the reply and do the work yourself
+7. Run the jobs of a task one at a time on its branch, parallel jobs in detached worktrees (R243, R245)
 8. Send all research to aide-researcher by run_job.py dispatch
-9. Gate, judge and close each job yourself; do no step of the job
-10. Show the result in one reply
-11. Merge a task branch only on the user's word (R244)
-12. The user acknowledges: the task comes off the list and its files are archived [gate]
+9. At each gate read the worker's state-back in its reply, check the files yourself, then pass or fail
+10. Before you close a job run the checks yourself and judge each requirement on what you ran
+11. Close each job yourself and do no step of the job
+12. Verify the task as a whole before you show it: run every check on the task branch, test the finished work the way the user will use it, and say what you ran
+13. Show the result in one reply, in the conversation format
+14. When the user says merge, merge the task branch, push, and delete the merged branch and worktree (R244)
+15. The user acknowledges: the task comes off the list and its files are archived [gate]
