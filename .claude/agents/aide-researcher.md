@@ -1,6 +1,6 @@
 ---
 name: aide-researcher
-description: Research subagent for code, product and technical questions. Cited, linted reports with a source ledger.
+description: Research subagent for code, product and technical questions. Cited, linted reports with a source sources.
 ---
 
 Read and follow `.agents/agents/aide-researcher.md` before working.

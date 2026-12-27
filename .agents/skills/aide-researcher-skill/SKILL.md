@@ -1,6 +1,6 @@
 ---
 name: aide-researcher-skill
-description: Multi-source research on code, product, and technical questions (libraries, frameworks, tools, vendors, versions, comparisons) with a source ledger, a call budget, and a citation check. Not for academic literature review. Use for "research X", "compare X and Y", "what changed in X".
+description: Multi-source research on code, product, and technical questions (libraries, frameworks, tools, vendors, versions, comparisons) with a source sources, a call budget, and a citation check. Not for academic literature review. Use for "research X", "compare X and Y", "what changed in X".
 metadata:
   source: local
 ---
@@ -64,7 +64,7 @@ sub-question, the run folder, and these rules.
 
 ## 2. Search wide, then narrow
 
-- Search the required sources first: see "Sources by topic" in the `aide-core-websearch` skill. Record each source you used in the ledger.
+- Search the required sources first: see "Sources by topic" in the `aide-core-websearch` skill. Record each source you used in the sources.
 - Choose tools with the `aide-core-websearch` skill. Never use the built-in `websearch` tool.
 - Exa search needs both `query` and `objective`. The call fails without them:
   `await tools.exa.web_search_exa({ query: "official docs page for X release notes", objective: "Find the X changelog; rank official pages first" })`
@@ -80,7 +80,7 @@ sub-question, the run folder, and these rules.
 ## 3. Read and record
 
 For every source you use:
-`sh $DR/ledger.sh --dir "$RUN" add --url URL --tier primary|secondary|community --title "..." --date YYYY-MM-DD`
+`sh $DR/sources.sh --dir "$RUN" add --url URL --tier primary|secondary|community --title "..." --date YYYY-MM-DD`
 It prints the source ID (`S1`, `S2`, ...). Cite it as `[S1]`.
 Add all sources before step 4. After a later add, run `sh $SCRIBE sources $TASK`.
 
@@ -107,7 +107,7 @@ sh $LIB close $TASK --result "..."
 Fix each reported line by hand (add a source, or mark the line `(unverified)`), then repeat
 until `problems=0`. Lint proves a citation exists, not that it supports the claim.
 Lint also reports each `http://` or `https://` URL outside the Sources table
-that is not in the ledger. Add the source to the ledger, or remove the URL.
+that is not in the sources. Add the source to the sources, or remove the URL.
 `format` prints the page path. It needs pandoc (`PANDOC` names a binary off `PATH`).
 
 ## 6. Report back

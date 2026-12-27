@@ -22,7 +22,7 @@ Scribe keeps each document as markdown in one topic folder and renders it to one
 
 ## Files
 
-- Storage: use the skill `aide-core-skill-librarian`. Optional beside the source: `TOPIC.css`, `TOPIC.js`, `ledger.tsv` (research).
+- Storage: use the skill `aide-core-skill-librarian`. Optional beside the source: `TOPIC.css`, `TOPIC.js`, `sources.tsv` (research).
 - pandoc is required. Set `PANDOC` to use a binary that is not on `PATH`.
 
 ## Markdown
