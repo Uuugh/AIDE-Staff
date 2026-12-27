@@ -4,3 +4,4 @@ Workflow of aide-core-skill-usage. Source: its SKILL.md.
 3. Dispatch the job again; dispatch picks the next model.
 4. After the last step of a job, score it with usage.py record JOB_ID 1-5 and the rubric.
 5. To plan the backlog, run usage.py schedule; it writes nothing.
+6. For a launch outside a job, read the Claude quota with reading.sh now; reading.sh before and after log the cost per run in usage.log through usage.sh (references/quota.md).
