@@ -24,7 +24,7 @@ The manager is the AIDE standard (D113). A workflow.txt holds the numbered steps
 
 The format comes from the existing files, not from a plan. Seven of the eight files on main follow it. `aide-assistant/workflow.txt` has no title line; the linter flags it.
 
-- Line 1 is a title: `Workflow of NAME. Source: its SKILL.md.` Reason: the older todo.sh needs a title line, and run_job.py skips non-step lines.
+- Line 1 is a title: `Workflow of NAME. Source: its SKILL.md.` Reason: a reader finds the source, and run_job.py skips non-step lines.
 - Each other line is one step: `N. text`, numbered from 1 with no gap. Reason: the script hands out steps by their order.
 - One instruction per step, in plain words. Reason: a step that holds two actions hides one of them.
 - A blank line or a line that starts with `#` is a comment. run_job.py ignores it. Reason: the file is read by run_job.py as a list of steps.

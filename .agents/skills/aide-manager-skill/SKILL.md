@@ -25,7 +25,7 @@ The script also does repeated work for you:
 
 ## Rules
 
-- Never run `todo.sh ok` or `commit.sh --approved` in the manager agent. Reason: the assistant approves the gates and makes the commit, so the manager never runs `todo.sh ok` or `commit.sh --approved`.
+- Never run `commit.sh --approved`, `step_gate`, `judge` or `close` in the manager agent. Reason: the assistant approves the gates and makes the commit.
 - Do not run `librarian.sh new` for a topic. Reason: `WF new` makes the task folder, and a second call makes a second folder.
 
 At the build step, load `aide-manager-skill-build`.

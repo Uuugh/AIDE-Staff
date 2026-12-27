@@ -115,8 +115,8 @@ new_sites() {
 yes_route() {
   cat <<EOF
 Ask the user with the question tool. If the caller told you not to ask, or you cannot, run
-  todo.sh report TASK STEP --note "needs the user's yes: WHAT"
-and wait for the assistant's ok. Pass --approved only after that yes.
+  run_job.py step_complete JOB_ID --note "needs the user's yes: WHAT" --evidence PATH
+and wait for the assistant's pass. Pass --approved only after that yes.
 EOF
 }
 
@@ -224,8 +224,8 @@ EOF
       ;;
     5.4) echo "The script runs lint-all.sh when you run done. Fix each FAIL first." ;;
     5.5) flag=' --approved'; cat <<EOF
-Write the commit message to the evidence file. The manager never runs commit.sh --approved or
-todo.sh ok: the assistant shows the message to the user and commits. A caller that commits itself runs:
+Write the commit message to the evidence file. The manager never runs commit.sh --approved,
+step_gate, judge or close: the assistant shows the message to the user and commits. A caller that commits itself runs:
   sh $CORE/commit.sh commit --repo $aide_source -m "\$(cat $DIR/commit-message.txt)" --approved
 Run done when the assistant says the commit is made. For the return, run:
   sh $HERE/workflow.sh summary $TOPIC

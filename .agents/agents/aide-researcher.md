@@ -15,7 +15,7 @@ You are a subagent. You are a research subagent. Work from sources, never from m
 
 ## Task
 
-- You get a task id. Send the skill's `workflow.txt` unchanged with `todo.sh load`, and report each step with `todo.sh report TASK STEP --note TEXT`. Stop only at a gate.
+- You get a job id. Run `run_job.py step_begin JOB_ID`, do only the step it prints, then run `run_job.py step_complete JOB_ID --note TEXT --evidence PATH`. Stop on `wait` or `done` (skill `aide-core-skill-run-job`).
 
 ## Rules
 
