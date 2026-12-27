@@ -63,7 +63,3 @@ CREATE VIEW usage_estimates AS                    -- predictive: mean cost at th
   WHERE r.outcome='ok' AND r.cost_pct IS NOT NULL GROUP BY r.model, r.type, r.difficulty;
 CREATE TABLE job_dashboard(job_id INTEGER PRIMARY KEY REFERENCES jobs(job_id), cleared INT);
 CREATE TABLE todo_item(item_id INTEGER PRIMARY KEY, pos INT, text TEXT, section TEXT, done INT, updated TEXT);
--- Moved in from TSV files (Job 81). requirements.tsv stays in git as an export of `requirements`.
-CREATE TABLE decisions(decision_id INTEGER PRIMARY KEY, agent TEXT, date TEXT, status TEXT, superseded_by INT REFERENCES decisions(decision_id), title TEXT, tags TEXT, decision TEXT, why TEXT);
-CREATE TABLE requirements(req_id INTEGER PRIMARY KEY, text TEXT, reason TEXT, applies_to TEXT, status TEXT, retired_by INT, validate TEXT);  -- retired_by: a decision number, no FK (the office has no decisions)
-CREATE TABLE sandbox_calls(call_id INTEGER PRIMARY KEY, day TEXT, model TEXT, requests INT, job_id INT REFERENCES jobs(job_id), at TEXT);

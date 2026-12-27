@@ -2,7 +2,6 @@
 # inward.sh - find what this office already has, on every branch, before any external search.
 # POSIX sh. Read-only: it never writes to a repo, the database or the deliverables.
 
-# Print the help text.
 usage() {
   cat <<'EOF'
 Usage: inward.sh [--max N] [--] TERM...
@@ -28,7 +27,6 @@ Exit: 0 ran (also with no hit), 2 usage error.
 EOF
 }
 
-# Print an error and exit 1.
 die() { printf 'inward.sh: %s\n' "$1" >&2; exit 2; }
 
 max=30
@@ -91,7 +89,7 @@ if [ -f "$dec" ]; then
     while IFS= read -r line; do
       id=${line#\#\# }
       id=${id%% |*}
-      printf 'decision\tstaff.db decisions\t%s\t%s\t-\n' "$id" "${line#*| }"
+      printf 'decision\tdecisions.tsv\t%s\t%s\t-\n' "$id" "${line#*| }"
     done
 fi
 

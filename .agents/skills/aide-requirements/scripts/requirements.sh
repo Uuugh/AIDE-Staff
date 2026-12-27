@@ -1,24 +1,20 @@
 #!/bin/sh
 # shellcheck disable=SC2154 # the aide_ variables come from paths.sh
-# requirements.sh - the only reader and writer of the rules: table requirements in staff.db; requirements.tsv in git is its export (POSIX sh; needs python3, grep, tr).
+# requirements.sh - the only reader and writer of requirements.tsv (POSIX sh; needs awk, grep).
 set -eu
 
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-# The export in git; tsvdb.py writes it after every change (AIDE_REQUIREMENTS_FILE names another file).
 FILE=${AIDE_REQUIREMENTS_FILE:-$HERE/requirements.tsv}
-export AIDE_REQUIREMENTS_FILE="$FILE"
-TSVDB=$HERE/../aide-core-skill-staffdb/scripts/tsvdb.py
-# db COMMAND ARGS: the work on the table is done by tsvdb.py.
-db() { python3 -I "$TSVDB" "$@"; }
+# shellcheck source=/dev/null
+. "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
+DECISIONS=$aide_decisions
 TAB=$(printf '\t')
 
-# Print the help text.
 usage() {
   cat <<'USAGE'
 Usage: requirements.sh COMMAND [ARGS]
 
-Rules that AIDE agents and skills must follow, in the table requirements of staff.db.
-requirements.tsv in git is its export: every change rewrites it, and import loads it.
+Rules that AIDE agents and skills must follow, in requirements.tsv.
 Columns (tab-separated, header first): id, text, reason, applies_to, status, retired, validate.
 validate: comma list of KIND/NAME, a check script or ready tool of aide-core-skill-lint. Empty: no validate.
 
@@ -35,20 +31,16 @@ Commands:
   setcheck ID C                 Set the check of a rule. C "" clears it.
   checks [--for T[,T]]          Active rules as id, tab, check. --for as in list.
   show ID                       Print one rule. Exit 1 if missing.
-  check [FILE]                  Validate the table and that the export matches it, or only FILE.
-                                Exit 1 and print each problem.
-  import [--reset] [FILE]       Load the export (or FILE) into the table. --reset also drops table rules that
-                                the file lacks and no job validation uses. The office runs it after an update.
-  export [FILE]                 Write the table to the export file.
+  check                         Validate the file. Exit 1 and print each problem.
 
-Exit codes: 0 ok, 1 runtime problem, 2 usage error. SQLite takes the lock.
+Exit codes: 0 ok, 1 runtime problem, 2 usage error. One writer at a time.
 USAGE
 }
 
-# Print an error and exit 1.
 die() { printf 'requirements.sh: %s\n' "$*" >&2; exit 1; }
-# Print a usage error and exit 2.
 usage_error() { printf 'requirements.sh: %s\n' "$*" >&2; printf 'Try: requirements.sh --help\n' >&2; exit 2; }
+
+need_file() { [ -f "$FILE" ] || die "missing $FILE"; }
 
 # no_ctl NAME VALUE : non-empty, no tab, newline or CR
 no_ctl() {
@@ -72,6 +64,15 @@ check_value() {
   return 0
 }
 
+# add the validate column to a file that has the six old columns
+ensure_column() {
+  [ "$(awk -F'\t' 'NR == 1 { print NF; exit }' "$FILE")" = 6 ] || return 0
+  tmp=$(mktemp "$FILE.XXXXXX")
+  awk -F'\t' -v OFS='\t' '{ $7 = (NR == 1) ? "validate" : ""; print }' "$FILE" > "$tmp"
+  cat "$tmp" > "$FILE"
+  rm -f "$tmp"
+}
+
 # norm_id VALUE : accept 3 or R3, print R3
 norm_id() {
   v=${1#R}
@@ -81,7 +82,6 @@ norm_id() {
   printf 'R%s\n' "$v"
 }
 
-# list: the rules, active only unless --all.
 cmd_list() {
   target='' all=0
   while [ $# -gt 0 ]; do
@@ -91,11 +91,22 @@ cmd_list() {
       *) usage_error "list: unknown argument: $1" ;;
     esac
   done
-  db req-list "$target" "$all"
+  need_file
+  awk -F'\t' -v t="$target" -v all="$all" '
+    NR == 1 { next }
+    all == 0 && $5 != "active" { next }
+    t != "" {
+      n = split($4, a, ","); ok = 0
+      for (i = 1; i <= n; i++) if (a[i] == t || a[i] == "all") ok = 1
+      if (!ok) next
+    }
+    { s = ($5 == "active") ? "" : " (" $5 " " $6 ")"
+      printf "%s [%s]%s %s\n", $1, $4, s, $2 }
+  ' "$FILE"
 }
 
-# add: check the values and add a rule.
 cmd_add() {
+  aide_need_writable "$FILE"
   text='' reason='' applies='' check=''
   while [ $# -gt 0 ]; do
     case $1 in
@@ -111,11 +122,15 @@ cmd_add() {
     *[!A-Za-z0-9._,-]*|,*|*,|*,,*) usage_error "--applies-to: use all, skill, agent, a script or a file name, comma separated" ;;
   esac
   check_value "$check"
-  db req-add "$text" "$reason" "$applies" "$check"
+  need_file
+  ensure_column
+  id=$(awk -F'\t' 'NR > 1 { n = substr($1, 2) + 0; if (n > m) m = n } END { print "R" m + 1 }' "$FILE")
+  printf '%s\t%s\t%s\t%s\tactive\t\t%s\n' "$id" "$text" "$reason" "$applies" "$check" >> "$FILE"
+  printf '%s\n' "$id"
 }
 
-# retire: close a rule with a decision id.
 cmd_retire() {
+  aide_need_writable "$FILE"
   [ $# -ge 1 ] || usage_error "retire needs an ID"
   id=$(norm_id "$1"); shift
   dec=''
@@ -129,11 +144,19 @@ cmd_retire() {
     D[0-9]*) case ${dec#D} in *[!0-9]*) usage_error "bad decision id: $dec" ;; esac ;;
     *) usage_error "retire needs --decision Dn" ;;
   esac
-  db req-retire "$id" "$dec"
+  need_file
+  awk -F'\t' -v id="$id" '$1 == id && $5 == "active" { f = 1 } END { exit !f }' "$FILE" \
+    || die "$id not found or not active"
+  tmp=$(mktemp "$FILE.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  awk -F'\t' -v OFS='\t' -v id="$id" -v d="$dec" \
+    'NR > 1 && $1 == id { $5 = "retired"; $6 = d } { print }' "$FILE" > "$tmp"
+  cat "$tmp" > "$FILE"
+  printf '%s retired by %s\n' "$id" "$dec"
 }
 
-# retarget: change a target in the active rules.
 cmd_retarget() {
+  aide_need_writable "$FILE"
   { [ $# -eq 4 ] && [ "$3" = --decision ]; } || usage_error "use: retarget OLD NEW --decision Dn"
   old=$1; new=$2; dec=$4
   case $old in ''|*[!A-Za-z0-9._-]*) usage_error "bad target: $old" ;; esac
@@ -142,48 +165,113 @@ cmd_retarget() {
     D[0-9]*) case ${dec#D} in *[!0-9]*) usage_error "bad decision id: $dec" ;; esac ;;
     *) usage_error "retarget needs --decision Dn" ;;
   esac
-  db req-retarget "$old" "$new" "$dec"
+  need_file
+  [ -f "$DECISIONS" ] || die "missing $DECISIONS"
+  awk -F'\t' -v d="$dec" '$1 == d { f = 1 } END { exit !f }' "$DECISIONS" \
+    || die "$dec is not in decisions.tsv"
+  tmp=$(mktemp "$FILE.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  awk -F'\t' -v OFS='\t' -v old="$old" -v new="$new" '
+    NR > 1 && $5 == "active" {
+      n = split($4, a, ","); hit = 0
+      for (i = 1; i <= n; i++) if (a[i] == old) hit = 1
+      if (hit) {
+        out = ""; split("", seen)
+        for (i = 1; i <= n; i++) {
+          m = split(a[i] == old ? new : a[i], b, ",")
+          for (j = 1; j <= m; j++) if (!(b[j] in seen)) { seen[b[j]] = 1; out = out (out == "" ? "" : ",") b[j] }
+        }
+        $4 = out; c++
+      }
+    }
+    { print }
+    END { printf "%d rules changed\n", c + 0 > "/dev/stderr" }
+  ' "$FILE" > "$tmp"
+  cat "$tmp" > "$FILE"
 }
 
-# setcheck: set the check of a rule.
 cmd_setcheck() {
+  aide_need_writable "$FILE"
   [ $# -eq 2 ] || usage_error "use: setcheck ID CHECK"
   id=$(norm_id "$1"); check_value "$2"
-  db req-setcheck "$id" "$2"
+  need_file
+  awk -F'\t' -v id="$id" '$1 == id { f = 1 } END { exit !f }' "$FILE" || die "$id not found"
+  ensure_column
+  tmp=$(mktemp "$FILE.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  awk -F'\t' -v OFS='\t' -v id="$id" -v c="$2" 'NR > 1 && $1 == id { $7 = c } { print }' "$FILE" > "$tmp"
+  cat "$tmp" > "$FILE"
 }
 
-# checks: id and check of the active rules.
 cmd_checks() {
   target=''
   if [ $# -gt 0 ]; then
     { [ $# -eq 2 ] && [ "$1" = --for ]; } || usage_error "use: checks [--for T[,T]]"
     target=$2
   fi
-  db req-checks "$target"
+  need_file
+  awk -F'\t' -v t="$target" '
+    BEGIN { m = split(t, w, ","); for (i = 1; i <= m; i++) want[w[i]] = 1 }
+    NR == 1 || $5 != "active" { next }
+    t != "" {
+      n = split($4, a, ","); ok = 0
+      for (i = 1; i <= n; i++) if (a[i] in want || a[i] == "all") ok = 1
+      if (!ok) next
+    }
+    { printf "%s\t%s\n", $1, $7 }
+  ' "$FILE"
 }
 
-# show: one rule.
 cmd_show() {
   [ $# -eq 1 ] || usage_error "show needs one ID"
   id=$(norm_id "$1")
-  db req-show "$id"
+  need_file
+  awk -F'\t' -v id="$id" '
+    NR > 1 && $1 == id { f = 1
+      printf "id:         %s\ntext:       %s\nreason:     %s\napplies_to: %s\nstatus:     %s\nretired:    %s\nvalidate:   %s\n", $1, $2, $3, $4, $5, $6, $7 }
+    END { exit !f }
+  ' "$FILE" || die "$id not found"
 }
 
-# check: validate the table and its export, or one file.
 cmd_check() {
-  [ $# -le 1 ] || usage_error "check takes at most one FILE"
-  db req-check "$@"
-}
-
-# import: load the export into the table.
-cmd_import() {
-  db req-import "$@"
-}
-
-# export: write the table to the export file.
-cmd_export() {
-  [ $# -le 1 ] || usage_error "export takes at most one FILE"
-  db req-export "$@"
+  [ $# -eq 0 ] || usage_error "check takes no arguments"
+  need_file
+  ids=''
+  if [ -f "$DECISIONS" ]; then
+    ids=$(awk -F'\t' 'NR > 1 { print $1 }' "$DECISIONS")
+  fi
+  have_dec=0; [ -f "$DECISIONS" ] && have_dec=1
+  rule_ids=$(awk -F'\t' 'NR > 1 { print $1 }' "$FILE")
+  awk -F'\t' -v have="$have_dec" -v idlist="$ids" -v rlist="$rule_ids" '
+    BEGIN { n = split(idlist, x, "\n"); for (i = 1; i <= n; i++) dec[x[i]] = 1
+            m = split(rlist, y, "\n"); for (i = 1; i <= m; i++) rid[y[i]] = 1; bad = 0 }
+    function err(m) { printf "line %d: %s\n", NR, m; bad = 1 }
+    NR == 1 {
+      if ($0 == "id\ttext\treason\tapplies_to\tstatus\tretired") cols = 6
+      else if ($0 == "id\ttext\treason\tapplies_to\tstatus\tretired\tvalidate") cols = 7
+      else { cols = 7; err("bad header") }
+      next
+    }
+    {
+      if (NF != cols) { err("expected " cols " columns, got " NF); next }
+      if ($1 !~ /^R[0-9]+$/) err("bad id: " $1)
+      else if ($1 in seen) err("duplicate id " $1)
+      seen[$1] = 1
+      if ($2 == "") err($1 " has empty text")
+      t = $2 " " $3; gsub(/[^A-Za-z0-9]+/, " ", t); nw = split(t, w, " ")
+      for (i = 1; i <= nw; i++) if (w[i] ~ /^R[0-9]+$/ && !(w[i] in rid)) err($1 " names " w[i] ", which is not a rule")
+      if ($4 == "") err($1 " has empty applies_to")
+      if ($5 == "active") {
+        if ($3 == "") err($1 " is active and has no reason")
+        if ($6 != "") err($1 " is active but has a retired value")
+      } else if ($5 == "retired") {
+        if ($6 !~ /^D[0-9]+$/) err($1 " is retired and has no decision id")
+        else if (have && !($6 in dec)) err($1 " decision " $6 " not in decisions.tsv")
+      } else err($1 " has bad status: " $5)
+    }
+    END { exit bad }
+  ' "$FILE" || { printf 'check: FAIL\n' >&2; exit 1; }
+  printf 'check: ok\n'
 }
 
 [ $# -ge 1 ] || usage_error "missing command"
@@ -198,7 +286,5 @@ case $cmd in
   setcheck) cmd_setcheck "$@" ;;
   checks) cmd_checks "$@" ;;
   check) cmd_check "$@" ;;
-  import) cmd_import "$@" ;;
-  export) cmd_export "$@" ;;
   *) usage_error "unknown command: $cmd" ;;
 esac

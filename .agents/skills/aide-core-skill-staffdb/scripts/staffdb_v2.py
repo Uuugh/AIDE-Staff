@@ -88,18 +88,6 @@ SCHEMA = (
     """CREATE TABLE IF NOT EXISTS todo_item(
        item_id INTEGER PRIMARY KEY AUTOINCREMENT, pos INTEGER, text TEXT NOT NULL DEFAULT '',
        section TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL DEFAULT '')""",
-    """CREATE TABLE IF NOT EXISTS decisions(
-       decision_id INTEGER PRIMARY KEY, agent TEXT NOT NULL DEFAULT '', date TEXT NOT NULL DEFAULT '',
-       status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','superseded')),
-       superseded_by INT REFERENCES decisions(decision_id), title TEXT NOT NULL DEFAULT '',
-       tags TEXT NOT NULL DEFAULT '', decision TEXT NOT NULL DEFAULT '', why TEXT NOT NULL DEFAULT '')""",
-    """CREATE TABLE IF NOT EXISTS requirements(
-       req_id INTEGER PRIMARY KEY, text TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '',
-       applies_to TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','retired')),
-       retired_by INT, validate TEXT NOT NULL DEFAULT '')""",
-    """CREATE TABLE IF NOT EXISTS sandbox_calls(
-       call_id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, model TEXT NOT NULL,
-       requests INTEGER NOT NULL, job_id INT REFERENCES jobs(job_id), at TEXT NOT NULL DEFAULT '')""",
     # Refusal rows may have no job. history.job_id has no NOT NULL, so they can go straight in it (job_id NULL).
 )
 
