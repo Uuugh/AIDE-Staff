@@ -1,0 +1,4 @@
+1000. Restate the request and name what you work on
+2000. Do the work
+3000. Check it against your checklist
+4000. Return the result in 12 lines or fewer [gate]

@@ -13,7 +13,7 @@ Load `aide-manager-skill-build` first. This level holds only what differs for sk
 
 1. Ask for the name, what the skill does, when it must trigger, and the limits.
 2. Run `sh .agents/skills/aide-manager-skill-build/scripts/scaffold.sh skill NAME "DESCRIPTION"`. It uses `templates/SKILL.md` of this folder. It also writes a stub `workflow.txt` from the template of `aide-manager-skill-workflow`.
-3. Fill the `workflow.txt` of the new skill. The rules, the format and `workflow-lint.sh` are in `aide-manager-skill-workflow`. Run `sh .agents/skills/aide-manager-skill-workflow/scripts/workflow-lint.sh NAME`. Reason: R202 gives every skill a workflow.
+3. Fill the stub `workflow.txt` of the new skill with the steps it adds, or delete the stub when it adds none: the skill then follows its parents. The hierarchy, the number format and the scripts `workflow-lint.sh` and `workflow-tree.sh` are in `aide-manager-skill-workflow`. Run `workflow-lint.sh NAME` from that folder. Reason: R261 (D177).
 
 ## Rules
 

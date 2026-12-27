@@ -1,4 +1,3 @@
-Workflow of {{NAME}}. Source: its SKILL.md.
-1. TODO-AIDE: first step as one instruction
-2. TODO-AIDE: next step
-3. TODO-AIDE: a step that needs the assistant's ok [gate]
+2100. TODO-AIDE: a step this skill adds in the gap after step 2000; a level 1 skill uses 2100, 2200, a level 2 skill 2110, 2120
+2200. TODO-AIDE: the next step
+2300. TODO-AIDE: a step that needs the assistant's ok [gate]

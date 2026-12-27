@@ -1,17 +1,5 @@
-Workflow of aide-manager-skill-build-skill. Source: its SKILL.md and, in order, the parent steps it needs.
-1. Load aide-manager-skill
-2. Read anthropic-skill-creator/SKILL.md
-3. Read aide-assistant/SKILL.md
-4. Read aide-core/SKILL.md and aide-core-skill-usage/references/quota.md
-5. Read the requirements for your kind with requirements.sh
-6. Scripts: load aide-coder-skill-bash and run preflight.sh
-7. Ask for name, purpose, triggers and limits [gate]
-8. Scaffold the skill with scaffold.sh [gate]
-9. Fill the skill by the rules of -build-skill
-10. Write its workflow.txt and run workflow-lint.sh NAME (aide-manager-skill-workflow)
-11. Run lint-skills.sh NAME
-12. Check each changed script and test bad input
-13. Run lint-all.sh and fix each FAIL
-14. Write 2 or 3 test prompts
-15. Do not run evals without the user's yes
-16. Return the result in 12 lines or fewer [gate]
+1421. Ask for name, purpose, triggers and limits [gate]
+2011. Scaffold the skill with scaffold.sh [gate]
+2012. Fill the skill by the rules of -build-skill
+2013. Write its workflow.txt, only when the skill adds steps, and run workflow-lint.sh NAME (aide-manager-skill-workflow)
+3011. Run lint-skills.sh NAME
