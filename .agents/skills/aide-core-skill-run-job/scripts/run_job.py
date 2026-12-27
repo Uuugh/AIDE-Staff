@@ -19,6 +19,12 @@ assistant:
       A model that failed in this job is never picked again for it.)
   run_job.py list
       (open jobs; a running step with no activity for 10 minutes is STALLED? with its failover command)
+  run_job.py audit
+      (read only: opens staff.db read-only and prints one line per problem; exit 1 if any.
+      OPEN-RUN: a running step whose run has no end and is idle over the stall limit.
+      NO-BEGIN: a running job with no running step and the next step waiting over the limit.
+      NO-RUN: a done or waiting_approval step with no usage_runs row.
+      ORPHAN-RUN: a run with no end whose step is not running.)
   run_job.py judge JOB_ID VALIDATION_ID pass|fail --judge NAME [--reason TEXT]
   run_job.py close JOB_ID
 subagent:
@@ -30,12 +36,15 @@ REQUIREMENTS FILE: one requirement per line; a line ending in [mechanical] or [o
 Exit: 0 ok, 1 refused or store error, 2 usage error.
 A free model refuses a prompt with a secret or personal data.
 """
+import calendar
 import json
 import os
 import shlex
 import subprocess
+import sqlite3
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PII_CHECK = os.path.join(HERE, '..', '..', 'aide-reviewer-skill-security-pii', 'scripts', 'pii-check.sh')
@@ -407,6 +416,62 @@ def listing(c):
     return out or ['no open jobs']
 
 
+def stamp(text):
+    """Seconds since the epoch for a stored UTC time such as 2026-12-27T05:31:10Z."""
+    return calendar.timegm(time.strptime(text, '%Y-%m-%dT%H:%M:%SZ'))
+
+
+def audit(c, now):
+    """Problems in the run records, one line each. Read only: it never writes. now = epoch seconds."""
+    limit = staffdb.STALL_MINUTES * 60
+    out = []
+    # OPEN-RUN: the step is running, the run has no end, and nothing happened for the stall limit.
+    # Activity is the later of the run start and the last message of the worker's session.
+    for r in c.execute("SELECT r.run_id, r.job_id, r.step_id, r.started, r.session_id, s.step_seq FROM usage_runs r "
+                       "JOIN job_steps s ON s.step_id = r.step_id WHERE r.ended IS NULL AND s.status = 'running' "
+                       "ORDER BY r.run_id"):
+        last = max(stamp(r['started']), staffdb.last_activity(r['session_id']) or 0)
+        if now - last > limit:
+            out.append('OPEN-RUN job %s step %s run %s since %s' % (r['job_id'], r['step_seq'], r['run_id'], r['started']))
+    # NO-BEGIN: a running job where no step is running and the next step has waited over the limit.
+    for j in c.execute("SELECT job_id, updated FROM jobs WHERE status = 'running' ORDER BY job_id").fetchall():
+        steps = staffdb.steps_of(c, j['job_id'])
+        if any(x['status'] == 'running' for x in steps):
+            continue
+        nxt = staffdb.current_step(c, j['job_id'])
+        if nxt is None or nxt['status'] != 'waiting':
+            continue
+        # the wait counts from the latest change of the job or of any of its steps
+        since = max([stamp(j['updated'])] + [stamp(x['updated']) for x in steps if x['updated']])
+        if now - since > limit:
+            out.append('NO-BEGIN job %s step %s' % (j['job_id'], nxt['step_seq']))
+    # NO-RUN: a finished step that has no run row at all.
+    for r in c.execute("SELECT job_id, step_id, step_seq FROM job_steps WHERE status IN ('done', 'waiting_approval') "
+                       "AND NOT EXISTS (SELECT 1 FROM usage_runs u WHERE u.step_id = job_steps.step_id) ORDER BY step_id"):
+        out.append('NO-RUN job %s step %s' % (r['job_id'], r['step_seq']))
+    # ORPHAN-RUN: a run with no end whose step is not running (or whose step row is gone).
+    for r in c.execute("SELECT r.run_id FROM usage_runs r LEFT JOIN job_steps s ON s.step_id = r.step_id "
+                       "WHERE r.ended IS NULL AND (s.step_id IS NULL OR s.status != 'running') ORDER BY r.run_id"):
+        out.append('ORPHAN-RUN run %s' % r['run_id'])
+    return out
+
+
+def run_audit():
+    """Open staff.db read-only, print the problems, return the exit code (1 if any problem)."""
+    path = staffdb.db_path()
+    if not os.path.isfile(path):
+        return 0
+    c = sqlite3.connect('file:%s?mode=ro' % path, uri=True, timeout=30)
+    c.row_factory = sqlite3.Row
+    try:
+        out = audit(c, time.time())
+    finally:
+        c.close()
+    if out:
+        print('\n'.join(out))
+    return 1 if out else 0
+
+
 def judge(c, job_id, validation_id, verdict, o):
     j = staffdb.job_row(c, job_id)
     staffdb.not_the_worker(c, job_id)
@@ -470,7 +535,7 @@ def close(c, job_id):
 
 def main(a):
     cmd, rest = (a[0], a[1:]) if a else ('', [])
-    if cmd not in ('dispatch', 'step_begin', 'step_complete', 'step_gate', 'step_reset', 'failover', 'list', 'judge', 'close') or (not rest and cmd != 'list'):
+    if cmd not in ('dispatch', 'step_begin', 'step_complete', 'step_gate', 'step_reset', 'failover', 'list', 'audit', 'judge', 'close') or (not rest and cmd not in ('list', 'audit')):
         sys.stderr.write(__doc__)
         return 2
     if cmd == 'dispatch':
@@ -484,6 +549,11 @@ def main(a):
             out = dispatch(c, opts)
         print('\n'.join(out))
         return
+    if cmd == 'audit':
+        if rest:
+            sys.stderr.write(__doc__)
+            return 2
+        return run_audit()
     if cmd == 'list':
         if rest:
             sys.stderr.write(__doc__)
