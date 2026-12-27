@@ -22,7 +22,8 @@ The commands and the steps for the assistant and the subagent are in `SKILL.md`.
 ## The instantiated workflow is fixed (user decision, 2026-12-22)
 
 Once a job's `job_steps` are written (at dispatch or at `--job` activation), no new
-`step_seq` is ever added. `step_gate fail` and `step_reset` only ever redo an existing step.
+`step_seq` is ever added. The review step is one of them: it is written with the others and starts
+after the last work step (Job 157). A failed review redoes a step in the same job. `step_gate fail` and `step_reset` only ever redo an existing step.
 Neither ever adds one. Real new work found mid-job becomes a new job, a sub-job via
 `parent_job_id` if it belongs to this one. There is deliberately no "insert a step into a
 running job" command. `current_step()`/`running_step()` are hardened against it anyway. A
@@ -47,10 +48,10 @@ recomputed. Direct database edits happen in practice even without an API for it.
 - `pick()` (single-job, reactive) and `schedule()` (backlog-wide, predictive) don't share
   logic and can disagree; `dispatch --job` always uses `pick()`, never `schedule()`'s plan.
 - Worker identity is only as strong as `OPENCODE_SESSION_ID`. Claude Code, Codex and
-  Copilot set none, so `not_the_worker()` does nothing there. Nothing stops any caller from
-  passing `--judge human` and having it treated as final. This is inherited from the old
-  system's identical design, not introduced here. `step_reset`'s own narrower fix, below,
-  does not solve it. Treat `--judge human` as trusted only when you control every caller.
+  Copilot set none, so `not_the_worker()` does nothing there. `--judge` is gone: the judge role is
+  derived (see `aide-core-skill-staffdb/SKILL.md`), and only `--approved` lets the assistant judge
+  or overrule. A caller can still pass `--approved` without the user's yes; the same gap as
+  `commit.sh --approved`. Only a separate principal that owns staff.db closes it.
 - `step_reset` cannot fully tell the assistant's own accidental claim apart from a worker
   resetting its own step. Both look identical: same session, status `running`, nothing
   completed yet. It is bounded, not prevented. The same session can self-reset a step only
@@ -70,7 +71,7 @@ defects, verified and fixed the same day.
   match a real job's model id.
 - A job with zero requirements got stuck in `judging` forever.
 - A bad `validation_id` crashed instead of refusing.
-- A `done`/`failed` job had no path for a human to revise a verdict.
+- A `done`/`failed` job had no path for a human to revise a verdict (now: the assistant with `--approved`).
 - `schema-v2.sql` and `migrate_v2.py` had already drifted from the live code.
 
 See commits `74aa3d6`, `2f13bd7`, `cd7e829` and `test_schema_sync.py` (guards against the doc

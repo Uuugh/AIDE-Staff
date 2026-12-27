@@ -14,13 +14,44 @@ failed, passed = [], 0
 tmp = tempfile.mkdtemp()
 env = dict(os.environ, AIDE_STATE_DIR=os.path.join(tmp, 'state'), AIDE_OPENCODE_DB=os.path.join(tmp, 'oc.db'))
 env.pop('OPENCODE_SESSION_ID', None)
+# A scratch git repo whose branch changed one file: the review step lists the changed files of the cwd branch.
+repo = os.path.join(tmp, 'repo')
+os.makedirs(repo)
+for g in (['init', '-q', '-b', 'main'], ['config', 'user.email', 't@t.invalid'], ['config', 'user.name', 't']):
+    subprocess.run(['git', '-C', repo, *g], check=True)
+open(os.path.join(repo, 'f.txt'), 'w').write('one\n')
+subprocess.run(['git', '-C', repo, 'add', '.'], check=True)
+subprocess.run(['git', '-C', repo, 'commit', '-qm', 'one'], check=True)
+subprocess.run(['git', '-C', repo, 'checkout', '-q', '-b', 'job'], check=True)   # scratch repo only
+open(os.path.join(repo, 'f.txt'), 'w').write('two\n')
+# Stub requirements.sh: two rules for the agent coder. Stub review.sh: prints the file REVIEW_STUB_OUT.
+STUB_REQ = os.path.join(tmp, 'requirements.sh')
+open(STUB_REQ, 'w').write('''case $1 in
+  list) [ "$3" = coder ] && printf 'R901 [coder] f.txt exists\\nR902 [coder] Looks clean\\n' ;;
+  checks) printf 'R901\\tskill/x\\nR902\\t\\n' ;;
+  show) printf 'text: rule %s\\n' "$2" ;;
+esac
+''')
+STUB_REVIEW = os.path.join(tmp, 'review.sh')
+open(STUB_REVIEW, 'w').write('cat "$REVIEW_STUB_OUT"\n')
+env['AIDE_REQUIREMENTS_SH'] = STUB_REQ
+env['AIDE_REVIEW_SH'] = STUB_REVIEW
+env['REVIEW_STUB_OUT'] = os.path.join(tmp, 'review-out.txt')
+
+
+def review_says(text):
+    """Set what the stub review.sh prints for the next review."""
+    open(env['REVIEW_STUB_OUT'], 'w').write(text)
+
+
+review_says('PASS R901 f.txt\nPASS R902 f.txt\n')
 
 
 def run(tool, *args, sid=None):
     e = dict(env)
     if sid is not None:
         e['OPENCODE_SESSION_ID'] = sid
-    p = subprocess.run([sys.executable, '-I', TOOLS.get(tool, tool), *args], env=e, capture_output=True, text=True)
+    p = subprocess.run([sys.executable, '-I', TOOLS.get(tool, tool), *args], env=e, capture_output=True, text=True, cwd=repo)
     return p.returncode, p.stdout + p.stderr
 
 
@@ -50,7 +81,6 @@ def sql(q):
 
 
 steps = write('steps.txt', '# comment\nWrite a.txt\nWrite b.txt [gate]\nWrite c.txt\n')
-reqs = write('reqs.txt', '# comment\na.txt exists [mechanical]\nLooks clean\n')
 evid = write('a.txt', 'x')
 
 
@@ -63,7 +93,7 @@ env['AIDE_MODELS_FILE'] = fixed = write('ladder.md', rung('claude-agent/haiku#lo
 
 
 def dispatch(**o):
-    d = dict(agent='coder', type='code', difficulty='2', title='Demo', steps=steps, requirements=reqs,
+    d = dict(agent='coder', type='code', difficulty='2', title='Demo', steps=steps,
               model='claude-agent/sonnet')
     d.update(o)
     return ['dispatch'] + [x for k, v in d.items() for x in ('--' + k, v)]
@@ -74,8 +104,13 @@ out = expect('dispatch', 0, 'model: claude-agent/sonnet', 'job', *dispatch())
 assert_hidden = 'Write b.txt' not in out.split('--- prompt ---')[0]
 failed += [] if assert_hidden else ['dispatch leaks the step list before the prompt section']
 failed += [] if sql("SELECT cleared FROM job_dashboard WHERE job_id=1") == [(0,)] else ['no dashboard row']
-failed += [] if sql("SELECT COUNT(*) FROM job_steps WHERE job_id=1") == [(3,)] else ['wrong step count']
-failed += [] if sql("SELECT COUNT(*) FROM job_validations WHERE job_id=1") == [(2,)] else ['wrong requirement count']
+failed += [] if sql("SELECT COUNT(*) FROM job_steps WHERE job_id=1") == [(4,)] else ['wrong step count: 3 steps and the review step']
+failed += [] if sql("SELECT step_seq, role, status FROM job_steps WHERE job_id=1 AND role='review'") == [(4, 'review', 'waiting')] else ['no review step after the last step']
+failed += [] if sql("SELECT requirement_id FROM job_validations WHERE job_id=1 ORDER BY validation_id") == [('',), ('R901',), ('R902',)] else ['requirements are not the ids of the agent']
+failed += [] if sql("SELECT kind FROM job_validations WHERE job_id=1 ORDER BY validation_id") == [('judged',), ('mechanical',), ('judged',)] else ['kind does not follow the check column']
+out2 = [r[0] for r in sql("SELECT model, review_model FROM jobs WHERE job_id=1")]
+failed += [] if sql("SELECT review_model != '' AND review_model != model FROM jobs WHERE job_id=1") == [(1,)] else ['the reviewer model is not another model than the worker']
+expect('--requirements is gone', 1, 'requirements.tsv', 'job', *dispatch(title='old', requirements='/x'))
 
 for bad in ('6', '-1', '2.5', '', 'x', '02'):
     expect('difficulty %r' % bad, 1, '', 'job', *dispatch(difficulty=bad, title='bad%s' % bad))
@@ -107,14 +142,49 @@ expect('complete 2 as worker', 0, 'wait:', 'job', 'step_complete', '1', '--note'
 expect('same session cannot gate', 1, 'only the assistant', 'job', 'step_gate', '1', 'pass', sid='ses_worker1')
 expect('assistant (no session) can gate', 0, 'passed 1 step 2', 'job', 'step_gate', '1', 'pass')
 expect('begin 3', 0, 'step 3/3: Write c.txt', 'job', 'step_begin', '1')
-expect('complete 3: job judging', 0, 'is judging', 'job', 'step_complete', '1', '--note', 'c done')
+out = expect('complete 3: job judging, reviewer prompt printed', 0, 'is judging', 'job', 'step_complete', '1', '--note', 'c done')
+failed += [] if 'Review of job 1' in out and 'review model:' in out and 'step_begin 1' in out else ['no reviewer prompt: ' + out]
 
-# --- judging ---
-expect('judge needs --judge', 1, '--judge is needed', 'job', 'judge', '1', '1', 'pass')
-expect('judge req 1', 0, 'judged 1: passed', 'job', 'judge', '1', '1', 'pass', '--judge', 'script')
-expect('judge req 2 fails job', 0, 'job 1 is failed', 'job', 'judge', '1', '2', 'fail', '--judge', 'claude-agent/sonnet', '--reason', 'messy')
-failed += [] if sql("SELECT status FROM jobs WHERE job_id=1") == [('failed',)] else ['job did not fail when a requirement failed']
-expect('score a failed job', 1, 'job 1 is failed', 'usage', 'record', '1', '5')
+# --- the review: reviewer prompt, script verdicts, who may judge, a fail goes back in the same job ---
+review_says('FAIL R901 f.txt: missing\nJUDGE R902: Looks clean\nresult=fail\n')
+expect('a worker session cannot be the reviewer', 1, 'this session worked on job 1', 'job', 'step_begin', '1', sid='ses_worker1')
+out = expect('reviewer begins: linter first', 0, 'step 4 [review]', 'job', 'step_begin', '1', sid='ses_rev1')
+failed += [] if 'review.sh on 1 changed file' in out and '2 requirement(s) to judge' in out else ['review output: ' + out]
+failed += [] if sql("SELECT judge, judge_role, verdict FROM verdicts WHERE validation_id=2") == [('review.sh', 'script', 'fail')] else ['script verdict missing']
+dflt = sql("SELECT validation_id FROM job_validations WHERE job_id=1 AND requirement_id=''")[0][0]
+expect('judge has no --judge any more', 1, 'bad option', 'job', 'judge', '1', 'R902', 'pass', '--judge', 'human', '--reason', 'x', sid='ses_rev1')
+expect('the worker session cannot judge', 1, 'only the reviewer', 'job', 'judge', '1', 'R902', 'pass', '--reason', 'x', sid='ses_worker1')
+expect('the assistant cannot judge without --approved', 1, 'needs --approved', 'job', 'judge', '1', 'R902', 'pass', '--reason', 'x')
+expect('--approved needs the words of the user', 1, '--reason is needed', 'job', 'judge', '1', 'R902', 'pass', '--approved')
+expect('another session is not the reviewer', 1, 'only the reviewer', 'job', 'judge', '1', 'R902', 'pass', '--reason', 'x', sid='ses_other')
+expect('reviewer needs evidence', 1, '--reason is needed', 'job', 'judge', '1', 'R902', 'pass', sid='ses_rev1')
+expect('reviewer cannot overturn a script verdict', 1, 'only --approved overrules', 'job', 'judge', '1', 'R901', 'pass', '--reason', 'x', sid='ses_rev1')
+expect('a bad id is refused', 1, 'bad requirement id', 'job', 'judge', '1', 'notanumber', 'pass', '--reason', 'x', sid='ses_rev1')
+expect('--step goes with fail', 1, '--step goes with fail', 'job', 'judge', '1', 'R902', 'pass', '--reason', 'x', '--step', '2', sid='ses_rev1')
+expect('--step must be a work step', 1, 'not a step of job', 'job', 'judge', '1', 'R902', 'fail', '--reason', 'x', '--step', '4', sid='ses_rev1')
+expect('reviewer judges one id', 0, 'still open', 'job', 'judge', '1', 'R902', 'pass', '--reason', 'f.txt line 1 reads clean', sid='ses_rev1')
+expect('reviewer fails the last id and names step 2', 0, 'step 2 is redone in job 1', 'job', 'judge', '1', str(dflt), 'fail',
+       '--reason', 'a.txt is empty', '--step', '2', sid='ses_rev1')
+failed += [] if sql("SELECT COUNT(*) FROM jobs") == [(1,)] else ['the failed review made a new job']
+failed += [] if sql("SELECT status FROM jobs WHERE job_id=1") == [('running',)] else ['the job did not go back to running']
+failed += [] if sql("SELECT status FROM job_steps WHERE job_id=1 AND step_seq=2 ORDER BY step_id") == [('rejected',), ('waiting',)] else ['step 2 was not redone']
+failed += [] if sql("SELECT status FROM job_steps WHERE job_id=1 AND step_seq=3 ORDER BY step_id") == [('done',)] else ['step 3 was touched']
+failed += [] if sql("SELECT status FROM job_steps WHERE job_id=1 AND role='review' ORDER BY step_id") == [('rejected',), ('waiting',)] else ['review step not made again']
+failed += [] if sql("SELECT judge_role FROM verdicts WHERE verdict_id IN (SELECT MAX(verdict_id) FROM verdicts GROUP BY validation_id) ORDER BY validation_id") == [('reviewer',), ('script',), ('reviewer',)] else ['judge roles wrong: %r' % (sql("SELECT judge_role FROM verdicts"),)]
+expect('redo shows the failed ids', 0, 'it failed before: failed:', 'job', 'step_begin', '1', sid='ses_worker2')
+expect('redo step 2 completes (a gate)', 0, 'wait:', 'job', 'step_complete', '1', '--note', 'b again', sid='ses_worker2')
+expect('assistant gates the redo', 0, 'is judging', 'job', 'step_gate', '1', 'pass')
+review_says('PASS R901 f.txt\nJUDGE R902: Looks clean\n')
+expect('reviewer begins again', 0, 'step 4 [review]', 'job', 'step_begin', '1', sid='ses_rev2')
+expect('a fail with MAX_TRIES left works; all pass finishes the job', 0, 'job 1 is done', 'job', 'judge', '1', 'R902,%d' % dflt, 'pass',
+       '--reason', 'f.txt line 1; steps done', sid='ses_rev2')
+failed += [] if sql("SELECT status FROM jobs WHERE job_id=1") == [('done',)] else ['job did not reach done']
+expect('reviewer cannot reopen a done job', 1, 'only the reviewer who started', 'job', 'judge', '1', 'R902', 'fail', '--reason', 'x', sid='ses_rev2')
+expect('the user overrules through the assistant', 0, 'job 1 is failed', 'job', 'judge', '1', 'R902', 'fail', '--approved', '--reason', 'user said: no, it is not clean')
+failed += [] if sql("SELECT judge, judge_role FROM verdicts ORDER BY verdict_id DESC LIMIT 1") == [('assistant', 'assistant')] else ['user verdict not recorded as the assistant']
+expect('and back', 0, 'job 1 is done', 'job', 'judge', '1', 'R902', 'pass', '--approved', '--reason', 'user said: yes')
+failed += [] if sql("SELECT COUNT(*) FROM verdicts WHERE judge_role='human'") == [(0,)] else ['a human verdict was written']
+review_says('PASS R901 f.txt\nPASS R902 f.txt\n')
 
 # --- redo path on a fresh job: step_gate fail creates a new row, keeps the old ---
 out = expect('dispatch 2', 0, 'job: 2', 'job', *dispatch(title='Redo'))
@@ -158,9 +228,9 @@ out = expect('backlog dispatch 2', 0, 'status: backlog', 'job', 'dispatch', '--a
              '--difficulty', '2', '--title', 'Later2', '--status', 'backlog')
 backlog_job = out.split('job: ')[1].split('\n')[0].strip()
 expect('activate needs steps', 1, '--steps is needed', 'job', 'dispatch', '--job', backlog_job)
-expect('activate', 0, 'model:', 'job', 'dispatch', '--job', backlog_job, '--steps', steps, '--requirements', reqs)
+expect('activate', 0, 'model:', 'job', 'dispatch', '--job', backlog_job, '--steps', steps)
 failed += [] if sql("SELECT status FROM jobs WHERE job_id=%s" % backlog_job) == [('waiting',)] else ['activate did not move status to waiting']
-failed += [] if sql("SELECT COUNT(*) FROM job_steps WHERE job_id=%s" % backlog_job) == [(3,)] else ['activate did not add steps']
+failed += [] if sql("SELECT COUNT(*) FROM job_steps WHERE job_id=%s" % backlog_job) == [(4,)] else ['activate did not add steps']
 expect('activate twice refused', 1, 'not backlog', 'job', 'dispatch', '--job', backlog_job, '--steps', steps)
 
 # --- depends_on: a backlog job blocked on another job cannot be activated ---
@@ -213,21 +283,22 @@ eb = out.split('job: ')[1].split('\n')[0].strip()
 expect('activate with empty steps file refused', 1, 'no real lines', 'job', 'dispatch', '--job', eb,
        '--steps', write('empty2.txt', '# only comments\n\n'))
 
-# a job with zero requirements goes straight to done, not stuck in judging forever
-out = expect('dispatch 7, no requirements file', 0, 'model:', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
-             '--difficulty', '1', '--title', 'NoReqs', '--steps', write('onestep.txt', 'Do one thing\n'), '--requirements',
-             write('noreqs.txt', '# nothing here\n'))
+# a job judged by the assistant with --approved reaches done (used below for the usage record)
+out = expect('dispatch 7', 0, 'model:', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
+             '--difficulty', '1', '--title', 'Approved', '--steps', write('onestep.txt', 'Do one thing\n'))
 nr = out.split('job: ')[1].split('\n')[0].strip()
 run('job', 'step_begin', nr)
-expect('finishes straight to done with no requirements', 0, 'no requirements to judge', 'job', 'step_complete', nr, '--note', 'done')
-failed += [] if sql("SELECT status FROM jobs WHERE job_id=%s" % nr) == [('done',)] else ['job with 0 requirements did not reach done']
+expect('last step makes the job judging', 0, 'is judging', 'job', 'step_complete', nr, '--note', 'done')
+expect('the assistant judges all with --approved', 0, 'job %s is done' % nr, 'job', 'judge', nr, 'R901,R902,%s' % sql("SELECT validation_id FROM job_validations WHERE job_id=%s AND requirement_id=''" % nr)[0][0],
+       'pass', '--approved', '--reason', 'user said: yes')
+failed += [] if sql("SELECT status FROM jobs WHERE job_id=%s" % nr) == [('done',)] else ['job did not reach done']
 
 # a bad validation id refuses cleanly instead of crashing (needs a job actually in judging)
 out = expect('dispatch 8, for judge crash test', 0, 'model:', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
              '--difficulty', '1', '--title', 'JudgeCrash', '--steps', write('onestep2.txt', 'Do one thing\n'))
 jc = out.split('job: ')[1].split('\n')[0].strip()
 run('job', 'step_begin', jc); run('job', 'step_complete', jc, '--note', 'done')
-expect('bad validation id refused, not a crash', 1, 'bad requirement id', 'job', 'judge', jc, 'notanumber', 'pass', '--judge', 'human')
+expect('bad validation id refused, not a crash', 1, 'bad requirement id', 'job', 'judge', jc, 'notanumber', 'pass', '--approved', '--reason', 'x')
 
 # --- step_reset must work even when the ASSISTANT's own session accidentally claimed the step ---
 # (the real incident: the assistant ran step_begin itself to inspect state, claiming it)
@@ -253,18 +324,56 @@ run('job', 'step_begin', rw, sid='ses_realworker')
 expect('the SAME session cannot reset the same step a second time', 1, 'this session worked on job',
        'job', 'step_reset', rw, '--reason', 'again', sid='ses_realworker')
 
-# --- human override after a job already reached done or failed ---
+# --- the user overrules a finished job: the assistant, with --approved and the user's words ---
 out = expect('dispatch 11, for override test', 0, 'model:', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
-             '--difficulty', '1', '--title', 'Override', '--steps', write('onestep5.txt', 'Do one thing\n'),
-             '--requirements', write('onereq.txt', 'Looks right\n'))
+             '--difficulty', '1', '--title', 'Override', '--steps', write('onestep5.txt', 'Do one thing\n'))
 ov = out.split('job: ')[1].split('\n')[0].strip()
-ovv = sql("SELECT validation_id FROM job_validations WHERE job_id=%s" % ov)[0][0]
 run('job', 'step_begin', ov); run('job', 'step_complete', ov, '--note', 'done')
-expect('model judge fails it', 0, 'job %s is failed' % ov, 'job', 'judge', ov, str(ovv), 'fail', '--judge', 'some-model')
+expect('the reviewer begins', 0, 'step 2 [review]', 'job', 'step_begin', ov, sid='ses_ovrev')
+ovids = ','.join(str(r[0]) for r in sql("SELECT validation_id FROM job_validations WHERE job_id=%s AND status='open'" % ov))
+expect('the reviewer passes all', 0, 'job %s is done' % ov, 'job', 'judge', ov, ovids, 'pass', '--reason', 'f.txt line 1', sid='ses_ovrev')
+expect('the assistant fails it for the user', 0, 'job %s is failed' % ov, 'job', 'judge', ov, 'R902', 'fail', '--approved', '--reason', 'user said: no')
 failed += [] if sql("SELECT status FROM jobs WHERE job_id=%s" % ov) == [('failed',)] else ['job did not fail']
-expect('a model cannot reopen a failed job', 1, 'only --judge human may revise', 'job', 'judge', ov, str(ovv), 'pass', '--judge', 'some-model')
-expect('a human CAN reopen it and flip it to done', 0, 'job %s is done' % ov, 'job', 'judge', ov, str(ovv), 'pass', '--judge', 'human')
-failed += [] if sql("SELECT status FROM jobs WHERE job_id=%s" % ov) == [('done',)] else ['human override did not flip the job back to done']
+expect('without --approved nobody reopens it', 1, 'only the reviewer who started', 'job', 'judge', ov, 'R902', 'pass', '--reason', 'x', sid='ses_ovrev')
+expect('the assistant flips it back for the user', 0, 'job %s is done' % ov, 'job', 'judge', ov, 'R902', 'pass', '--approved', '--reason', 'user said: yes')
+
+# --- 3 failed reviews of one step: the job is failed, the user decides ---
+out = expect('dispatch 13, review loop', 0, 'model:', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
+             '--difficulty', '1', '--title', 'Loop', '--steps', write('onestep6.txt', 'Do one thing\n'))
+lp = out.split('job: ')[1].split('\n')[0].strip()
+review_says('FAIL R901 f.txt: bad\nFAIL R902 f.txt: bad\n')
+for n in (1, 2, 3):
+    run('job', 'step_begin', lp, sid='ses_lw%d' % n); run('job', 'step_complete', lp, '--note', 'n', sid='ses_lw%d' % n)
+    run('job', 'step_begin', lp, sid='ses_lr%d' % n)
+    out = expect('review %d: the script failed it, the reviewer closes it' % n, 0, 'review failed' if n < 3 else 'ask the user', 'job', 'judge', lp,
+                 str(sql("SELECT validation_id FROM job_validations WHERE job_id=%s AND requirement_id=''" % lp)[0][0]), 'pass', '--reason', 'seen', sid='ses_lr%d' % n)
+failed += [] if sql("SELECT status FROM jobs WHERE job_id=%s" % lp) == [('failed',)] else ['3 failed reviews did not fail the job']
+review_says('PASS R901 f.txt\nPASS R902 f.txt\n')
+
+# --- old verdicts: marked once, kept; the migration is idempotent ---
+mig = os.path.join(tmp, 'old')
+env_old = dict(env, AIDE_STATE_DIR=mig)
+os.makedirs(mig)
+oldc = sqlite3.connect(os.path.join(mig, 'staff.db'))
+oldc.executescript("""
+CREATE TABLE jobs(job_id INTEGER PRIMARY KEY, parent_job_id INT, title TEXT NOT NULL DEFAULT '', skill_name TEXT NOT NULL DEFAULT '',
+  git_commit_sha TEXT NOT NULL DEFAULT '', type TEXT NOT NULL DEFAULT '', difficulty INTEGER NOT NULL DEFAULT 0, agent TEXT NOT NULL DEFAULT '',
+  assignment TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'waiting', model TEXT NOT NULL DEFAULT '', time_start TEXT NOT NULL DEFAULT '',
+  time_finished TEXT, updated TEXT NOT NULL DEFAULT '', meta TEXT);
+CREATE TABLE job_validations(validation_id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL, requirement TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'judged',
+  status TEXT NOT NULL DEFAULT 'open', evidence TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL DEFAULT '', meta TEXT);
+CREATE TABLE verdicts(verdict_id INTEGER PRIMARY KEY, validation_id INTEGER NOT NULL, judge TEXT NOT NULL, verdict TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT '', at TEXT NOT NULL);
+INSERT INTO job_validations(validation_id, job_id, requirement) VALUES (1, 83, 'a'), (2, 84, 'b');
+INSERT INTO verdicts(validation_id, judge, verdict, at) VALUES (1, 'human', 'pass', 'x'), (2, 'human', 'pass', 'x');
+""")
+oldc.commit(); oldc.close()
+for n in (1, 2):
+    p = subprocess.run([sys.executable, '-I', TOOLS['job'], 'list'], env=env_old, capture_output=True, text=True, cwd=repo)
+oldc = sqlite3.connect(os.path.join(mig, 'staff.db'))
+got = oldc.execute('SELECT verdict_id, judge, judge_role FROM verdicts ORDER BY verdict_id').fetchall()
+oldc.close()
+failed += [] if got == [(1, 'human', 'human'), (2, 'human', 'assistant')] else ['old verdicts not marked: %r' % (got,)]
 
 # --- end-to-end: usage_estimates must reflect real begin()/complete() writes, not just hand-seeded rows ---
 # (the independent review found the earlier tests only ever hand-inserted usage_runs rows with
@@ -336,9 +445,9 @@ expect('pass twice', 1, 'no step of job', 'job', 'step_gate', gj, 'pass')
 run('job', 'step_begin', gj)
 expect('last step', 0, 'is judging', 'job', 'step_complete', gj, '--note', 'c')
 expect('close before validation', 1, 'not done', 'job', 'close', gj)
-vids = [r[0] for r in sql("SELECT validation_id FROM job_validations WHERE job_id=%s ORDER BY validation_id" % gj)]
-for v in vids:
-    run('job', 'judge', gj, str(v), 'pass', '--judge', 'script')
+run('job', 'step_begin', gj, sid='ses_gjrev')
+vids = [r[0] for r in sql("SELECT validation_id FROM job_validations WHERE job_id=%s AND status='open' ORDER BY validation_id" % gj)]
+run('job', 'judge', gj, ','.join(str(v) for v in vids), 'pass', '--reason', 'f.txt line 1', sid='ses_gjrev')
 expect('close without score', 1, 'no quality score', 'job', 'close', gj)
 run('usage', 'record', gj, '4')
 out = expect('close', 0, 'closed %s' % gj, 'job', 'close', gj)
@@ -375,7 +484,7 @@ expect('new worker restarts it', 0, 'step 1/3', 'job', 'step_begin', sj, sid='se
 as_session('ses_a', 'old worker cannot take over', 1, 'another session', 'job', 'step_complete', sj, '--note', 'n')
 
 # free models refuse secrets and personal data in the prompt
-env['AIDE_MODELS_FILE'] = write('pii.md', rung('m/free', cost='free') + rung('m/paid', cost='paid, cheapest'))
+env['AIDE_MODELS_FILE'] = write('pii.md', rung('m/free', cost='free') + rung('m/paid', cost='paid, cheapest') + rung('m/paid2', cost='paid'))
 secret = 'Task for alice.smith@example.co.uk'
 n0 = sql("SELECT COUNT(*) FROM jobs")
 expect('free refuses a secret in the prompt', 1, 'personal data or a secret in the prompt: use --private yes',
@@ -474,7 +583,7 @@ expect('the real ladder', 0, '(no good scored run', 'usage', 'pick', 'new', '1')
 env['AIDE_MODELS_FILE'] = fixed
 
 # one model name at two providers, and ':free' names
-env['AIDE_MODELS_FILE'] = write('two.md', rung('a/oss:free', note='3 RPD') + rung('b/oss:free', note='3 RPD'))
+env['AIDE_MODELS_FILE'] = write('two.md', rung('a/oss:free', note='3 RPD') + rung('b/oss:free', note='3 RPD') + rung('c/oss:free', note='3 RPD'))
 env['AIDE_OPENCODE_DB'] = two = os.path.join(tmp, 'two.db')
 z = sqlite3.connect(two)
 z.execute('CREATE TABLE session_message (session_id TEXT, type TEXT, time_created INT, data TEXT)')
@@ -489,7 +598,7 @@ expect('colon name can be dispatched', 0, 'model: b/oss:free', 'job', *dispatch(
 env['AIDE_MODELS_FILE'], env['AIDE_OPENCODE_DB'] = fixed, os.path.join(tmp, 'oc.db')
 
 # private tasks never go to a free model
-env['AIDE_MODELS_FILE'] = write('priv.md', rung('m/free', cost='free') + rung('m/paid', cost='paid, cheapest'))
+env['AIDE_MODELS_FILE'] = write('priv.md', rung('m/free', cost='free') + rung('m/paid', cost='paid, cheapest') + rung('m/paid2', cost='paid'))
 expect('normal takes the free one', 0, 'm/free', 'usage', 'pick', 'x', '1')
 expect('private skips it', 0, 'm/paid', 'usage', 'pick', 'x', '1', '--private')
 expect('private dispatch', 0, 'model: m/paid', 'job', *dispatch(type='x', title='Pv1', model='m/paid', private='yes'))
@@ -521,7 +630,7 @@ failed += [] if sql('PRAGMA integrity_check') == [('ok',)] else ['integrity']
 
 # --- Job 128 (D151, R258): dispatch picks the model itself; no manual usage call, no --model ---
 # a type with no past scores, so the pick follows the ladder order
-env['AIDE_MODELS_FILE'] = write('auto.md', rung('auto/first') + rung('auto/second'))
+env['AIDE_MODELS_FILE'] = write('auto.md', rung('auto/first') + rung('auto/second') + rung('auto/third'))
 readings_before = sql("SELECT COUNT(*) FROM usage_readings")
 auto = [x for x in dispatch(title='AutoPick', type='autotype') if x not in ('--model', 'claude-agent/sonnet')]
 out = expect('dispatch picks with no --model and no earlier usage call', 0, 'model: auto/first', 'job', *auto)
@@ -534,6 +643,7 @@ _c.execute("INSERT OR REPLACE INTO model_cooldowns(model, until, reason) VALUES 
 _c.commit(); _c.close()
 auto2 = [x for x in dispatch(title='AutoPickCooldown', type='autotype') if x not in ('--model', 'claude-agent/sonnet')]
 expect('dispatch skips a model on cooldown', 0, 'model: auto/second', 'job', *auto2)
+failed += [] if sql("SELECT review_model FROM jobs WHERE title='AutoPickCooldown'") == [('auto/third',)] else ['the reviewer model is not another model']
 env['AIDE_MODELS_FILE'] = fixed
 
 # --- Job 125: failover moves a failed job to the next model by code ---

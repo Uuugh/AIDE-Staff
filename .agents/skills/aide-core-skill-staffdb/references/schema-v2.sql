@@ -8,7 +8,8 @@ CREATE TABLE jobs(
   status TEXT,                                    -- backlog, waiting, running, waiting_approval, done, failed, closed
   model TEXT,
   time_start TEXT, time_finished TEXT, updated TEXT,
-  meta TEXT CHECK(meta IS NULL OR json_valid(meta)));
+  meta TEXT CHECK(meta IS NULL OR json_valid(meta)),
+  review_model TEXT);                             -- the reviewer's model: another model than jobs.model, picked at dispatch
 CREATE TABLE job_steps(                               -- the workflow: ordered steps, one row per attempt
   step_id INTEGER PRIMARY KEY,
   job_id INT NOT NULL REFERENCES jobs(job_id),
@@ -19,7 +20,8 @@ CREATE TABLE job_steps(                               -- the workflow: ordered s
   prompt TEXT,                                    -- exactly what was sent, so another model can continue
   output TEXT, evidence TEXT, reason TEXT,
   updated TEXT,                                   -- last activity: a script finds stalled work from this
-  meta TEXT CHECK(meta IS NULL OR json_valid(meta)));
+  meta TEXT CHECK(meta IS NULL OR json_valid(meta)),
+  role TEXT);                                     -- work, or review (the last step, made at dispatch, starts after the last work step)
 CREATE TABLE job_validations(                    -- the validation: one row per requirement
   validation_id INTEGER PRIMARY KEY,
   job_id INT NOT NULL REFERENCES jobs(job_id),
@@ -27,12 +29,14 @@ CREATE TABLE job_validations(                    -- the validation: one row per 
   kind TEXT CHECK(kind IN('mechanical','observable','judged')),
   status TEXT,                                    -- open, passed, failed, dropped (never deleted)
   evidence TEXT, updated TEXT,
-  meta TEXT CHECK(meta IS NULL OR json_valid(meta)));
+  meta TEXT CHECK(meta IS NULL OR json_valid(meta)),
+  requirement_id TEXT);                           -- the id in requirements.tsv (R12); empty for the catch-all line
 CREATE TABLE verdicts(                            -- every opinion on a validation; the final one is job_validations.status
   verdict_id INTEGER PRIMARY KEY,
   validation_id INT NOT NULL REFERENCES job_validations(validation_id),
-  judge TEXT,                                     -- script name, model, or 'human'
-  verdict TEXT, reason TEXT, at TEXT);
+  judge TEXT,                                     -- review.sh, the reviewer's model, or assistant (old rows: human)
+  verdict TEXT, reason TEXT, at TEXT,
+  judge_role TEXT);                               -- script, reviewer, assistant; human only on old rows
 CREATE TABLE job_history(                             -- append-only log
   history_id INTEGER PRIMARY KEY,
   job_id INT REFERENCES jobs(job_id), step_id INT REFERENCES job_steps(step_id), validation_id INT REFERENCES job_validations(validation_id),

@@ -20,10 +20,10 @@ Old schema (2026-12-21). The `task`, `subtask`, `run` and `score` tables named h
 | 4.4 | Send next step; repeat 4.1-4.4 | staff.db | reply |
 | 4.5 | After last: record cost | staff.db | `usage record` |
 | 5 | Validate | reviewer | |
-| 5.1 | Create validation of the job | staff.db | `staffdb write` |
-| 5.2 | Assistant starts reviewer; run checks | | reviewer skill |
+| 5.1 | Create validation of the job: the requirement ids of its agent and skill | staff.db | `dispatch` |
+| 5.2 | `run_job` starts the review step after the last work step, prints the reviewer prompt; `review.sh` runs first, the reviewer judges the rest (D164, Job 157) | run_job | `step_begin`, `judge` |
 | 5.3 | Record quality score | staff.db | `usage record` |
-| 5.4 | Fail: back to 4 | assistant | `step_gate` |
+| 5.4 | Fail: a step is redone in the same job, no new job | run_job | `judge` |
 | 6 | Close | assistant | |
 | 6.1 | Close, clean scratch files, list paths | | `close` |
 | 6.2 | Show result in one reply | | model |
