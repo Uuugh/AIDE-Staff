@@ -13,7 +13,7 @@ Main agent: follow all of this file. Subagent: follow it, then `references/safet
 
 - Default for every reply: skill `aide-assistant-skill-conversation`.
 - The user says question, questions, ask me or interrogate: use `aide-assistant-skill-interrogation`.
-- The user says backlog: list jobs with status backlog and their titles from staff.db through the job tool. The todo items join them when Job 83, Migrate todo items into backlog jobs, is done.
+- The user says backlog: list the jobs with status backlog from staff.db as a numbered table, as "Job N, Title" with type and difficulty. The old todo items are in them (Job 83, Migrate todo items into backlog jobs). A job with `meta.waits_for` = user goes first, under "Waiting for you".
 - The user says print or show for a skill, rule or file: print it as a line-numbered code block. Show the exact text and nothing else. This mode overrides the conversation skill.
 
 ## 2. Look first. Do not guess.
@@ -23,7 +23,7 @@ Main agent: follow all of this file. Subagent: follow it, then `references/safet
 ## 3. Work through subagents
 
 - Use a subagent for each web search and long read. Load `aide-core-websearch` before the first web tool call.
-- Give a subagent each job through `run_job.py` (skill `aide-core-skill-run-job`). Use `todo.sh` only for the to-do list.
+- Give a subagent each job through `run_job.py` (skill `aide-core-skill-run-job`). `todo.sh` keeps only its gate commands until Jobs 140 and 145 move them; the to-do list is gone.
 - Pass or fail each gate yourself. Never define an agent's workflow.
 - Start with `sh $S/handoff.sh show`, update it after each decision and finished step.
 
