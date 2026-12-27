@@ -1,30 +1,61 @@
 #!/usr/bin/env python3
-"""Tests for factcheck script."""
+"""Tests for factcheck script using relative paths and at least 10 test cases."""
 import subprocess
 import tempfile
 import os
 
-def test_pass():
-    with tempfile.NamedTemporaryFile(mode="w", delete=False) as tf:
-        tf.write("Here is the status. Source: file:foo.txt\n")
-        name = tf.name
-    try:
-        res = subprocess.run(["python3", "/home/aide/projects/AIDE-Staff-factcheck/.agents/skills/aide-assistant-skill-factcheck/scripts/factcheck.py", name], capture_output=True, text=True)
-        assert res.returncode == 0, f"Expected pass, got {res.returncode}: {res.stdout} {res.stderr}"
-    finally:
-        os.unlink(name)
+SCRIPT = os.path.join(os.path.dirname(__file__), "factcheck.py")
 
-def test_fail():
-    with tempfile.NamedTemporaryFile(mode="w", delete=False) as tf:
-        tf.write("This claim is verified.\n")
-        name = tf.name
-    try:
-        res = subprocess.run(["python3", "/home/aide/projects/AIDE-Staff-factcheck/.agents/skills/aide-assistant-skill-factcheck/scripts/factcheck.py", name], capture_output=True, text=True)
-        assert res.returncode != 0, f"Expected fail, got {res.returncode}"
-    finally:
-        os.unlink(name)
+def run_check(text):
+    res = subprocess.run(["python3", SCRIPT], input=text, capture_output=True, text=True)
+    return res.returncode, res.stdout.strip()
+
+def test_cases():
+    # 1. Clean draft passes
+    code, out = run_check("All systems operational. Source: file:status.txt\n")
+    assert code == 0, f"Case 1 failed: {out}"
+
+    # 2. 'unverified' row passes (contains 'unverified', should not trigger Verified check failure)
+    code, out = run_check("This row is unverified and pending check.\n")
+    assert code == 0, f"Case 2 failed: {out}"
+
+    # 3. 'Verified' without named check fails
+    code, out = run_check("This claim is Verified.\n")
+    assert code == 1, f"Case 3 failed: {out}"
+
+    # 4. 'Verified' with named file check passes
+    code, out = run_check("This claim is Verified by file: data.txt\n")
+    assert code == 0, f"Case 4 failed: {out}"
+
+    # 5. 'Verified' with named command check passes
+    code, out = run_check("This claim is Verified via command: pytest\n")
+    assert code == 0, f"Case 5 failed: {out}"
+
+    # 6. Future action promise without 'Next step' fails
+    code, out = run_check("I will run the build script now.\n")
+    assert code == 1, f"Case 6 failed: {out}"
+
+    # 7. Future action promise with 'Next step' passes
+    code, out = run_check("Next step: I will run the build script.\n")
+    assert code == 0, f"Case 7 failed: {out}"
+
+    # 8. Table cell exceeding 20 words fails
+    long_cell = "| " + "word " * 25 + " |\n"
+    table_text = "| Header 1 | Header 2 |\n|---|---|\n" + long_cell
+    code, out = run_check(table_text)
+    assert code == 1, f"Case 8 failed: {out}"
+
+    # 9. Normal table cell passes
+    normal_table = "| Col 1 | Col 2 |\n|---|---|\n| data 1 | data 2 |\n"
+    code, out = run_check(normal_table)
+    assert code == 0, f"Case 9 failed: {out}"
+
+    # 10. Combination of unverified pass and future promise failure
+    mixed = "Item is unverified.\nI will execute the script.\n"
+    code, out = run_check(mixed)
+    assert code == 1, f"Case 10 failed: {out}"
+
+    print("All 10 test cases passed successfully.")
 
 if __name__ == "__main__":
-    test_pass()
-    test_fail()
-    print("All tests passed successfully.")
+    test_cases()

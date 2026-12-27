@@ -1,6 +1,6 @@
 ---
 name: aide-assistant-skill-factcheck
-description: Use this skill whenever an assistant drafts a reply, to check it against facts, sources, verified claims, and required reply formats before the user sees the response. Triggers on draft verification, pre-display check, fact-checking assistant replies, and ensuring verified/unverified statuses are correct.
+description: Use this skill whenever an assistant drafts a reply, to check it against facts, sources, verified claims, future action promises, and required reply formats before the user sees the response. Triggers on draft verification, pre-display check, fact-checking assistant replies, and ensuring verified/unverified statuses are correct.
 metadata:
   source: local
 ---
@@ -12,6 +12,7 @@ This skill provides a pre-display check script (`scripts/factcheck.py`) that rev
 ## Workflow
 
 1. Draft the reply internally.
-2. Run the fact checker script on the draft and source files/commands.
-3. Fix any reported problems or mark unverified rows explicitly.
-4. Display the reply only when the check passes or issues are resolved.
+2. Run the fact checker script on the draft (`python3 scripts/factcheck.py draft.md`).
+3. Spawn a reviewer subagent (on another model) with the draft and source files to check judgment rules.
+4. Fix any reported problems or mark unverified rows explicitly.
+5. Display the reply only when the check passes.
