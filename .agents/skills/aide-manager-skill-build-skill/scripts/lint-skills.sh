@@ -12,8 +12,8 @@ Usage: lint-skills.sh [--root DIR] [--verbose] [NAME ...]
 Lints the aide-* skills under DIR/.agents/skills. Default: all of them.
 NAME is a skill folder name (aide-foo) or the short form (foo).
   FAIL: SKILL.md missing; frontmatter name differs from the folder name;
-        name breaks the Agent Skills pattern (1-64 chars, a-z 0-9 and single
-        hyphens, no leading or trailing hyphen); description missing or over
+        name breaks the R262 pattern (1-64 chars; letters and digits, single
+        underscores inside a word, hyphens only between words); description missing or over
         1024 characters; compatibility over 500 characters (a multi-line YAML
         value is joined with spaces before it is counted);
         SKILL.md over 500 lines; a file under references/
@@ -60,11 +60,12 @@ fm_value() { # file key: value from the first frontmatter block
     }' "$1"
 }
 
-is_valid_name() { # name: Agent Skills spec, 1-64 chars, [a-z0-9-], no edge or double hyphen
+# is_valid_name NAME: the R262 character pattern, 1-64 characters. A word is letters and
+# digits with single underscores between its parts. A hyphen only separates words.
+is_valid_name() {
   [ -n "$1" ] || return 1
   [ "$(printf '%s' "$1" | wc -m | tr -d ' ')" -le 64 ] || return 1
-  case $1 in -*|*-|*--*|*[!a-z0-9-]*) return 1 ;; esac
-  return 0
+  printf '%s\n' "$1" | grep -Eq '^[A-Za-z0-9]+(_[A-Za-z0-9]+)*(-[A-Za-z0-9]+(_[A-Za-z0-9]+)*)*$'
 }
 
 check_script() { # path label
@@ -110,7 +111,7 @@ lint_skill() { # dir
   n=$(fm_value "$f" name)
   desc=$(fm_value "$f" description)
   if [ "$n" = "$name" ]; then ok "$name: name matches folder"; else bad "$name: frontmatter name is '$n'"; fi
-  if is_valid_name "$n"; then ok "$name: name pattern"; else bad "$name: name '$n' breaks the spec (1-64 chars, a-z 0-9 and single hyphens, no leading or trailing hyphen)"; fi
+  if is_valid_name "$n"; then ok "$name: name pattern"; else bad "$name: name '$n' breaks the R262 pattern (1-64 chars; letters and digits, single underscores inside a word, hyphens only between words; no leading or trailing hyphen or underscore)"; fi
   if [ -n "$desc" ]; then ok "$name: description set"; else bad "$name: description missing"; fi
   dlen=$(printf '%s' "$desc" | wc -m | tr -d ' ')
   if [ "$dlen" -le 1024 ]; then ok "$name: description $dlen chars"; else bad "$name: description has $dlen chars (limit 1024)"; fi

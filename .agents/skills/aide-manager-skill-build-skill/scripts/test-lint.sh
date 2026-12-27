@@ -33,6 +33,19 @@ for s in lint-skills.sh lint-common.sh lint-all.sh; do expect "$s unknown option
 expect "skills: a good skill" 0 'fail=0' lint-skills.sh aide-ok
 expect "skills: name differs from the folder" 1 'FAIL' lint-skills.sh aide-bad
 expect "skills: missing skill" 1 'FAIL' lint-skills.sh aide-nope
+# Name pattern (R262): underscores and camel case inside a word pass; bad joins fail.
+mk_skill() { # NAME: a skill folder whose name field is NAME
+  mkdir -p "$t/.agents/skills/$1"
+  printf -- '---\nname: %s\ndescription: "Use when a test needs it."\n---\n\n# S\n\nRun it. Reason: a test.\n' "$1" > "$t/.agents/skills/$1/SKILL.md"
+}
+for n in aide-dart_flutter aide-checkJobs aide-assistant-skill-check_jobs aide-core-skill-run-job; do
+  mk_skill "$n"
+  expect "skills: name $n is good" 0 'name pattern' lint-skills.sh --verbose "$n"
+done
+for n in aide-bad--name aide-bad__name aide-trailing- aide-under_ aide-a_-b aide-x.y "aide-$(printf '%060d' 0 | tr 0 a)"; do
+  mk_skill "$n"
+  expect "skills: name $n breaks the pattern" 1 'breaks the R262' lint-skills.sh "$n"
+done
 printf 'You MUST do this now.\n' >> "$t/.agents/skills/aide-ok/SKILL.md"
 expect "common: a capital word warns" 0 'capital word' lint-common.sh
 expect "all: a failing skill" 1 'fail=[1-9]' lint-all.sh
