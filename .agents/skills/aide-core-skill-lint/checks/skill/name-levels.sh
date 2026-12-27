@@ -1,5 +1,5 @@
 #!/bin/sh
-# rules: R247
+# rules: R262
 # f, root and rel are set by setup in lib.sh.
 # shellcheck disable=SC2154
 set -eu
@@ -9,6 +9,6 @@ setup "$@"
 need_skill
 n=$(fm_value "$f" name)
 grep -qx -- "$n" "$(dirname -- "$0")/name-legacy.txt" && exit 0
-w='[a-z0-9][a-z0-9]*'
+w='[A-Za-z0-9]+(_[A-Za-z0-9]+)*'
 printf '%s\n' "$n" | grep -Eq "^aide-$w(-skill(-$w(-$w)?)?)?$" ||
   fail "name '$n' is not aide-<word>[-skill[-<word>[-<word>]]]"

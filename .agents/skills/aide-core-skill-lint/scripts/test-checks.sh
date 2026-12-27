@@ -135,4 +135,34 @@ printf 'function hi() {\n  return 1;\n}\n\nexport default {\n  async setup(ctx) 
 expect "js functions with comments" 0 tool-comments/js-comments "$t/.agents/plugins/p/good.js"
 expect "js function and method without comment" 1 tool-comments/js-comments "$t/.agents/plugins/p/bad.js"
 expect "js check ignores a py file" 3 tool-comments/js-comments "$S/c-good.py"
+
+# Names (R262): underscores and camel case in a word; hyphen only between levels.
+for n in checkJobs dart_flutter; do
+  mkdir -p "$t/.agents/skills/aide-$n"
+  printf -- '---\nname: aide-%s\ndescription: d\n---\n# N\n' "$n" > "$t/.agents/skills/aide-$n/SKILL.md"
+  expect "name aide-$n pattern" 0 skill/name-pattern "$t/.agents/skills/aide-$n/SKILL.md"
+  expect "name aide-$n levels" 0 skill/name-levels "$t/.agents/skills/aide-$n/SKILL.md"
+done
+mkdir -p "$t/.agents/skills/aide-core-skill-checkJobs_x"
+printf -- '---\nname: aide-core-skill-checkJobs_x\ndescription: d\n---\n# N\n' > "$t/.agents/skills/aide-core-skill-checkJobs_x/SKILL.md"
+expect "name with skill levels and camel case" 0 skill/name-levels "$t/.agents/skills/aide-core-skill-checkJobs_x/SKILL.md"
+for n in aide-a__b aide-_a aide-a_ aide-a-_b aide-a_-b aide-a--b; do
+  mkdir -p "$t/.agents/skills/$n"
+  printf -- '---\nname: %s\ndescription: d\n---\n# N\n' "$n" > "$t/.agents/skills/$n/SKILL.md"
+  expect "bad name $n pattern" 1 skill/name-pattern "$t/.agents/skills/$n/SKILL.md"
+done
+mkdir -p "$t/.agents/skills/aide-dart-flutter"
+printf -- '---\nname: aide-dart-flutter\ndescription: d\n---\n# N\n' > "$t/.agents/skills/aide-dart-flutter/SKILL.md"
+expect "hyphen inside a word fails levels" 1 skill/name-levels "$t/.agents/skills/aide-dart-flutter/SKILL.md"
+for n in dart_flutter checkJobs; do
+  printf -- '---\nname: aide-%s\ndescription: d\n---\n' "$n" > "$t/.agents/agents/aide-$n.md"
+  expect "agent aide-$n levels" 0 agent/name-levels "$t/.agents/agents/aide-$n.md"
+  expect "agent aide-$n name" 0 agent/name "$t/.agents/agents/aide-$n.md"
+done
+printf -- '---\nname: aide-a__b\ndescription: d\n---\n' > "$t/.agents/agents/aide-a__b.md"
+expect "agent double underscore" 1 agent/name-levels "$t/.agents/agents/aide-a__b.md"
+printf -- '---\nname: aide-_a\ndescription: d\n---\n' > "$t/.agents/agents/aide-_a.md"
+expect "agent leading underscore" 1 agent/name-levels "$t/.agents/agents/aide-_a.md"
+printf -- '---\nname: aide-a-b\ndescription: d\n---\n' > "$t/.agents/agents/aide-a-b.md"
+expect "agent hyphen inside a word" 1 agent/name-levels "$t/.agents/agents/aide-a-b.md"
 exit "$bad"
