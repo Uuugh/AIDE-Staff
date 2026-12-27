@@ -5,6 +5,18 @@ One reference for every table, column and command of the job system, as it stand
 
 ## Tables
 
+### tasks — one row per task (a group of jobs)
+
+| Column | Purpose |
+|---|---|
+| task_id | The task's own id, written "Task 12: Title" |
+| title | Short name |
+| branch | The git branch of the task, if any |
+| status | open by default |
+| created | When the task was made |
+
+Name a job as: Task 12: Rename skills, Job 118: Plan the skill renames, Agent Researcher.
+
 ### jobs — one row per job
 
 | Column | Purpose |
@@ -23,6 +35,7 @@ One reference for every table, column and command of the job system, as it stand
 | time_start, time_finished | When work began and ended |
 | updated | Last change, any kind |
 | meta | JSON for anything that doesn't need its own column: `private`, `depends_on` |
+| task_id | The task this job belongs to (tasks.task_id). Empty on older jobs. Not parent_job_id, which is for sub-jobs and retries |
 
 ### job_steps — the workflow, one row per attempt
 

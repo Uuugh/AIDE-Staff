@@ -1,4 +1,7 @@
 -- staff.db layout v2 (draft, 2026-12-22). Light: few columns; subject-specific data goes in meta (JSON).
+CREATE TABLE tasks(                               -- a task groups jobs: "Task 12: Rename skills"
+  task_id INTEGER PRIMARY KEY, title TEXT NOT NULL, branch TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open', created TEXT NOT NULL);
 CREATE TABLE jobs(
   job_id INTEGER PRIMARY KEY,
   parent_job_id INT REFERENCES jobs(job_id),      -- sub-job or retry of another job
@@ -8,7 +11,8 @@ CREATE TABLE jobs(
   status TEXT,                                    -- backlog, waiting, running, waiting_approval, done, failed, closed
   model TEXT,
   time_start TEXT, time_finished TEXT, updated TEXT,
-  meta TEXT CHECK(meta IS NULL OR json_valid(meta)));
+  meta TEXT CHECK(meta IS NULL OR json_valid(meta)),
+  task_id INT REFERENCES tasks(task_id));         -- the task this job belongs to; empty for older jobs
 CREATE TABLE job_steps(                               -- the workflow: ordered steps, one row per attempt
   step_id INTEGER PRIMARY KEY,
   job_id INT NOT NULL REFERENCES jobs(job_id),

@@ -26,6 +26,10 @@ STEP_STATUSES = ('waiting', 'running', 'waiting_approval', 'done', 'rejected')
 VALIDATION_STATUSES = ('open', 'passed', 'failed', 'dropped')
 
 SCHEMA = (
+    # A task groups jobs: "Task 12: Rename skills". Jobs point to it through jobs.task_id (may be empty).
+    """CREATE TABLE IF NOT EXISTS tasks(
+       task_id INTEGER PRIMARY KEY, title TEXT NOT NULL, branch TEXT NOT NULL DEFAULT '',
+       status TEXT NOT NULL DEFAULT 'open', created TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS jobs(
        job_id INTEGER PRIMARY KEY, parent_job_id INT REFERENCES jobs(job_id),
        title TEXT NOT NULL DEFAULT '', skill_name TEXT NOT NULL DEFAULT '',
@@ -34,7 +38,8 @@ SCHEMA = (
        assignment TEXT NOT NULL DEFAULT '',
        status TEXT NOT NULL DEFAULT 'waiting', model TEXT NOT NULL DEFAULT '',
        time_start TEXT NOT NULL DEFAULT '', time_finished TEXT, updated TEXT NOT NULL DEFAULT '',
-       meta TEXT CHECK(meta IS NULL OR json_valid(meta)))""",
+       meta TEXT CHECK(meta IS NULL OR json_valid(meta)),
+       task_id INTEGER REFERENCES tasks(task_id))""",
     """CREATE TABLE IF NOT EXISTS job_steps(
        step_id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(job_id),
        step_seq INTEGER NOT NULL, step TEXT NOT NULL, gate INTEGER NOT NULL DEFAULT 0,
@@ -92,22 +97,43 @@ SCHEMA = (
 )
 
 
+# Raised when a change is not allowed; the message says why.
 class Refuse(Exception):
     pass
 
 
+# The current time in UTC, as text.
 def now():
     return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
+# Where staff.db lives (AIDE_STATE_DIR or the default state folder).
 def db_path():
     base = os.environ.get('AIDE_STATE_DIR') or os.path.join(os.path.expanduser('~'), '.local', 'state', 'aide')
     return os.path.join(base, 'staff.db')
 
 
 def _ready(c):
+    """Create what is missing. An old database gets the jobs.task_id column added once."""
     for sql in SCHEMA:
         c.execute(sql)
+    # Migration: a jobs table made before tasks existed lacks task_id. Add it only when missing.
+    if 'task_id' not in [r[1] for r in c.execute('PRAGMA table_info(jobs)')]:
+        c.execute('ALTER TABLE jobs ADD COLUMN task_id INTEGER REFERENCES tasks(task_id)')
+
+
+def create_task(c, title, branch=''):
+    """A new open task. Returns its task_id."""
+    if not line(title):
+        raise Refuse('a task needs a title')
+    c.execute("INSERT INTO tasks (title, branch, status, created) VALUES (?, ?, 'open', ?)",
+              (line(title, 200), line(branch, 200), now()))
+    return c.execute('SELECT last_insert_rowid()').fetchone()[0]
+
+
+def get_task(c, task_id):
+    """The task row for task_id, or None when there is none."""
+    return c.execute('SELECT * FROM tasks WHERE task_id = ?', (task_id,)).fetchone()
 
 
 @contextlib.contextmanager
@@ -139,6 +165,7 @@ def session():
     return s if ID_RE.match(s) else ''
 
 
+# Path of the OpenCode database, used to read token counts.
 def opencode_db():
     return os.environ.get('AIDE_OPENCODE_DB') or os.path.join(
         os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share'),
@@ -165,6 +192,7 @@ def token_count():
 STALL_MINUTES = 10
 
 
+# When a session last did anything, from the OpenCode database.
 def last_activity(sid):
     path = opencode_db()
     if not sid or not os.path.isfile(path):
@@ -185,18 +213,21 @@ def line(text, limit=4000):
     return re.sub(r'[\x00-\x1f\x7f]+', ' ', text or '').strip()[:limit]
 
 
+# Accept a difficulty number 0 to 5, or refuse.
 def check_difficulty(text):
     if str(text) not in ('0', '1', '2', '3', '4', '5'):
         raise Refuse('difficulty must be 0 to 5, got %r' % text)
     return int(text)
 
 
+# Accept one safe word (letters, digits, dash, dot), or refuse.
 def check_word(text, name):
     if not re.match(r'^[A-Za-z0-9._/#:-]{1,80}$', text or ''):
         raise Refuse('bad %s: %r' % (name, text))
     return text
 
 
+# Accept a job id that is a whole number, or refuse.
 def check_job_id(job_id):
     try:
         job_id = int(job_id)
@@ -207,6 +238,7 @@ def check_job_id(job_id):
     return job_id
 
 
+# Append one row to job_history (the log that is never edited).
 def log(c, job_id, actor, event, text='', level='info', step_id=None, validation_id=None):
     if level not in HISTORY_LEVELS:
         raise Refuse('bad log level: %r' % level)
@@ -220,6 +252,7 @@ def log(c, job_id, actor, event, text='', level='info', step_id=None, validation
               (jid, step_id, validation_id, now(), actor, level, event, line(text, 500)))
 
 
+# The jobs row for job_id, refusing when there is none.
 def job_row(c, job_id):
     row = c.execute('SELECT * FROM jobs WHERE job_id = ?', (check_job_id(job_id),)).fetchone()
     if row is None:
@@ -227,10 +260,12 @@ def job_row(c, job_id):
     return row
 
 
+# All step rows of a job, in order.
 def steps_of(c, job_id):
     return c.execute('SELECT * FROM job_steps WHERE job_id = ? ORDER BY step_seq, step_id', (job_id,)).fetchall()
 
 
+# All validation rows of a job.
 def validations_of(c, job_id):
     return c.execute('SELECT * FROM job_validations WHERE job_id = ? ORDER BY validation_id', (job_id,)).fetchall()
 
@@ -264,18 +299,20 @@ def current_step(c, job_id):
 
 
 def create(c, title, agent, skill_name, steps, requirements, type_, difficulty, model,
-           parent_job_id=None, assignment='', status='waiting'):
+           parent_job_id=None, assignment='', status='waiting', task_id=None):
     """A job, its job_steps and job_validations, and its dashboard row.
     steps: [(body, gate)]. requirements: [(text, kind)]. Returns the new job_id."""
     if status not in JOB_STATUSES:
         raise Refuse('bad status: %r' % status)
+    if task_id is not None and get_task(c, task_id) is None:
+        raise Refuse('no such task: %r' % (task_id,))
     if status not in ('backlog',) and not steps:
         raise Refuse('a job needs at least one step (or status=backlog)')
     c.execute("INSERT INTO jobs (parent_job_id, title, skill_name, type, difficulty, agent, assignment, "
-              "status, model, time_start, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+              "status, model, time_start, updated, task_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
               (parent_job_id, line(title, 200), check_word(skill_name or 'none', 'skill_name'),
                check_word(type_, 'type'), check_difficulty(difficulty), check_word(agent, 'agent'),
-               line(assignment, 4000), status, check_word(model or 'none', 'model'), now(), now()))
+               line(assignment, 4000), status, check_word(model or 'none', 'model'), now(), now(), task_id))
     job_id = c.execute('SELECT last_insert_rowid()').fetchone()[0]
     for pos, (body, gate) in enumerate(steps, 1):
         if not line(body):
@@ -332,6 +369,7 @@ def not_the_worker(c, job_id, except_step_id=None):
         raise Refuse('this session worked on job %s; only the assistant may gate, judge or close it' % job_id)
 
 
+# Token totals of a job, from its usage runs.
 def tokens_used(c, job_id):
     total, counted, runs = dict.fromkeys(TOKENS, 0), 0, 0
     for r in c.execute('SELECT tok_start, tok_end FROM usage_runs WHERE job_id = ?', (job_id,)):
@@ -344,6 +382,7 @@ def tokens_used(c, job_id):
     return total, counted, runs
 
 
+# The token totals of a job as one short line.
 def tokens_line(c, job_id):
     total, counted, runs = tokens_used(c, job_id)
     return 'tokens (%d of %d runs): %s' % (counted, runs, ' '.join('%s=%d' % (k, total[k]) for k in TOKENS))
@@ -360,6 +399,7 @@ def stalled(c, job_id):
     return out
 
 
+# Print one job, or the list of jobs when no id is given.
 def describe(c, job_id=None):
     if job_id:
         rows = [job_row(c, job_id)]
@@ -384,6 +424,7 @@ def describe(c, job_id=None):
     return out
 
 
+# Change one allowed field of a job, and log the change.
 def edit(c, job_id, field, value):
     job_row(c, job_id)
     if field == 'difficulty':
@@ -398,6 +439,7 @@ def edit(c, job_id, field, value):
     log(c, job_id, 'assistant', 'edit', '%s=%s' % (field, value), 'warning')
 
 
+# Log a refused action as a warning, without failing.
 def warn_after_refusal(job_id, actor, event, text, level='warning'):
     try:
         os.makedirs(os.path.dirname(db_path()), exist_ok=True)
@@ -418,6 +460,7 @@ def warn_after_refusal(job_id, actor, event, text, level='warning'):
         pass   # logging must never hide the original refusal
 
 
+# Run main and turn a refusal into a message and exit code 1.
 def run_cli(main):
     try:
         sys.exit(main(sys.argv[1:]) or 0)
@@ -444,6 +487,7 @@ def run_cli(main):
         sys.exit(1)
 
 
+# Read the command line and run the command.
 def main(a):
     if a[:1] == ['read'] and len(a) <= 2:
         with transaction() as c:
