@@ -34,3 +34,9 @@ await tools.automation.create({
 ```
 
 Delete the timer when no open job remains.
+
+## Baseline and searches
+
+- `evals/baseline.md`: the three prompts run without the skill (filed by the librarian).
+- `evals/search-notes.md`: the inward and outward search.
+- `tests/record.md`: the tests and the requirements they cover.
