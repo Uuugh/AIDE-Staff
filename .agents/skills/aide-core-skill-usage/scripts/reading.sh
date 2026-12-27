@@ -1,5 +1,5 @@
 #!/bin/sh
-# reading.sh - thin front for the quota_status numbers. Prints ONE line; nobody reads usage.log.
+# reading.sh - thin front for the quota_status numbers. Prints ONE line; nobody reads usage-readings.log.
 #   reading.sh now LEFT5H LEFTWEEK      status line: used percent of both windows and ok, caution or ask
 # LEFT values are the "N% left" of quota_status (0-100); the script converts them to used.
 # Env: AIDE_STATE_DIR (see paths.sh).
