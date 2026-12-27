@@ -23,7 +23,7 @@ Runs a project-wide security audit. It does not review anything itself. It runs 
 ## Steps
 
 1. Confirm the target path and list its files and stack.
-2. Run each child with `run_job.py dispatch --agent aide-reviewer --skill CHILD --type review --difficulty 2 --title "Job N, Security CHILD" --steps FILE`, with the target path in the assignment. Never load a child.
+2. Run each child with `run_job.py dispatch --agent aide-reviewer --skill CHILD --type review --difficulty 2 --title "Job N, Security CHILD"`, with the target path in the assignment. Never load a child.
 3. A child with no matching files returns "skipped: reason". Keep that line.
 4. Collect the five returns.
 5. Merge the findings into one list. Give each an id from SEC-001, a severity (Critical, High, Medium, Low, Info), an `OWASP` class and a file and line.

@@ -123,8 +123,8 @@ Read-only from run_job.py's point of view; nothing writes it since `todo.sh` was
 
 | Command | Who | Does |
 |---|---|---|
-| `dispatch --agent --type --difficulty --title --steps [--skill] [--model] [--private yes] [--status backlog]` | assistant | New job. `--status backlog`: park it with no steps yet |
-| `dispatch --job ID --steps FILE [--model]` | assistant | Turn a backlog job into a working one. Refuses if `meta.depends_on` names an unmet job |
+| `dispatch --agent --skill --type --difficulty --title [--model] [--private yes] [--status backlog]` | assistant | New job; the steps are the workflow.txt of `--skill`. `--status backlog`: park it with no steps yet |
+| `dispatch --job ID [--skill S] [--model]` | assistant | Turn a backlog job into a working one. Refuses if `meta.depends_on` names an unmet job |
 | `step_begin JOB_ID [--quota PCT]` | subagent | Prints the next step |
 | `step_complete JOB_ID --note TEXT [--evidence PATH] [--quota PCT]` | subagent | Finishes the current step |
 | `step_gate JOB_ID pass` | assistant | Approves a gated step |

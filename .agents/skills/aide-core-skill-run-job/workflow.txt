@@ -1,6 +1,6 @@
 Workflow of aide-core-skill-run-job. Source: its SKILL.md.
 1. Restate the request in one line.
-2. Write the steps file, one item per line; the requirements are the ids of requirements.tsv for the agent and skill.
+2. Name the skill whose workflow.txt the job runs; dispatch loads its steps and the requirements of the agent and skill.
 3. Rate the difficulty from 0 to 5 and decide whether the job needs --private yes.
 4. Run dispatch to create the job; it picks the worker and the reviewer model itself and makes the review step.
 5. Check the printed prompt against the request and start the subagent with the printed model and prompt.

@@ -51,6 +51,6 @@ Reply in 12 lines or fewer; `workflow.sh summary TOPIC` prints a start. Give the
 
 Each level has a `workflow.txt` in its folder. It holds the steps of that kind of task.
 
-1. The assistant dispatches the file of your level unchanged: `run_job.py dispatch --steps .agents/skills/LEVEL/workflow.txt`. Report each step with `run_job.py step_begin` and `step_complete`. Reason: the job then holds the real source file.
+1. The assistant dispatches with `run_job.py dispatch --skill LEVEL`, which loads the workflow.txt of your level. Report each step with `run_job.py step_begin` and `step_complete`. Reason: the job then holds the real source file.
 2. Mark only these steps as `[gate]`: the approval of the requirements, the start of the build and the return before the commit. Reason: each gate stops the builder, so a gate on every step makes the build slow.
 3. When the steps of a level change, change its `workflow.txt` in the same task. Reason: no script compares the two.
