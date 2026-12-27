@@ -5,6 +5,16 @@
       "id": 1,
       "prompt": "Check running jobs to see if any have been running too long or if workers are idle",
       "expected_output": "Table of active/judging/waiting jobs with durations and flags"
+    },
+    {
+      "id": 2,
+      "prompt": "A worker has run a long time and I have heard nothing: what is running and what does it wait for?",
+      "expected_output": "One table of open jobs with run time, worker busy or idle, and the gate each waits at"
+    },
+    {
+      "id": 3,
+      "prompt": "Is any job judging with no judge, or stuck at an approval gate?",
+      "expected_output": "Jobs flagged JUDGING_NO_VERDICT or WAITING_APPROVAL_GATE, and no job stopped or edited"
     }
   ]
 }

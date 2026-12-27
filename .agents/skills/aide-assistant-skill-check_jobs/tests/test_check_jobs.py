@@ -6,6 +6,8 @@ waiting_approval step, and no open jobs.
 """
 
 import unittest
+import io
+import contextlib
 import sqlite3
 import os
 import tempfile
@@ -174,6 +176,13 @@ class TestCheckJobs(unittest.TestCase):
         sessions = [{"title": "Job 21 other", "time_updated": 5}, {"title": "Job 214 on Sonnet", "time_updated": 1}]
         self.assertEqual(check_jobs.find_worker_session(sessions, 214, "x")["title"], "Job 214 on Sonnet")
         self.assertIsNone(check_jobs.find_worker_session(sessions, 2, "x"))
+
+    def test_unknown_argument_refused(self):
+        """Test that an unknown argument exits with code 2."""
+        with self.assertRaises(SystemExit) as cm:
+            with contextlib.redirect_stderr(io.StringIO()):
+                check_jobs.main(["--bogus"])
+        self.assertEqual(cm.exception.code, 2)
 
 if __name__ == '__main__':
     unittest.main()

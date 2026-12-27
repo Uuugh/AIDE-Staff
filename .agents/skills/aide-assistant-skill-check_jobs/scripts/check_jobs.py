@@ -173,8 +173,10 @@ def query_active_jobs(staff_db_path=None, opencode_db_path=None):
 
     return results
 
-def main():
-    """Main CLI entry point to check and output running jobs table."""
+def main(argv=None):
+    """Main CLI entry point: refuse unknown arguments, then print the running jobs table."""
+    import argparse
+    argparse.ArgumentParser(description="List open jobs with run time, worker state and flags. Changes nothing.").parse_args(argv)
     jobs = query_active_jobs()
     if not jobs:
         print("No open jobs found.")
