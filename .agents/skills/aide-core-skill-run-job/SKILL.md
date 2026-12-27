@@ -9,9 +9,9 @@ metadata:
 
 Run `python3 -I .agents/skills/aide-core-skill-run-job/scripts/run_job.py COMMAND`. `--help` prints the forms.
 
-Words (R243, D117, R251):
+Words (R243, D117, R257):
 - A task is what the user asks for. It owns one branch, `task/NAME`.
-- A job is one worker assignment inside a task. One job makes one commit.
+- A job is one worker assignment inside a task. One job makes one branch with several commits.
 - Jobs of one task share its branch and run one at a time. A different ask gets its own task and branch.
 - A step is one line of a job's workflow. A step is not a job.
 
