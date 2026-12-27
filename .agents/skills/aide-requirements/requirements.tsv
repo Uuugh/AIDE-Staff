@@ -251,4 +251,5 @@ R249	The reviewer runs a full review of AIDE-Staff and AIDE-Office the same way 
 R250	The assistant lists the open review report job and a STALE full review at the start of each task.	D123: one open job shows the review state, and a stale review needs a run.	all	retired	D142	
 R251	A commit message is the title of its job, written 'Job N: title', built by commit.sh from staff.db; one job makes one commit.	D126	all	active		
 R252	Reply to the user in the format of the aide-assistant-skill-conversation skill.	The user reads replies on a phone screen, so every reply is one short table the user can scan and refer to by row.	aide-assistant-skill-conversation	active		
-R253	Write replies to the user in Simplified Technical English, as aide-assistant/references/ste.md describes.	Long answers lose the user (D3).	aide-assistant-skill-conversation	active		
+R253	Write replies to the user in Simplified Technical English, as aide-assistant/references/ste.md describes.	Long answers lose the user (D3).	aide-assistant-skill-conversation	retired	D145	
+R254	Write replies to the user in Simplified Technical English, following ASD-STE100.	Long answers lose the user (D3).	aide-assistant-skill-conversation	active		skill/conversation-ste

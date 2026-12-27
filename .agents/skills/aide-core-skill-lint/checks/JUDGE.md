@@ -32,7 +32,6 @@ These active rules have no check script. The reviewer judges them by reading (ai
 - R46	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
 - R47	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
 - R48	skill,agent	wording, order or choice of the agent that a file cannot show
-- R51	skill,agent	wording, order or choice of the agent that a file cannot show
 - R54	skill,agent	wording, order or choice of the agent that a file cannot show
 - R55	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it
 - R56	skill,agent	needs reading of the text or of the agent or user behaviour; no file shows it

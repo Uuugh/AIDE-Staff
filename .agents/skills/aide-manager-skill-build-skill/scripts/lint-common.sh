@@ -25,8 +25,6 @@ words that contain a slash (paths, URLs) are not prose.
         AGENTS CLAUDE OPENCODE CODEX COPILOT DART.
   WARN: "aide" or "Aide" as a word in prose (write AIDE; ids such as aide-foo
         are not flagged).
-  WARN: a sentence of more than 25 words in prose (STE limit). Words are counted
-        between sentence ends; a backticked span counts as one word.
 Not checked: meaning (two rules with different words and the same meaning),
 whether a reason is a good reason, whether a rule is correct, and the rest of the
 STE rules (verbs, tense, vocabulary). Judgment rules stay with the reviewer.
@@ -144,33 +142,20 @@ main() {
     }' $files /dev/null > "$out"
   cat > "$prog" <<'AWK'
 function short(f) { sub("^" root "/", "", f); return f }
-function words(t,   a) { return split(t, a, " ") }
-function sentences(t, ln, ex,   rest, n, piece, m) {
-  rest = t
-  while (rest != "") {
-    if (match(rest, /[.!?]([ \t]|$)/)) { piece = substr(rest, 1, RSTART); rest = substr(rest, RSTART + RLENGTH) }
-    else { piece = rest; rest = "" }
-    n = words(piece)
-    if (n > 25) { printf "WARN  %s:%d: sentence of %d words (limit 25): \"%s\"\n", short(FILENAME), ln, n, ex; nw++ }
-  }
-}
-function flush_carry() { if (carry != "") { sentences(carry, cln, cex); carry = "" } }
-FNR == 1 { flush_carry(); infm = ($0 == "---"); fence = 0; inrules = 0; if (infm) next }
+FNR == 1 { infm = ($0 == "---"); fence = 0; inrules = 0; if (infm) next }
 infm { if ($0 == "---") infm = 0; next }
-/^[ \t]*(```|~~~)/ { flush_carry(); fence = !fence; next }
+/^[ \t]*(```|~~~)/ { fence = !fence; next }
 fence { next }
 /^#/ {
-  flush_carry()
   t = $0; sub(/^#+[ \t]*/, "", t)
   inrules = (t ~ /[Rr]ules[ \t]*$/)
   next
 }
-/^[ \t]*\|/ { flush_carry(); next }
-/^[ \t]*$/ { flush_carry(); next }
+/^[ \t]*\|/ { next }
+/^[ \t]*$/ { next }
 {
   raw = $0
   isb = (raw ~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]+/)
-  if (isb) flush_carry()
   sub(/^[ \t]*([-*+]|[0-9]+[.)])[ \t]+/, "", raw)
   ex = substr(raw, 1, 60)
   if (isb && inrules && raw !~ /Reason:/) { printf "WARN  %s:%d: rule has no Reason: \"%s\"\n", short(FILENAME), FNR, ex; nw++ }
@@ -190,18 +175,12 @@ fence { next }
   if (t ~ /(^|[^A-Za-z0-9_-])[Aa]ide([^A-Za-z0-9_-]|$)/) {
     printf "WARN  %s:%d: write AIDE, not aide: \"%s\"\n", short(FILENAME), FNR, ex; nw++
   }
-  # sentence length: a backticked span counts as one word
-  c = raw
-  gsub(/`[^`]*`/, "X", c)
-  if (carry == "") { cln = FNR; cex = ex }
-  carry = (carry == "" ? c : carry " " c)
-  if (c ~ /[.!?][ \t]*$/) flush_carry()
 }
 BEGIN {
   n = split("AIDE STE TOML JSON YAML TSV POSIX FAIL WARN TODO HTTP HTTPS URL API CLI MCP README SKILL AGENTS CLAUDE OPENCODE CODEX COPILOT DART", al, " ")
   for (i = 1; i <= n; i++) allowed[al[i]] = 1
 }
-END { flush_carry(); printf "checked=0 fail=0 warn=%d\n", nw + 0 }
+END { printf "checked=0 fail=0 warn=%d\n", nw + 0 }
 AWK
   # shellcheck disable=SC2086
   awk -v root="$root" -f "$prog" $files /dev/null >> "$out"
