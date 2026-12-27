@@ -356,6 +356,7 @@ def dispatch(c, o):
 
 
 def begin(c, job_id, o):
+    """Start the current step for a worker: refuse a step held by an idle session, record the run and the place of the work."""
     j = staffdb.job_row(c, job_id)
     if j['status'] not in ('waiting', 'running', 'judging'):
         raise Refuse('job %s is %s' % (job_id, j['status']))
@@ -393,6 +394,7 @@ def begin(c, job_id, o):
 
 
 def complete(c, job_id, o):
+    """Finish the running step with its note and evidence, or name the release for a step held by an idle session."""
     j = staffdb.job_row(c, job_id)
     if j['status'] != 'running':
         raise Refuse('job %s is %s' % (job_id, j['status']))
@@ -477,6 +479,7 @@ def gate(c, job_id, verdict, o):
 
 
 def reset(c, job_id, o):
+    """Stop a stalled running step: back to waiting with the reason, within the attempt limit."""
     j = staffdb.job_row(c, job_id)
     s = staffdb.current_step(c, job_id)
     if s is None or s['status'] != 'running':
@@ -877,6 +880,7 @@ def close(c, job_id):
 
 
 def main(a):
+    """Read the command and its options, then run it inside one staff.db transaction."""
     cmd, rest = (a[0], a[1:]) if a else ('', [])
     if cmd not in ('dispatch', 'step_begin', 'step_complete', 'step_gate', 'step_reset', 'step_release', 'failover',
                    'list', 'audit', 'judge', 'close') or (not rest and cmd not in ('list', 'audit')):

@@ -406,6 +406,7 @@ def record(c, job_id, quality):
 
 
 def main(a):
+    """Read the command, then run it: check, pick, cooldown, clear, record or schedule."""
     if a[:1] == ['check'] and len(a) in (1, 4, 5):
         with staffdb.transaction() as c:
             if len(a) > 1:
