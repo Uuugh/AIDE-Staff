@@ -23,12 +23,12 @@ The `check_jobs.py` script queries `staff.db` (respecting `AIDE_STATE_DIR`) and 
 
 ## The timer
 
-Extends `aide-assistant-skill-handoff-timer`; do not build a second system. When you dispatch a job, call `automation.list` in Code Mode, and if no timer named `aide-check-jobs` exists, create one (interval 10 minutes, to be confirmed by the user):
+Extends `aide-assistant-skill-handoff-timer`; do not build a second system. When you dispatch a job, call `automation.list` in Code Mode, and if no timer named `aide-assistant: check on jobs` exists, create one (use the interval that `aide-assistant-skill-handoff-timer` names, confirmed by the user):
 
 ```js
 await tools.automation.create({
-  name: "aide-check-jobs",
-  trigger: { type: "every", every: "10 minutes" },
+  name: "aide-assistant: check on jobs",
+  trigger: { type: "every", every: "<the interval that aide-assistant-skill-handoff-timer names>" },
   action: { type: "prompt", prompt: "Run python3 -I .agents/skills/aide-assistant-skill-check_jobs/scripts/check_jobs.py and tell the user in one table: what runs, how long, what it waits for. Do not stop, kill or edit any job." }
 });
 ```

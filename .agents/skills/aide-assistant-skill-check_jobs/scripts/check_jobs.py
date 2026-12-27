@@ -60,7 +60,7 @@ def fmt_ms(ms):
     return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%H:%M UTC")
 
 def find_worker_session(sessions, job_id, job_title):
-    """Match session title to 'Job N' or job title, returning session dict or None."""
+    """Return the newest session whose title starts with 'Job N' not followed by a digit, or None."""
     pat = re.compile(rf"^Job {job_id}(?!\d)")
     best = None
     for s in sessions:
