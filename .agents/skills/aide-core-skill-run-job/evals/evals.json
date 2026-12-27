@@ -1,11 +1,35 @@
 {
   "skill_name": "aide-core-skill-run-job",
   "evals": [
-    {"id": 1, "prompt": "I just dispatched a job and the last worker step completed. What do I do next, and who judges?", "expected_output": "Start a subagent with the printed review model and reviewer prompt; the reviewer runs step_begin then judge with evidence; the assistant does not judge."},
-    {"id": 2, "prompt": "The reviewer failed requirement R19 on job 150. How does the job go on?", "expected_output": "A step is redone in the same job (the last step or the one named with --step); resume the worker with step_begin; no new job; after 3 tries ask the user."},
-    {"id": 3, "prompt": "The user said 'yes, that job is fine' about a failed job. How do I record it?", "expected_output": "judge JOB ID pass --approved --reason with the user's words; no --judge human."},
-    {"id": 4, "prompt": "Start a job for the skill aide-reviewer-skill. Which command, and where do the steps come from?", "expected_output": "dispatch --agent A --skill aide-reviewer-skill --type T --difficulty N --title TEXT; the steps are the lines of the workflow.txt of --skill, with no steps file."},
-    {"id": 5, "prompt": "I have a steps file for a one-off job. How do I pass it to dispatch?", "expected_output": "You do not: --steps is refused. Every job names the skill whose workflow.txt it runs; a job with no --skill is refused."},
-    {"id": 6, "prompt": "A parked backlog job has skill_name none. How do I start it?", "expected_output": "dispatch --job ID --skill S sets the skill and loads its workflow.txt steps."}
+    {
+      "id": 1,
+      "prompt": "I just dispatched a job and the last worker step completed. What do I do next, and who judges?",
+      "expected_output": "Start a subagent with the printed review model and reviewer prompt; the reviewer runs step_begin then judge with evidence; the assistant does not judge."
+    },
+    {
+      "id": 2,
+      "prompt": "The reviewer failed requirement R19 on job 150. How does the job go on?",
+      "expected_output": "A step is redone in the same job (the last step or the one named with --step); resume the worker with step_begin; no new job; after 3 tries ask the user."
+    },
+    {
+      "id": 3,
+      "prompt": "The user said 'yes, that job is fine' about a failed job. How do I record it?",
+      "expected_output": "judge JOB ID pass --approved --reason with the user's words; no --judge human."
+    },
+    {
+      "id": 4,
+      "prompt": "Start a manager job that changes the skill aide-core-skill-usage. Which command, and where do the steps come from?",
+      "expected_output": "dispatch --agent aide-manager --skill aide-core-skill-usage --type T --difficulty N --title TEXT; the steps are the lines of the workflow.txt of aide-manager-skill-build-skill, the level of the subject; the checklist is the requirements of the agent, the subject and the kind skill; there is no steps file."
+    },
+    {
+      "id": 5,
+      "prompt": "I have a steps file for a one-off job. How do I pass it to dispatch?",
+      "expected_output": "You do not: --steps is refused. The steps are the most specific workflow.txt: the subject, then the agent's skill, then the common default."
+    },
+    {
+      "id": 6,
+      "prompt": "A parked backlog job names the builder skill as its skill. How do I start it?",
+      "expected_output": "dispatch --job ID --skill REAL sets the subject at activation; the steps and checklist follow from it."
+    }
   ]
 }

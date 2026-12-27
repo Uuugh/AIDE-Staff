@@ -18,7 +18,7 @@ Words (R243, D117, R257):
 ## Assistant
 
 1. Restate the request in one line.
-2. Name the skill whose `workflow.txt` the job runs; dispatch loads its steps. There is no steps file and no requirements file: the requirements are the ids of `requirements.tsv` for `--agent` and `--skill`. A requirement of this job goes into `requirements.tsv` first (R180). How: `aide-core-skill-staffdb/SKILL.md`.
+2. Name the subject of the job with `--skill`: the skill, agent or template it is about. Dispatch loads the steps from the most specific `workflow.txt`. There is no steps file and no requirements file: the requirements are the ids of `requirements.tsv` for `--agent` and `--skill`. A requirement of this job goes into `requirements.tsv` first (R180). How: `aide-core-skill-staffdb/SKILL.md`.
 3. Rate the difficulty from 0 to 5. Give one point for each yes:
    - Does it change more than three files?
    - Are design choices needed?
@@ -26,7 +26,7 @@ Words (R243, D117, R257):
    - Can code checks not verify it?
    - Is the cause or the requirement unclear?
 4. Decide if the job holds personal data, secrets, images or private code. If so, add `--private yes`.
-   Then run `dispatch --agent A --skill S --type T --difficulty N --title TEXT`. It also makes the review step and picks the reviewer's model, another model than the worker's.
+   Then run `dispatch --agent A [--skill S] --type T --difficulty N --title TEXT`. It also makes the review step and picks the reviewer's model, another model than the worker's.
    Add `--status backlog` to park a job; later `dispatch --job JOB_ID` starts it.
    `dispatch` reads the usage and picks the model itself. Do not read the usage and do not pass `--model` (D151).
 5. Check the printed prompt against the request. Start the subagent with the printed model and prompt.

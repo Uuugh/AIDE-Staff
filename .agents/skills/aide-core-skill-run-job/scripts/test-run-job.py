@@ -27,7 +27,7 @@ open(os.path.join(repo, 'f.txt'), 'w').write('two\n')
 # Stub requirements.sh: two rules for the agent coder. Stub review.sh: prints the file REVIEW_STUB_OUT.
 STUB_REQ = os.path.join(tmp, 'requirements.sh')
 open(STUB_REQ, 'w').write('''case $1 in
-  list) if [ "$3" = coder ]; then printf 'R901 [coder] f.txt exists\\nR902 [coder] Looks clean\\n'; fi ;;
+  list) case $3 in coder) printf 'R901 [coder] f.txt exists\\nR902 [coder] Looks clean\\n' ;; subj) printf 'R903 [subj] subject rule\\n' ;; skill) printf 'R904 [skill] kind rule\\n' ;; esac ;;
   checks) printf 'R901\\tskill/x\\nR902\\t\\n' ;;
   show) printf 'text: rule %s\\n' "$2" ;;
 esac
@@ -73,12 +73,14 @@ def write(name, text):
 
 
 def wf(path):
-    """A scratch skill whose workflow.txt is the steps file at path, with a title line. Returns the skill name."""
-    name = 'sk-' + os.path.splitext(os.path.basename(path))[0].replace('_', '-')
-    os.makedirs(os.path.join(tmp, 'skills', name), exist_ok=True)
-    with open(os.path.join(tmp, 'skills', name, 'workflow.txt'), 'w') as f:
-        f.write('Workflow of %s. Source: test.\n' % name + open(path).read())
-    return name
+    """Make the workflow of the agent coder (its skill folder, no -skill folder: the agent name is the fallback)
+    from the steps file at path, with a title line. Make the subject skill. Returns the subject for --skill."""
+    os.makedirs(os.path.join(tmp, 'skills', 'coder'), exist_ok=True)
+    with open(os.path.join(tmp, 'skills', 'coder', 'workflow.txt'), 'w') as f:
+        f.write('Workflow of coder. Source: test.\n' + open(path).read())
+    os.makedirs(os.path.join(tmp, 'skills', 'subj'), exist_ok=True)
+    open(os.path.join(tmp, 'skills', 'subj', 'SKILL.md'), 'w').close()
+    return 'subj'
 
 
 def sql(q):
@@ -102,9 +104,11 @@ env['AIDE_MODELS_FILE'] = fixed = write('ladder.md', rung('claude-agent/haiku#lo
 
 
 def dispatch(**o):
-    d = dict(agent='coder', type='code', difficulty='2', title='Demo', skill=wf(steps),
-              model='claude-agent/sonnet')
+    d = dict(agent='coder', type='code', difficulty='2', title='Demo', model='claude-agent/sonnet')
     d.update(o)
+    if 'skill' not in d and 'nosubject' not in d:
+        d['skill'] = wf(steps)
+    d.pop('nosubject', None)
     return ['dispatch'] + [x for k, v in d.items() for x in ('--' + k, v)]
 
 
@@ -116,10 +120,10 @@ failed += [] if assert_hidden else ['dispatch leaks the step list before the pro
 failed += [] if sql("SELECT cleared FROM job_dashboard WHERE job_id=1") == [(0,)] else ['no dashboard row']
 failed += [] if sql("SELECT COUNT(*) FROM job_steps WHERE job_id=1") == [(4,)] else ['wrong step count: 3 steps and the review step']
 failed += [] if sql("SELECT step_seq, role, status FROM job_steps WHERE job_id=1 AND role='review'") == [(4, 'review', 'waiting')] else ['no review step after the last step']
-failed += [] if sql("SELECT requirement_id FROM job_validations WHERE job_id=1 ORDER BY validation_id") == [('',), ('R901',), ('R902',)] else ['requirements are not the ids of the agent']
-failed += [] if sql("SELECT kind FROM job_validations WHERE job_id=1 ORDER BY validation_id") == [('judged',), ('mechanical',), ('judged',)] else ['kind does not follow the check column']
+failed += [] if sql("SELECT requirement_id FROM job_validations WHERE job_id=1 ORDER BY validation_id") == [('',), ('R901',), ('R902',), ('R903',), ('R904',)] else ['requirements are not the ids of the agent, the subject and its kind']
+failed += [] if sql("SELECT kind FROM job_validations WHERE job_id=1 ORDER BY validation_id") == [('judged',), ('mechanical',), ('judged',), ('judged',), ('judged',)] else ['kind does not follow the check column']
 failed += [] if sql("SELECT step, gate FROM job_steps WHERE job_id=1 AND role='work' ORDER BY step_seq") == [('Write a.txt', 0), ('Write b.txt', 1), ('Write c.txt', 0)] else ['steps are not the lines of workflow.txt (title and comment skipped, gate kept)']
-failed += [] if sql("SELECT skill_name FROM jobs WHERE job_id=1") == [('sk-steps',)] else ['skill_name not stored']
+failed += [] if sql("SELECT skill_name FROM jobs WHERE job_id=1") == [('subj',)] else ['skill_name is not the subject']
 out2 = [r[0] for r in sql("SELECT model, review_model FROM jobs WHERE job_id=1")]
 failed += [] if sql("SELECT review_model != '' AND review_model != model FROM jobs WHERE job_id=1") == [(1,)] else ['the reviewer model is not another model than the worker']
 expect('--requirements is gone', 1, 'requirements.tsv', 'job', *dispatch(title='old', requirements='/x'))
@@ -128,12 +132,6 @@ for bad in ('6', '-1', '2.5', '', 'x', '02'):
     expect('difficulty %r' % bad, 1, '', 'job', *dispatch(difficulty=bad, title='bad%s' % bad))
 expect('empty workflow', 1, 'has no steps', 'job', *dispatch(skill=wf(write('empty.txt', '# only\n\n')), title='e1'))
 expect('steps is gone', 1, '--steps is gone', 'job', *dispatch(steps=steps, title='e2'))
-expect('unknown skill', 1, 'no workflow.txt for skill nosuch: looked for', 'job', *dispatch(skill='nosuch', title='e3'))
-expect('skill with a path', 1, 'no workflow.txt for skill', 'job', *dispatch(skill='../x', title='e4'))
-os.makedirs(os.path.join(tmp, 'skills', 'sk-bare'))
-expect('skill without workflow.txt', 1, 'sk-bare/workflow.txt', 'job', *dispatch(skill='sk-bare', title='e5'))
-expect('no skill', 1, '--skill is needed', 'job', 'dispatch', '--agent', 'coder', '--type', 'code', '--difficulty', '2', '--title', 'e6')
-expect('skill none', 1, '--skill is needed', 'job', *dispatch(skill='none', title='e7'))
 failed += [] if sql("SELECT COUNT(*) FROM jobs") == [(1,)] else ['a refused dispatch left rows']
 failed += [] if sql("SELECT COUNT(*) FROM job_dashboard") == [(1,)] else ['a refused dispatch left a dashboard row']
 
@@ -245,13 +243,10 @@ expect('check shows reading', 0, '42%', 'usage', 'check')
 out = expect('backlog dispatch 2', 0, 'status: backlog', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
              '--difficulty', '2', '--title', 'Later2', '--status', 'backlog', '--skill', wf(steps))
 backlog_job = out.split('job: ')[1].split('\n')[0].strip()
-expect('park needs a skill', 1, '--skill is needed', 'job', 'dispatch', '--agent', 'coder', '--type', 'code',
-       '--difficulty', '2', '--title', 'NoSkill', '--status', 'backlog')
-_c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))   # an old backlog job has skill_name none
+_c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))   # an old backlog job names the builder
 _c.execute("UPDATE jobs SET skill_name = 'none' WHERE job_id = ?", (backlog_job,)); _c.commit(); _c.close()
-expect('activate needs a skill', 1, '--skill is needed', 'job', 'dispatch', '--job', backlog_job)
 expect('activate', 0, 'model:', 'job', 'dispatch', '--job', backlog_job, '--skill', wf(steps))
-failed += [] if sql("SELECT skill_name FROM jobs WHERE job_id=%s" % backlog_job) == [('sk-steps',)] else ['activation did not set skill_name']
+failed += [] if sql("SELECT skill_name FROM jobs WHERE job_id=%s" % backlog_job) == [('subj',)] else ['activation did not set the subject']
 failed += [] if sql("SELECT status FROM jobs WHERE job_id=%s" % backlog_job) == [('waiting',)] else ['activate did not move status to waiting']
 failed += [] if sql("SELECT COUNT(*) FROM job_steps WHERE job_id=%s" % backlog_job) == [(4,)] else ['activate did not add steps']
 expect('activate twice refused', 1, 'not backlog', 'job', 'dispatch', '--job', backlog_job, '--skill', wf(steps))
@@ -312,7 +307,7 @@ out = expect('dispatch 7', 0, 'model:', 'job', 'dispatch', '--agent', 'coder', '
 nr = out.split('job: ')[1].split('\n')[0].strip()
 run('job', 'step_begin', nr)
 expect('last step makes the job judging', 0, 'is judging', 'job', 'step_complete', nr, '--note', 'done')
-expect('the assistant judges all with --approved', 0, 'job %s is done' % nr, 'job', 'judge', nr, 'R901,R902,%s' % sql("SELECT validation_id FROM job_validations WHERE job_id=%s AND requirement_id=''" % nr)[0][0],
+expect('the assistant judges all with --approved', 0, 'job %s is done' % nr, 'job', 'judge', nr, 'R901,R902,R903,R904,%s' % sql("SELECT validation_id FROM job_validations WHERE job_id=%s AND requirement_id=''" % nr)[0][0],
        'pass', '--approved', '--reason', 'user said: yes')
 failed += [] if sql("SELECT status FROM jobs WHERE job_id=%s" % nr) == [('done',)] else ['job did not reach done']
 
@@ -769,6 +764,50 @@ out = expect('audit: only the waiting next step is left', 1, 'NO-BEGIN job %s st
 failed += [] if 'NO-RUN' not in out and 'OPEN-RUN' not in out else ['audit kept a fixed problem: ' + out]
 env['AIDE_STATE_DIR'] = real_state
 
+# --- the workflow comes from the agent, the checklist from agent, subject and kind ---
+expect('unknown subject', 1, 'is no skill, agent or template', 'job', *dispatch(skill='nosuch', title='e3'))
+expect('subject with a path', 1, 'is no skill, agent or template', 'job', *dispatch(skill='../x', title='e4'))
+expect('agent with no workflow.txt', 1, 'no workflow.txt for agent aide-help: looked for', 'job', *dispatch(agent='aide-help', title='e5'))
+expect('no subject is allowed', 0, 'job:', 'job', *dispatch(nosubject=1, title='e6'))
+failed += [] if sql("SELECT skill_name FROM jobs WHERE title='e6'") == [('none',)] else ['no subject is not none']
+failed += [] if sql("SELECT requirement_id FROM job_validations WHERE job_id=(SELECT job_id FROM jobs WHERE title='e6') ORDER BY validation_id") == [('',), ('R901',), ('R902',)] else ['no subject: the checklist is not the agent']
+# The agent's skill is the agent name plus -skill; the manager's skill is the build level of its subject.
+for d, n in (('aide-reviewer-skill', 'reviewer'), ('aide-manager-skill-build-skill', 'build-skill'), ('aide-manager-skill-build-agent', 'build-agent'),
+             ('aide-manager-skill-build-template', 'build-template')):
+    os.makedirs(os.path.join(tmp, 'skills', d), exist_ok=True)
+    open(os.path.join(tmp, 'skills', d, 'workflow.txt'), 'w').write('Workflow of %s. Source: test.\n1. Step of %s\n' % (d, n))
+os.makedirs(os.path.join(tmp, 'agents'), exist_ok=True)
+open(os.path.join(tmp, 'agents', 'subjagent.md'), 'w').close()
+os.makedirs(os.path.join(tmp, 'skills', 'aide-core-skill-scribe', 'templates', 'subjtpl'), exist_ok=True)
+def first_step(title):
+    return sql("SELECT step FROM job_steps WHERE role='work' AND job_id=(SELECT job_id FROM jobs WHERE title='%s')" % title)
+expect('reviewer job', 0, 'job:', 'job', *dispatch(agent='aide-reviewer', title='m1', type='review'))
+failed += [] if first_step('m1') == [('1. Step of reviewer',)] else ['the reviewer job did not run aide-reviewer-skill']
+expect('manager job about a skill', 0, 'job:', 'job', *dispatch(agent='aide-manager', title='m2'))
+failed += [] if first_step('m2') == [('1. Step of build-skill',)] else ['a manager job about a skill did not run build-skill']
+expect('manager job about an agent', 0, 'job:', 'job', *dispatch(agent='aide-manager', skill='subjagent', title='m3'))
+failed += [] if first_step('m3') == [('1. Step of build-agent',)] else ['a manager job about an agent did not run build-agent']
+expect('manager job about a template', 0, 'job:', 'job', *dispatch(agent='aide-manager', skill='subjtpl', title='m4'))
+failed += [] if first_step('m4') == [('1. Step of build-template',)] else ['a manager job about a template did not run build-template']
+failed += [] if sql("SELECT requirement_id FROM job_validations WHERE job_id=(SELECT job_id FROM jobs WHERE title='m3') ORDER BY validation_id") == [('',)] else ['the kind of an agent subject made rules flow wrongly']
+expect('manager job with no subject', 1, '--skill is needed', 'job', *dispatch(agent='aide-manager', nosubject=1, title='m5'))
+expect('security child: subject is the child, workflow is the reviewer', 0, 'job:', 'job', *dispatch(agent='aide-reviewer', skill='subj', title='m6', type='review'))
+failed += [] if sql("SELECT skill_name FROM jobs WHERE title='m6'") == [('subj',)] else ['the subject of a reviewer job is not stored']
+
+# --- lookup, most specific first: subject skill, agent skill, common default; the first found replaces the rest ---
+expect('nothing found names the paths', 1, 'aide-core/workflow.txt', 'job', *dispatch(agent='nobody', nosubject=1, title='l1'))
+os.makedirs(os.path.join(tmp, 'skills', 'aide-core'), exist_ok=True)
+open(os.path.join(tmp, 'skills', 'aide-core', 'workflow.txt'), 'w').write('Workflow of default. Source: test.\n1. Step of default\n2. Second of default\n')
+expect('common default is the last fallback', 0, 'job:', 'job', *dispatch(agent='nobody', nosubject=1, title='l2'))
+failed += [] if first_step('l2') == [('1. Step of default',), ('2. Second of default',)] else ['the common default was not used']
+failed += [] if first_step('m1') == [('1. Step of reviewer',)] else ['a more specific workflow did not replace the default']
+os.makedirs(os.path.join(tmp, 'skills', 'subjwf'), exist_ok=True)
+open(os.path.join(tmp, 'skills', 'subjwf', 'SKILL.md'), 'w').close()
+open(os.path.join(tmp, 'skills', 'subjwf', 'workflow.txt'), 'w').write('Workflow of subjwf. Source: test.\n1. Step of subject\n')
+expect('subject workflow', 0, 'job:', 'job', *dispatch(agent='aide-reviewer', skill='subjwf', title='l3', type='review'))
+failed += [] if first_step('l3') == [('1. Step of subject',)] else ['the workflow of the subject did not replace the agent workflow (it must replace, not add)']
+expect('manager keeps its level over a subject workflow', 0, 'job:', 'job', *dispatch(agent='aide-manager', skill='subjwf', title='l4'))
+failed += [] if first_step('l4') == [('1. Step of build-skill',)] else ['the manager level was not used']
 if failed:
     print('FAILED %d of %d' % (len(failed), len(failed) + passed))
     for f in failed:

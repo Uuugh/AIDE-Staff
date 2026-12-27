@@ -2,7 +2,8 @@
 """Run one job from dispatch to close. staff.db hands out one step at a time.
 
 assistant:
-  run_job.py dispatch --agent A --skill S --type T --difficulty 0-5 --title TEXT
+  run_job.py dispatch --agent A [--skill S] --type T --difficulty 0-5 --title TEXT
+                   (--skill: the skill, agent or template the job is about; the steps come from the most specific workflow.txt: aide-core-skill-staffdb/SKILL.md)
                    [--model M] [--private yes] [--status backlog] [--assignment TEXT]
   run_job.py dispatch --job JOB_ID [--skill S] [--model M] [--private yes]
                    (attach steps to an existing backlog job instead of creating a new one;
@@ -32,7 +33,7 @@ assistant:
 subagent (worker, then reviewer):
   run_job.py step_begin JOB_ID [--quota PCT_LEFT]
   run_job.py step_complete JOB_ID --note TEXT [--evidence PATH] [--quota PCT_LEFT]
-STEPS: the lines of .agents/skills/SKILL/workflow.txt, as aide-core-skill-staffdb/SKILL.md says.
+STEPS: the lines of the most specific workflow.txt of --skill, --agent or the common default, as aide-core-skill-staffdb/SKILL.md says.
 The requirements are the ids of requirements.tsv that apply to --agent and --skill, plus the ids that
 review.sh finds for the files the branch changed. Add a new requirement of the job to requirements.tsv first.
 The review step is made at dispatch, after the last step, and starts when the last step is done. How it works:
@@ -62,6 +63,8 @@ from staffdb_v2 import Refuse, line, log  # noqa: E402
 MAX_TRIES = 3   # our choice; queues set a cap, none gives a right number
 DEFAULT_REQUIREMENT = ('', 'Each step was done as asked, with evidence that a script can check.', 'judged')
 SKILLS_DIR = os.environ.get('AIDE_SKILLS_DIR') or os.path.join(HERE, '..', '..')
+# The common default workflow, the last place dispatch looks. Another job writes the file; until then it is absent.
+WORKFLOW_DEFAULT = os.path.join(SKILLS_DIR, 'aide-core', 'workflow.txt')
 REVIEW_SH = os.environ.get('AIDE_REVIEW_SH') or os.path.join(HERE, '..', '..', 'aide-reviewer-skill', 'scripts', 'review.sh')
 
 
@@ -91,14 +94,48 @@ def lines_from(path):
     return out
 
 
-def steps_from(skill):
-    """The steps of a job: the lines of the workflow.txt of its skill. The title line ("Workflow of ...") is
-    skipped. Every other line is a step; a trailing [gate] makes it wait for the assistant."""
-    if skill in ('', 'none'):
-        raise Refuse('--skill is needed: a job runs the workflow.txt of its skill')
-    path = os.path.join(SKILLS_DIR, skill, 'workflow.txt')
-    if not re.match(r'^[a-z0-9-]+$', skill) or not os.path.isfile(path):
-        raise Refuse('no workflow.txt for skill %s: looked for %s' % (skill, os.path.normpath(path)))
+def subject_kind(subject):
+    """What a job is about (--skill): 'skill' when .agents/skills/NAME/SKILL.md exists, 'agent' when
+    .agents/agents/NAME.md exists, 'template' when a scribe template folder or aide-core/templates/NAME.md
+    exists (the places the build-template level and scribe.sh use). '' when the job has no subject."""
+    if subject in ('', 'none'):
+        return ''
+    agents = os.path.join(SKILLS_DIR, '..', 'agents')
+    for kind, path in (('skill', os.path.join(SKILLS_DIR, subject, 'SKILL.md')),
+                       ('agent', os.path.join(agents, subject + '.md')),
+                       ('template', os.path.join(SKILLS_DIR, 'aide-core-skill-scribe', 'templates', subject)),
+                       ('template', os.path.join(SKILLS_DIR, 'aide-core', 'templates', subject + '.md'))):
+        if re.match(r'^[a-z0-9-]+$', subject) and os.path.exists(path):
+            return kind
+    raise Refuse('--skill %s is no skill, agent or template' % subject)
+
+
+def workflow_paths(agent, subject, kind):
+    """The workflow.txt files that may give a job its steps, the most specific first. The first one that exists
+    wins; it replaces the more general ones.
+    1. the skill the job is about: for the manager, the build level of its subject (a skill, agent or template);
+       for another agent, the subject itself when it is a skill;
+    2. the skill of the agent: the agent name plus -skill. The skills of aide-help and aide-assistant keep their
+       old names (the agent name itself) until the skill renames, so that name is the next candidate;
+    3. the common default workflow, WORKFLOW_DEFAULT."""
+    if agent == 'aide-manager':
+        if not kind:
+            raise Refuse('--skill is needed: the manager works on a skill, an agent or a template')
+        names = ['aide-manager-skill-build-' + kind]
+    else:
+        names = [subject] if kind == 'skill' else []
+    names += [agent + '-skill', agent]
+    return [os.path.join(SKILLS_DIR, n, 'workflow.txt') for n in names] + [WORKFLOW_DEFAULT]
+
+
+def steps_from(agent, subject, kind):
+    """The steps of a job: the lines of the most specific workflow.txt (workflow_paths). The title line
+    ("Workflow of ...") is skipped. Every other line is a step; a trailing [gate] makes it wait for the assistant."""
+    paths = [os.path.normpath(p) for p in workflow_paths(agent, subject, kind)]
+    found = [p for p in paths if os.path.isfile(p)]
+    if not found or not re.match(r'^[a-z0-9-]+$', agent):
+        raise Refuse('no workflow.txt for agent %s: looked for %s' % (agent, ', '.join(paths)))
+    path = found[0]
     out = []
     for s in lines_from(path):
         if s.startswith('Workflow of'):
@@ -106,13 +143,14 @@ def steps_from(skill):
         gate = s.endswith('[gate]')
         out.append((s[:-6].strip() if gate else s, gate))
     if not out:
-        raise Refuse('the workflow.txt of %s has no steps' % skill)
+        raise Refuse('the workflow.txt %s has no steps' % path)
     return out
 
 
-def requirements_of(agent, skill_name):
-    """The validation of a new job: the catch-all line, then the requirement ids that apply to its agent and skill."""
-    return [DEFAULT_REQUIREMENT] + staffdb.requirement_rules(staffdb.job_targets(agent, skill_name))
+def requirements_of(agent, subject, kind):
+    """The validation of a new job: the catch-all line, then the requirement ids that apply to its agent,
+    its subject and the kind of the subject (skill, agent or template), so the kind-wide rules flow in."""
+    return [DEFAULT_REQUIREMENT] + staffdb.requirement_rules(staffdb.job_targets(agent, subject) + ([kind] if kind else []))
 
 
 def review_model_for(c, o, type_, difficulty, worker_model, private):
@@ -208,7 +246,7 @@ def dispatch(c, o):
         raise Refuse('%s is a free model; a private job never goes to one' % o['model'])
     status = o.get('status', 'waiting')
     if 'steps' in o:
-        raise Refuse('--steps is gone: the steps are the lines of the workflow.txt of --skill')
+        raise Refuse('--steps is gone: the steps are the lines of the most specific workflow.txt')
     if 'requirements' in o:
         raise Refuse('--requirements is gone: the requirements are the ids of requirements.tsv for --agent and --skill; '
                      'add a new requirement of this job to requirements.tsv first (R180)')
@@ -222,10 +260,11 @@ def dispatch(c, o):
         if unmet:
             raise Refuse('job %s depends on %s, not yet done' % (job_id, ', '.join(str(d) for d in unmet)))
         skill = o.get('skill') or j['skill_name']
-        steps = steps_from(skill)
+        kind = subject_kind(skill)
+        steps = steps_from(j['agent'], skill, kind)
         model = o.get('model') or usage.pick(c, o.get('type') or j['type'], o.get('difficulty') or j['difficulty'],
                                               private == 'yes')[0]
-        requirements = requirements_of(j['agent'], skill)
+        requirements = requirements_of(j['agent'], skill, kind)
         review_model = review_model_for(c, o, o.get('type') or j['type'], o.get('difficulty') or j['difficulty'],
                                         model, private == 'yes')
         now = staffdb.now()
@@ -242,17 +281,19 @@ def dispatch(c, o):
         return out
 
     if status == 'backlog':
-        steps_from(o.get('skill', ''))   # refuses a missing skill or workflow.txt at parking
-        job_id = staffdb.create(c, o['title'], o['agent'], o['skill'], [], [],
+        steps_from(o['agent'], o.get('skill', 'none'), subject_kind(o.get('skill', 'none')))   # refuses a bad subject or workflow at parking
+        job_id = staffdb.create(c, o['title'], o['agent'], o.get('skill', 'none'), [], [],
                                  o['type'], o['difficulty'], o.get('model', 'none'),
                                  assignment=o.get('assignment', ''), status='backlog')
         mark_private(c, job_id, private == 'yes')
         return ['job: %s' % job_id, 'status: backlog (dispatch again with --job JOB_ID to start it)']
     model = o.get('model') or usage.pick(c, o['type'], o['difficulty'], private == 'yes')[0]
-    steps = steps_from(o.get('skill', ''))
-    requirements = requirements_of(o['agent'], o['skill'])
+    skill = o.get('skill', 'none')
+    kind = subject_kind(skill)
+    steps = steps_from(o['agent'], skill, kind)
+    requirements = requirements_of(o['agent'], skill, kind)
     review_model = review_model_for(c, o, o['type'], o['difficulty'], model, private == 'yes')
-    job_id = staffdb.create(c, o['title'], o['agent'], o['skill'], steps, requirements,
+    job_id = staffdb.create(c, o['title'], o['agent'], skill, steps, requirements,
                              o['type'], o['difficulty'], model, assignment=o.get('assignment', ''),
                              review_model=review_model)
     mark_private(c, job_id, private == 'yes')
