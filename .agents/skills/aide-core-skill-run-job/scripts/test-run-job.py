@@ -47,6 +47,7 @@ def review_says(text):
 review_says('PASS R901 f.txt\nPASS R902 f.txt\n')
 
 
+# Run one tool with the scratch environment and return its exit code and output.
 def run(tool, *args, sid=None):
     e = dict(env)
     if sid is not None:
@@ -55,6 +56,7 @@ def run(tool, *args, sid=None):
     return p.returncode, p.stdout + p.stderr
 
 
+# Check one run for its exit code and output text, and record pass or fail.
 def expect(name, code, text, tool, *args, sid=None):
     global passed
     got, out = run(tool, *args, sid=sid)
@@ -65,6 +67,7 @@ def expect(name, code, text, tool, *args, sid=None):
     return out
 
 
+# Write a scratch test file and return its path.
 def write(name, text):
     path = os.path.join(tmp, name)
     with open(path, 'w', encoding='utf-8') as f:
@@ -72,6 +75,7 @@ def write(name, text):
     return path
 
 
+# Run a read query on the scratch staff database and return its rows.
 def sql(q):
     c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
     try:
@@ -84,6 +88,7 @@ steps = write('steps.txt', '# comment\nWrite a.txt\nWrite b.txt [gate]\nWrite c.
 evid = write('a.txt', 'x')
 
 
+# Build one usage ladder table row for a test model.
 def rung(model, after='none', note='', use='any', cost='cost'):
     return '| 1 | `%s` | %s | %s | %s | %s |\n' % (model, use, cost, note, after)
 
@@ -92,6 +97,7 @@ env['AIDE_MODELS_FILE'] = fixed = write('ladder.md', rung('claude-agent/haiku#lo
     + rung('google/gemini-3.5-flash-lite#low', note='500 RPD', cost='free tier') + rung('google/gemini-3.8-flash#low', note='20 RPD', cost='free tier'))
 
 
+# Build the arguments of a dispatch call, with the default test job and overrides.
 def dispatch(**o):
     d = dict(agent='coder', type='code', difficulty='2', title='Demo', steps=steps,
               model='claude-agent/sonnet')
@@ -408,10 +414,12 @@ expect('the job does not go backwards to the inserted zombie row', 0, 'step 2/3:
 import concurrent.futures
 
 
+# Expect a result when the named worker session runs the tool.
 def as_session(sid, name, code, text, *args):
     return expect(name, code, text, *args, sid=sid)
 
 
+# Dispatch a job with the given title and options and return its job id.
 def new_job(title, **o):
     out = expect('dispatch ' + title, 0, 'job: ', 'job', *dispatch(title=title, **o))
     return out.split('job: ')[1].split('\n')[0].strip()
@@ -525,6 +533,7 @@ oc.execute('DROP TABLE IF EXISTS session_message')
 oc.execute('CREATE TABLE session_message (session_id TEXT, type TEXT, time_created INT, time_updated INT, data TEXT)')
 
 
+# Add n assistant records for one model to the scratch OpenCode database.
 def calls(model, n, days_ago=0):
     for _ in range(n):
         oc.execute("INSERT INTO session_message VALUES ('s', 'assistant', (CAST(strftime('%s','now') AS INT) - ?) * 1000, 0, ?)",
@@ -604,6 +613,20 @@ expect('private skips it', 0, 'm/paid', 'usage', 'pick', 'x', '1', '--private')
 expect('private dispatch', 0, 'model: m/paid', 'job', *dispatch(type='x', title='Pv1', model='m/paid', private='yes'))
 expect('private with a free model named', 1, 'never goes to one', 'job', *dispatch(type='x', title='Pv2', model='m/free', private='yes'))
 
+# a sandbox-only row (big-pickle): normal pick and failover skip it, --sandbox can return it
+env['AIDE_MODELS_FILE'] = write('sbx.md', rung('opencode/big-pickle', use='sandbox only', cost='free')
+                                + rung('sbf/one') + rung('sbf/two'))
+expect('normal pick skips a sandbox-only row', 0, 'sbf/one', 'usage', 'pick', 'x', '1')
+expect('sandbox pick returns a sandbox-only row', 0, 'opencode/big-pickle', 'usage', 'pick', 'x', '1', '--sandbox')
+sb = expect('sandbox ladder dispatch', 0, 'model: sbf/one', 'job', *dispatch(type='sbxtype', model='sbf/one', title='Sbx')).split('job: ')[1].split()[0]
+out = expect('failover skips a sandbox-only row', 0, 'model: sbf/two', 'job', 'failover', sb, '--reason', 'error')
+failed += [] if 'opencode/big-pickle' not in out.split('--- prompt ---')[0] else ['failover offered the sandbox model']
+env['AIDE_MODELS_FILE'] = write('sbx2.md', rung('opencode/big-pickle', use='sandbox only', cost='free') + rung('z/normal'))
+run('usage', 'check', 'z', 'week', '0')
+expect('normal pick refuses when only a sandbox row is left', 1, 'no model has usage left', 'usage', 'pick', 'x', '1')
+expect('sandbox pick still returns it when others are out', 0, 'opencode/big-pickle', 'usage', 'pick', 'x', '1', '--sandbox')
+env['AIDE_MODELS_FILE'] = fixed
+
 # --- ported from test_task.py (Job 89): history levels, refusal logging, worker bypass, staffdb edit/clear ---
 env['AIDE_MODELS_FILE'] = fixed
 env.pop('AIDE_OPENCODE_DB', None)
@@ -654,6 +677,7 @@ def sqlw(q):
     c.close()
 
 
+# Read the job id from a dispatch output.
 def job_of(out):
     return out.split('job: ')[1].split()[0]
 

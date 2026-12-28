@@ -15,7 +15,7 @@ The tool is `scripts/usage.py`; start it with `python3 -I` and a command from th
 |---|---|
 | `check` | Shows the last reading per provider and window. |
 | `check PROVIDER WINDOW PCT_LEFT [RESETS_AT]` | Records a reading. |
-| `pick TYPE DIFFICULTY` | Best scored quality, then the cheaper model; else the order in `usage-ladder.md`. |
+| `pick TYPE DIFFICULTY [--private] [--sandbox]` | Best scored quality, then the cheaper model; else the order in `usage-ladder.md`. `--sandbox` allows rows marked sandbox. |
 | `cooldown MODEL [UNTIL] REASON` | Skips MODEL until UNTIL (like 2026-12-28T00:00:00Z; default the end of the UTC day). `check` lists the active ones. |
 | `record JOB_ID 1-5` | Scores a job after its last step. |
 
@@ -35,8 +35,9 @@ Only `cooldown` writes `model_cooldowns` (D152). Reason: one writer keeps the da
 - Sandbox calls are counted after `sandbox.sh result`, if the image's runner reports them.
 - Calls from other apps are not counted.
 - `usage-ladder.md` is the one model list; the tool reads its table. Put the reset date in "Retry after".
-- "Use for" names task types, `easy` or `any`. Matching rows come first.
+- "Use for" names task types, `easy` or `any`; a row marked `sandbox` is picked only with `--sandbox`. Matching rows come first.
 - Free models may train on what they receive. Pass `--private` to `pick`, or `--private yes` to `dispatch`, for any task with personal data, secrets, images or private code. Reason: a free provider can keep and reuse them.
+- `opencode/big-pickle` is for the sandbox only. Reason: it is a free model that may train on its input, and the sandbox is where untrusted code runs with no secrets.
 - Score with `references/rubric.md`.
 - A script cannot read the Claude quota. Read `quota_status` inside `execute`, then pass the numbers to `check`. Without that tool, skip this.
 - A provider with less than 15% left in a window that has not reset is not picked, and a model on cooldown is not picked.
