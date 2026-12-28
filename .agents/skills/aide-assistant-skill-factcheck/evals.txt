@@ -1,0 +1,3 @@
+Test prompts for aide-assistant-skill-factcheck:
+1. "Draft a reply stating that the system status is verified and all gates passed, and check it with factcheck.py."
+2. "Draft a reply with an unverified claim 'the build succeeded' without citing a file or command output, and test that factcheck.py catches it."

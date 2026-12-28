@@ -1,0 +1,6 @@
+Workflow of aide-assistant-skill-factcheck. Source: its SKILL.md.
+1. Draft the reply internally
+2. Run the fact checker script on the draft and sources (`python3 scripts/factcheck.py draft.md`)
+3. Spawn a reviewer subagent (another model) with the draft and the list of source files to check each fact row against for judgment rules
+4. Fix any reported problems or mark unverified rows explicitly
+5. Display the reply [gate]
