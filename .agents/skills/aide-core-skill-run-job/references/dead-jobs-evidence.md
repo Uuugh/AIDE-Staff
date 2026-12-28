@@ -1,5 +1,7 @@
 # Dead jobs: evidence for void (read only, 2026-12-28)
 
+Filed with the librarian: /home/aide/projects/deliverables/aide-manager/2026-12-28-create-void-dead-jobs-evidence.d/dead-jobs-evidence.md (task 2026-12-28-create-void-dead-jobs-evidence).
+
 Nothing here was voided. Looked up with staff.db opened read-only and git. "On main" means `git merge-base --is-ancestor COMMIT main`.
 `--replaced-by` is the job to pass; "none" means no other job did the work.
 
