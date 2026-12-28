@@ -1,4 +1,4 @@
--- staff.db layout v2 (draft, 2026-12-22). Light: few columns; subject-specific data goes in meta (JSON).
+-- staff.db layout (draft, 2026-12-22). Light: few columns; subject-specific data goes in meta (JSON).
 CREATE TABLE jobs(
   job_id INTEGER PRIMARY KEY,
   parent_job_id INT REFERENCES jobs(job_id),      -- sub-job or retry of another job

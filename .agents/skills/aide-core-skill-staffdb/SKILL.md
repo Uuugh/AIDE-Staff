@@ -23,8 +23,8 @@ Run `python3 -I .agents/skills/aide-core-skill-staffdb/scripts/staffdb.py COMMAN
 
 The agreed workflow and names are in `references/design.md`.
 
-The schema jobs/job_steps/job_validations lives in `staffdb.py`; the commands above are the
-old-schema `staffdb.py`. See `references/rosetta.md` for a full index of
+The schema jobs/job_steps/job_validations lives in `staffdb.py`; the commands above are its
+commands. See `references/rosetta.md` for a full index of
 its tables and commands, `references/schema.sql` for the exact SQL, and
 `aide-core-skill-run-job/references/job.md` for the cutover status.
 
