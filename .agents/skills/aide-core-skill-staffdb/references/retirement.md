@@ -29,7 +29,7 @@ Partly. `aide-core-skill-usage/references/quota.md` says it is for a launch outs
 ## Suggested order (for the assistant to decide)
 
 1. `backup` first: low risk, the sqlite3 API needs no new command, and it removes the most live caller.
-2. `reading-add` next: `usage.py check` covers it after the SOURCE argument is added.
+2. `reading-add` next: `usage.py check` covers it after a source argument is added.
 3. `estimate` and `source-list` with `launch-check.sh`, or delete `launch-check.sh` if the person-run check is not wanted.
 4. `wf-*` last: it needs a decision on where the manager's topic store lives.
 5. Then delete `aide-assistant-skill-todo` (its SKILL.md, `staffdb.py`, `test-staffdb.sh`).
