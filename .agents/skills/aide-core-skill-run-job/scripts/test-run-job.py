@@ -770,6 +770,12 @@ failed += [] if sql('SELECT status FROM jobs WHERE job_id=%s' % vo) == [('void',
 meta = json.loads(sql('SELECT meta FROM jobs WHERE job_id=%s' % vo)[0][0])
 failed += [] if (meta['void_reason'], meta['replaced_by'], 'private' in meta) == ('worker gone', int(vr), True) else ['bad meta: %r' % meta]
 failed += [] if sql("SELECT 1 FROM job_history WHERE job_id=%s AND event='void'" % vo) else ['void not logged']
+# a void job is left out of the job list and of staffdb read; the open job vr is still there
+out = expect('list still works after a void', 0, '', 'job', 'list')
+failed += [] if not any(l.startswith('%s [' % vo) for l in out.splitlines()) else ['list shows the void job: ' + out]
+out = expect('staffdb read lists open jobs', 0, '%s [' % vr, 'staffdb', 'read')
+failed += [] if not any(l.startswith('%s [' % vo) for l in out.splitlines()) else ['staffdb read shows the void job']
+out = expect('staffdb read of one void job still works', 0, '[void]', 'staffdb', 'read', vo)
 expect('void twice is refused', 1, 'never voided', 'job', 'void', vo, '--reason', 'again')
 vc = job_of(expect('closed-test job dispatched', 0, 'model:', 'job', *dispatch(type='votype', title='Vc')))
 sqlw("UPDATE jobs SET status='closed' WHERE job_id=%s" % vc)
