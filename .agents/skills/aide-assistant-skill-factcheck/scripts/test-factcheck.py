@@ -5,10 +5,12 @@ import os
 
 SCRIPT = os.path.join(os.path.dirname(__file__), "factcheck.py")
 
+# Run factcheck.py on the given text as standard input and return its exit code and printed output.
 def run_check(text):
     res = subprocess.run(["python3", SCRIPT], input=text, capture_output=True, text=True)
     return res.returncode, res.stdout.strip()
 
+# Run the ten factcheck cases, each with its expected exit code; an assert fails the run on a mismatch.
 def test_cases():
     # 1. Unverified row passes
     code, out = run_check("This claim is unverified and pending review.\n")

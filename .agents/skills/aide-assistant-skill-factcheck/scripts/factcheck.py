@@ -4,6 +4,8 @@ import sys
 import os
 import re
 
+# Check a draft reply and return a list of problems: more than one table, bad table layout,
+# a "Verified" claim with no named check, or a future-action promise not marked "Next step".
 def check_draft_content(content):
     problems = []
     lines = content.splitlines()
@@ -58,6 +60,9 @@ def check_draft_content(content):
 
     return problems
 
+# Check one table: it needs a header and separator, cells of 20 words or fewer, a number-plus-letter
+# first cell on the title row, blank first cells on fact rows, and "Job N: Agent Title" for job mentions.
+# Problems are appended to the problems list.
 def validate_table_structure(table_lines, problems):
     if len(table_lines) < 2:
         problems.append("Table must have header and separator rows.")
@@ -99,6 +104,8 @@ def validate_table_structure(table_lines, problems):
                 if not re.search(r'Job\s+\d+:\s+[A-Z]\w+', cell):
                     problems.append(f"Table cell mentions job without required 'Job N: Agent Title' format: '{cell}'")
 
+# Read the draft from the file named in the first argument, or from standard input if none,
+# print each problem, and exit 1 when there are problems or 0 when there are none.
 def main():
     if len(sys.argv) > 1:
         filepath = sys.argv[1]
