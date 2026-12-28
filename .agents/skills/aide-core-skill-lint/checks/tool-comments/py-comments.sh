@@ -37,7 +37,8 @@ miss=$(awk '
       if (body ~ /\)[ \t]*(->[^:]*)?:[ \t]*[^ \t]/) { hdr = 0; pend = 0; out = out (out == "" ? "" : "; ") "line " pl ": " pn }
       next
     }
-    if (raw ~ /^[ \t]*#/) { cmt = 1; next }
+    # The shebang on line 1 is not a comment for the def below it.
+    if (raw ~ /^[ \t]*#/) { if (!(NR == 1 && raw ~ /^#!/)) cmt = 1; next }
     if (raw ~ /^[ \t]*@/) next
     cmt = 0
   }

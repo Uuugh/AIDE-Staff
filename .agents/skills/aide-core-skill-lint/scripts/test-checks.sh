@@ -75,6 +75,7 @@ expect_out() {
   rc=0; out=$(sh "$C/$2.sh" "$3" "$t" 2>&1) || rc=$?
   if [ "$rc" = 0 ] && [ -n "$out" ]; then echo "ok   $1"; else echo "FAIL $1 (rc=$rc, out=$out)"; bad=1; fi
 }
+# Run a check that must pass silently: the test passes only when the check exits 0 and prints nothing.
 expect_quiet() {
   rc=0; out=$(sh "$C/$2.sh" "$3" "$t" 2>&1) || rc=$?
   if [ "$rc" = 0 ] && [ -z "$out" ]; then echo "ok   $1"; else echo "FAIL $1 (rc=$rc, out=$out)"; bad=1; fi
@@ -128,6 +129,11 @@ expect "python defs with comments" 0 tool-comments/py-comments "$S/c-good.py"
 expect "python def and class without comment" 1 tool-comments/py-comments "$S/c-bad.py"
 expect "python check ignores a sh file" 3 tool-comments/py-comments "$S/c-good.sh"
 expect "python check skips test_ files" 3 tool-comments/py-comments "$S/test_c.py"
+# A shebang line is not a comment: the def or function under it still needs one.
+printf '#!/usr/bin/env python3\ndef hi():\n    return 1\n' > "$S/d-bad.py"
+printf '#!/bin/sh\nhi() {\n  echo hi\n}\n' > "$S/d-bad.sh"
+expect "python def under a shebang without comment" 1 tool-comments/py-comments "$S/d-bad.py"
+expect "shell function under a shebang without comment" 1 tool-comments/sh-comments "$S/d-bad.sh"
 # JavaScript functions and methods (R256).
 mkdir -p "$t/.agents/plugins/p"
 printf '// Say hi.\nfunction hi() {\n  return 1;\n}\n\n// Async one.\nexport async function go() {}\nexport default {\n  // A method.\n  async setup(ctx) {\n    if (ctx) {\n      return 1;\n    }\n  },\n};\nconst f = () => 1; // arrow, not checked\n' > "$t/.agents/plugins/p/good.js"
