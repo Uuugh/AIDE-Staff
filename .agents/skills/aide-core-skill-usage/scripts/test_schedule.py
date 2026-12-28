@@ -248,6 +248,23 @@ with staffdb.transaction() as c:
 check('group_pct_left free-limit hit with no limit returns 0', pct_free == 0.0)
 check('group_pct_left no limit and no error is not falsely exhausted', pct_quiet != 0.0)
 
+# a sandbox-only row (big-pickle) is never scheduled onto a normal backlog job
+_reset_ocdb()
+with staffdb.transaction() as c:
+    c.execute("DELETE FROM quota_groups")
+    c.execute("DELETE FROM jobs WHERE title = 'Sandbox Row Job'")
+    c.execute("DELETE FROM usage_runs WHERE type = 'sandboxrow'")
+    c.execute("INSERT INTO quota_groups VALUES ('opencode','opencode/big-pickle','oc:big-pickle','requests',100,'day')")
+    for cost in (2.0, 2.0, 2.0):
+        c.execute("INSERT INTO usage_runs (provider, model, type, difficulty, started, cost_pct, outcome) "
+                  "VALUES ('opencode','opencode/big-pickle','sandboxrow',1,?,?,'ok')", (staffdb.now(), cost))
+    c.execute("INSERT INTO jobs (title, type, difficulty, status, model) "
+              "VALUES ('Sandbox Row Job', 'sandboxrow', 1, 'backlog', 'none')")
+    plan_sbx = usage.schedule(c, margin_pct=0.0)
+j_sbx = next(p for p in plan_sbx if p['title'] == 'Sandbox Row Job')
+check('schedule never assigns a sandbox-only row (big-pickle) to a normal job', j_sbx['model'] is None)
+check('sandbox-only row skipped leaves the job waiting', j_sbx['reason'] == 'wait_for_reset')
+
 if failed:
     print('FAILED %d of %d' % (len(failed), len(failed) + passed))
     for f in failed:

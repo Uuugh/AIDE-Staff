@@ -5,6 +5,7 @@ set -eu
 
 BOX=${AIDE_SANDBOX_DIR:-${AIDE_HOME:-/home/aide}/sandbox}
 
+# Print the usage text for sandbox.sh.
 usage() {
   cat <<'EOF'
 Usage: sandbox.sh new --job FILE [--code DIR]   write job.md and code/ (replaces the old job)
@@ -15,9 +16,12 @@ Folder: $AIDE_SANDBOX_DIR, default $AIDE_HOME/sandbox.
 Exit: 0 ok, 1 runtime problem or refused, 2 usage error.
 EOF
 }
+# Print a runtime error and exit 1.
 die() { printf 'sandbox.sh: %s\n' "$*" >&2; exit 1; }
+# Print a usage error with the help text and exit 2.
 usage_error() { printf 'sandbox.sh: %s\n' "$*" >&2; usage >&2; exit 2; }
 
+# Prepare the job folder: copy job.md and code/, add the fake GPU folder, and show the model.
 new_job() {
   job='' code=''
   while [ $# -gt 0 ]; do
@@ -41,6 +45,20 @@ new_job() {
   : > "$BOX/code/fake-dri/renderD128"
   printf '\n\nNo GPU here. To test install.sh, set AIDE_GPU=/home/aide/sandbox/code/fake-dri\n' >> "$BOX/job.md"
   printf 'Job ready in %s. Run: sandbox.sh run (or the user runs aide-sandbox)\n' "$BOX"
+  suggest_model
+}
+
+# Show the sandbox model from usage.py pick --sandbox (big-pickle is reserved for sandbox runs).
+suggest_model() {
+  state=${AIDE_STATE_DIR:-${HOME}/.local/state/aide}
+  [ -f "$state/staff.db" ] || return 0
+  here=$(cd "$(dirname "$0")" && pwd)
+  usage_py=$here/../../aide-core-skill-usage/scripts/usage.py
+  [ -f "$usage_py" ] || return 0
+  out=$(python3 -I "$usage_py" pick sandbox 1 --sandbox 2>/dev/null) || return 0
+  model=${out%% *}
+  [ -n "$model" ] || return 0
+  printf 'Sandbox model: %s (set SANDBOX_MODEL to it on the host to use it)\n' "$model"
 }
 
 # The runner lists the model calls of a run in out/usage.tsv: "MODEL COUNT". The job could forge it, so only
@@ -55,6 +73,7 @@ import_usage() {
   rm -f -- "$u"   # read once
 }
 
+# Check the result files for links, import the usage counts, and print the status and log.
 show_result() {
   [ $# -eq 0 ] || usage_error "result takes no argument"
   for f in "$BOX/out" "$BOX/out/status" "$BOX/out/result.log"; do

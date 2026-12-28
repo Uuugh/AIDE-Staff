@@ -2,7 +2,7 @@
 """What is left per provider, which model to use, and how good each run was.
 
 usage: usage.py check [PROVIDER WINDOW PCT_LEFT [RESETS_AT]]   record a reading, or show all
-       usage.py pick TYPE DIFFICULTY [--private]   (private: never a free model)
+       usage.py pick TYPE DIFFICULTY [--private] [--sandbox]   (private: never a free model)
        usage.py record JOB_ID QUALITY(1-5)
        usage.py schedule   predictive: assign each backlog job the cheapest model that still fits
 Exit: 0 ok, 1 refused or store error, 2 usage error.
@@ -23,6 +23,7 @@ MIN_LEFT = 15.0   # a provider with less than this in any window is not picked
 
 
 # Read a percent from text and refuse anything that is not a number from 0 to 100.
+# Parse a percentage reading and refuse values outside 0 to 100.
 def pct(text):
     try:
         v = float(text)
@@ -34,6 +35,7 @@ def pct(text):
 
 
 # Read a time from text as an aware UTC time; a time with no zone is taken as UTC.
+# Parse an ISO time and treat a time with no zone as UTC.
 def moment(text):
     try:
         t = datetime.datetime.fromisoformat(text.replace('Z', '+00:00'))
@@ -190,9 +192,11 @@ def rows_of_ladder():
             prefix = model.split('/', 1)[0]
             limit = re.search(r'(\d+) RPD', cell[4])
             day = re.match(r'\d{4}-\d{2}-\d{2}', cell[-1])
+            # "Use for" is a comma list; a phrase such as "sandbox only" names the use sandbox, with a qualifier
+            uses = {w.strip().lower().split()[0] for w in cell[2].split(',') if w.strip()}
             out.append((model, PROVIDERS.get(prefix, prefix), int(limit.group(1)) if limit else None,
                         day.group(0) + 'T00:00:00Z' if day else None,
-                        {w.strip() for w in cell[2].lower().split(',')},
+                        uses,
                         cell[3].lower().startswith('free')))
     return out
 
@@ -209,14 +213,21 @@ def daily():
 
 
 # The model ladder: the rows whose start time has passed, in ladder order.
+# List the ladder rows whose retry date has arrived, with their provider, uses and free flag.
 def ladder():
     t = datetime.datetime.now(datetime.timezone.utc)
     return [(m, p, uses, free) for m, p, _, since, uses, free in rows_of_ladder() if not since or moment(since) <= t]
 
 
 # Tell whether a model is a free model on the ladder.
+# Say whether the ladder marks this model as free.
 def is_free(model):
     return any(m == model and free for m, _, _, _, _, free in rows_of_ladder())
+
+
+def sandbox_models():
+    """Models whose "Use for" column names sandbox: they are never picked for a normal job."""
+    return {m for m, _, _, _, uses, _ in rows_of_ladder() if 'sandbox' in uses}
 
 
 def end_of_utc_day():
@@ -242,9 +253,10 @@ def cooldown(c, model, until, reason):
     return until
 
 
-def pick(c, type_, difficulty, private=False, exclude=()):
+def pick(c, type_, difficulty, private=False, exclude=(), sandbox=False):
     """(model, why). Best scored quality for this type and difficulty, then the cheaper (earlier) ladder entry, else the ladder.
-    exclude: models that are never picked (a model that already failed in this job)."""
+    exclude: models that are never picked (a model that already failed in this job).
+    sandbox: a sandbox call may pick rows whose Use for column names sandbox; a normal job never does."""
     staffdb.check_word(type_, 'type')
     difficulty = staffdb.check_difficulty(difficulty)
     out_of = exhausted(c)
@@ -254,14 +266,21 @@ def pick(c, type_, difficulty, private=False, exclude=()):
     spent = {m for m, n, limit in daily() if n is not None and n >= effective_limit(limit)}
     spent.update(hit429)   # also models with no stated daily limit (opencode/* free)
     cooling = {r['model'] for r in c.execute("SELECT model FROM model_cooldowns WHERE until > ?", (staffdb.now(),))}
+    # sandbox rows are reserved for sandbox calls; every other row stays available to both kinds of call
+    reserved = sandbox_models()
     free = [(m, uses) for m, p, uses, is_free in ladder()
             if p not in out_of and m not in spent and m not in cooling and m not in exclude
-            and not (private and is_free)]
+            and not (private and is_free) and (sandbox or m not in reserved)]
     if not free:
         raise staffdb.Refuse('no %smodel has usage left: under %d%% or at the daily limit' % ('paid ' if private else '', MIN_LEFT))
     # rows meant for this kind of job first, each group in ladder order; easy jobs also take the "easy" rows
     wanted = {type_, 'any'} | ({'easy'} if difficulty <= 1 else set())
-    allowed = [m for m, uses in sorted(free, key=lambda f: not f[1] & wanted)]
+    if sandbox:
+        # a sandbox call asks for the sandbox use first, then falls back to the other rows
+        wanted.add('sandbox')
+        allowed = [m for m, uses in sorted(free, key=lambda f: (not 'sandbox' in f[1], not f[1] & wanted))]
+    else:
+        allowed = [m for m, uses in sorted(free, key=lambda f: not f[1] & wanted)]
     rows = c.execute(
         'SELECT model, AVG(quality) AS q, COUNT(*) AS n FROM usage_runs '
         'WHERE type = ? AND difficulty = ? AND quality IS NOT NULL GROUP BY model', (type_, difficulty)).fetchall()
@@ -323,6 +342,8 @@ def schedule(c, now_=None, margin_pct=MARGIN_PCT):
     groups = {r['group_name'] for r in c.execute('SELECT DISTINCT group_name FROM quota_groups')}
     pct_left = {g: v for g in groups if (v := group_pct_left(c, g)) is not None}
     cooling = {r['model'] for r in c.execute('SELECT model FROM model_cooldowns WHERE until > ?', (now_,))}
+    # a sandbox row is never scheduled for a normal backlog job
+    reserved = sandbox_models()
     jobs = c.execute("SELECT job_id, type, difficulty, title, meta FROM jobs WHERE status = 'backlog' "
                      "ORDER BY difficulty DESC, job_id ASC").fetchall()
     plan = []
@@ -341,7 +362,7 @@ def schedule(c, now_=None, margin_pct=MARGIN_PCT):
         chosen = None
         for cand in candidate_models(c, j['type'], j['difficulty']):
             model = cand['model']
-            if model in cooling or (is_private and is_free(model)):
+            if model in cooling or model in reserved or (is_private and is_free(model)):
                 continue
             # a model can draw on more than one window (Claude: five_hour AND weekly): it
             # must fit in ALL of them, since using it spends from every window at once
@@ -361,6 +382,7 @@ def schedule(c, now_=None, margin_pct=MARGIN_PCT):
 
 
 # Score a done job from 1 to 5. Refuses a job that is not done, and the worker of the job.
+# Score a finished job in usage_runs: only the assistant does this, never the job's worker.
 def record(c, job_id, quality):
     job_id = staffdb.check_job_id(job_id)
     j = staffdb.job_row(c, job_id)
@@ -377,6 +399,7 @@ def record(c, job_id, quality):
 
 
 # Send the usage command line to check, pick, record or schedule. Anything else prints the usage and exits 2.
+# Run the command line: check, pick, cooldown, record or schedule.
 def main(a):
     if a[:1] == ['check'] and len(a) in (1, 4, 5):
         with staffdb.transaction() as c:
@@ -400,9 +423,11 @@ def main(a):
             print('cooldown %s until %s: %s' % (r['model'], r['until'], r['reason']))
         for model, n, limit in daily():
             print('%s: %s of %d calls today' % (model, 'unknown' if n is None else n, limit))
-    elif a[:1] == ['pick'] and len(a) in (3, 4) and a[3:] in ([], ['--private']):
+    # pick takes optional --private and --sandbox flags, in any order and at most once each
+    elif a[:1] == ['pick'] and 3 <= len(a) <= 5 and set(a[3:]) <= {'--private', '--sandbox'} \
+            and len(a[3:]) == len(set(a[3:])):
         with staffdb.transaction() as c:
-            model, why = pick(c, a[1], a[2], len(a) == 4)
+            model, why = pick(c, a[1], a[2], private='--private' in a[3:], sandbox='--sandbox' in a[3:])
         print('%s (%s)' % (model, why))
     elif a[:1] == ['cooldown'] and len(a) in (3, 4):
         until, reason = (a[2], a[3]) if len(a) == 4 else ('', a[2])
