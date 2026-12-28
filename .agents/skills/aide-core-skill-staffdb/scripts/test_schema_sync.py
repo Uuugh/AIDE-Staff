@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The reference schema-v2.sql must list the exact same tables and columns as the live code
-in staffdb_v2.py. A gap here (found by independent review, 2026-12-22) means the doc silently
+"""The reference schema.sql must list the exact same tables and columns as the live code
+in staffdb.py. A gap here (found by independent review, 2026-12-22) means the doc silently
 drifts from what actually runs. Run: python3 -I test_schema_sync.py"""
 import os
 import re
@@ -9,9 +9,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import staffdb_v2 as staffdb
+import staffdb
 
-DOC = os.path.join(HERE, '..', 'references', 'schema-v2.sql')
+DOC = os.path.join(HERE, '..', 'references', 'schema.sql')
 
 
 def code_columns():
@@ -59,7 +59,7 @@ def main():
         elif code[name] != doc[name]:
             problems.append('%s columns differ: code=%s doc=%s' % (name, code[name], doc[name]))
     if problems:
-        print('FAILED: schema-v2.sql has drifted from staffdb_v2.py')
+        print('FAILED: schema.sql has drifted from staffdb.py')
         for p in problems:
             print(' -', p)
         return 1

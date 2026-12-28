@@ -55,15 +55,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PII_CHECK = os.path.join(HERE, '..', '..', 'aide-reviewer-skill-security-pii', 'scripts', 'pii-check.sh')
 for _s in ('staffdb', 'usage'):
     sys.path.insert(0, os.path.join(HERE, '..', '..', 'aide-core-skill-%s' % _s, 'scripts'))
-import staffdb_v2 as staffdb  # noqa: E402
+import staffdb  # noqa: E402
 import usage  # noqa: E402
-from staffdb_v2 import Refuse, line, log  # noqa: E402
+from staffdb import Refuse, line, log  # noqa: E402
 
 MAX_TRIES = 3   # our choice; queues set a cap, none gives a right number
 DEFAULT_REQUIREMENT = ('', 'Each step was done as asked, with evidence that a script can check.', 'judged')
 REVIEW_SH = os.environ.get('AIDE_REVIEW_SH') or os.path.join(HERE, '..', '..', 'aide-reviewer-skill', 'scripts', 'review.sh')
 
 
+# Read the --option values of a command into a dict, and refuse a missing or unknown one.
 def options(a, names, required=()):
     out, i = {}, 0
     while i < len(a):
@@ -78,6 +79,7 @@ def options(a, names, required=()):
     return out
 
 
+# Read a text file as a list of lines, up to a size limit, so a huge file cannot fill memory.
 def lines_from(path):
     with open(path, 'rb') as f:
         text = f.read(200000).decode('utf-8', 'replace')
@@ -90,6 +92,7 @@ def lines_from(path):
     return out
 
 
+# Read the workflow steps from a file; a line ending in [gate] becomes a gate step.
 def steps_from(path):
     out = []
     for s in lines_from(path):
@@ -111,6 +114,7 @@ def review_model_for(c, o, type_, difficulty, worker_model, private):
         raise Refuse('no other model than %s is left for the reviewer: %s' % (worker_model, e))
 
 
+# Build the text that tells the subagent which run_job command to run next.
 def prompt(job_id, title, assignment=''):
     me = shlex.quote(os.path.join(HERE, 'run_job.py'))
     base = os.environ.get('AIDE_STATE_DIR')
@@ -161,6 +165,7 @@ def enter_judging(c, job_id, now):
     return 'done', ['job %s is done (no requirements to judge); record the score and close' % job_id]
 
 
+# The quota percent from a job options, read through usage.py, or None when none was given.
 def quota_of(o):
     return usage.pct(o['quota']) if 'quota' in o else None
 
@@ -174,6 +179,7 @@ def mark_private(c, job_id, is_private):
     c.execute('UPDATE jobs SET meta = ? WHERE job_id = ?', (json.dumps(meta), job_id))
 
 
+# Check text for personal data: write it to a private temporary file, run the checker on it, and refuse when it finds some.
 def refuse_pii(text):
     fd, path = tempfile.mkstemp(prefix='aide-pii-')
     try:
@@ -188,6 +194,7 @@ def refuse_pii(text):
         raise Refuse('pii check failed')
 
 
+# Create a job with its steps, validations and model choice; bad input is refused before any write.
 def dispatch(c, o):
     private = o.get('private', 'no')
     if private not in ('yes', 'no'):
@@ -252,6 +259,7 @@ def dispatch(c, o):
     return out
 
 
+# Start a step of a job: mark the job running and the step as started, with the worker recorded.
 def begin(c, job_id, o):
     j = staffdb.job_row(c, job_id)
     if j['status'] not in ('waiting', 'running', 'judging'):
@@ -284,6 +292,7 @@ def begin(c, job_id, o):
     return out
 
 
+# Finish the running step of a job and record its note and evidence.
 def complete(c, job_id, o):
     j = staffdb.job_row(c, job_id)
     if j['status'] != 'running':
@@ -320,6 +329,7 @@ def complete(c, job_id, o):
     return ['continue']
 
 
+# Record the assistant pass or fail on a gate step. The worker of the job cannot pass its own gate.
 def gate(c, job_id, verdict, o):
     j = staffdb.job_row(c, job_id)
     staffdb.not_the_worker(c, job_id)
@@ -362,6 +372,7 @@ def gate(c, job_id, verdict, o):
             'resume the subagent: step_begin %s' % job_id]
 
 
+# Reset the current running step so it can be started again; refuses when no step runs.
 def reset(c, job_id, o):
     j = staffdb.job_row(c, job_id)
     s = staffdb.current_step(c, job_id)
@@ -708,6 +719,7 @@ def judge(c, job_id, ref, verdict, o, approved):
     return out + ['%d requirement(s) still open' % remaining]
 
 
+# Close a done job; refuses a job that is not done.
 def close(c, job_id):
     j = staffdb.job_row(c, job_id)
     staffdb.not_the_worker(c, job_id)
@@ -721,6 +733,7 @@ def close(c, job_id):
     return ['closed %s' % job_id, staffdb.tokens_line(c, job_id)] + ['evidence: %s' % p for p in dict.fromkeys(paths)]
 
 
+# Send the command line to the job commands. An unknown command prints the usage and exits 2.
 def main(a):
     cmd, rest = (a[0], a[1:]) if a else ('', [])
     if cmd not in ('dispatch', 'step_begin', 'step_complete', 'step_gate', 'step_reset', 'failover', 'list', 'audit', 'judge', 'close') or (not rest and cmd not in ('list', 'audit')):

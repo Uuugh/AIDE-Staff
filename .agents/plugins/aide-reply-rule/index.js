@@ -55,7 +55,7 @@ export async function checkReply(text) {
   return { ok: false, problems: "", error: "reply checker failed (exit " + r.code + "): " + path };
 }
 
-// Write one row (event reply_rule) to job_history through staffdb_v2.log(); level is warning or error.
+// Write one row (event reply_rule) to job_history through staffdb.log(); level is warning or error.
 // Returns { ok, error }: a failed write is reported, never dropped.
 export async function logWarning(text, level = "warning") {
   const r = await run("python3", ["-I", LOGGER, level], text);

@@ -2,7 +2,7 @@
 
 Built 2026-12-22. It answers one question: if every backlog job ran now, which model would
 each one get, and which have to wait for a reset? Read alongside `usage-ladder.md`,
-`aide-core-skill-staffdb/references/schema-v2.sql`, and
+`aide-core-skill-staffdb/references/schema.sql`, and
 `aide-core-skill-staffdb/references/rosetta.md` for a one-page index of the whole system.
 
 Run: `python3 -I .agents/skills/aide-core-skill-usage/scripts/usage.py schedule`
@@ -29,7 +29,7 @@ Run: `python3 -I .agents/skills/aide-core-skill-usage/scripts/usage.py schedule`
 
 ## Known gaps
 
-- Groq's two models are assumed not pooled (unverified guess, see `migrate_v2.py`'s `SEED`).
+- Groq's two models are assumed not pooled (unverified guess; the seed rows of `quota_groups` came from the retired migration script).
 - The "margin" and "minimum sample" numbers (2%, 3 runs) are a starting guess.
 - `pick()` (the older, single-job reactive chooser) and `schedule()` (this one) both read
   `usage_readings`/`model_cooldowns` but don't share logic; reconciling them is future work.

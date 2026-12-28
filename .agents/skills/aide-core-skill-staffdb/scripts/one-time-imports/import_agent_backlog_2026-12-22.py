@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ALREADY RUN against the live staff.db on 2026-12-22 (31 jobs, see job-v2.md). Kept here as a
+"""ALREADY RUN against the live staff.db on 2026-12-22 (31 jobs, see job.md). Kept here as a
 record, not meant to run again (it would create duplicate jobs). See mark-imported-proposal.md
 in the task deliverables folder for how the source list_item rows were marked, separately.
 
@@ -13,8 +13,9 @@ import os
 import sqlite3
 import sys
 
-sys.path.insert(0, '/home/aide/projects/AIDE-Staff-v2/.agents/skills/aide-core-skill-staffdb/scripts')
-import staffdb_v2 as staffdb
+# Find staffdb.py from this file's place in the repo, so no workspace path is hardcoded (R231).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import staffdb
 
 DRY = os.environ.get('DRY') == '1'
 SKILLS_DIR = '/home/aide/staff/.agents/skills'
@@ -63,10 +64,12 @@ STANDALONE_NOTES = [
 ]
 
 
+# Tell whether a skill or agent named in the old list exists now as a folder or a file.
 def exists_on_disk(name):
     return os.path.isdir(os.path.join(SKILLS_DIR, name)) or os.path.isfile(os.path.join(AGENTS_DIR, name.replace(' (agent)', '') + '.md'))
 
 
+# Read whether a top-level item of the old list was marked done.
 def top_done(c_ro, section, node_id):
     r = c_ro.execute('SELECT done FROM list_item WHERE section = ? AND id = ?', (section, node_id)).fetchone()
     return bool(r and r['done'])

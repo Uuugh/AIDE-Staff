@@ -1,7 +1,7 @@
-# staff.db v2 Rosetta: structure to purpose
+# staff.db Rosetta: structure to purpose
 
 One reference for every table, column and command of the job system, as it stands
-2026-12-22. Read `schema-v2.sql` for the exact SQL; this page is the plain-language index.
+2026-12-22. Read `schema.sql` for the exact SQL; this page is the plain-language index.
 
 ## Tables
 
@@ -30,7 +30,7 @@ One reference for every table, column and command of the job system, as it stand
 |---|---|
 | step_id | This row's own id |
 | job_id | Which job |
-| step_seq | Position in the workflow. Fixed once written: see job-v2.md |
+| step_seq | Position in the workflow. Fixed once written: see job.md |
 | step | The step's text |
 | gate | 1 if the assistant must approve it before the next step |
 | status | waiting, running, waiting_approval, done, rejected |
@@ -142,13 +142,13 @@ Read-only from run_job.py's point of view; nothing writes it since `todo.sh` was
 | `record JOB_ID QUALITY` | Scores a done job 1-5 |
 | `schedule` | The whole backlog, packed onto models that still have room |
 
-### staffdb_v2.py (either)
+### staffdb.py (either)
 
 `read [JOB_ID]`, `edit JOB_ID title|type|difficulty VALUE`, `clear`/`unclear JOB_ID`
 (dashboard view only).
 
-### migrate_v2.py
+### Migration (retired in Job 222)
 
-Already run once against the live `staff.db` (2026-12-22): creates the tables additively,
-seeds `quota_groups` from the ladder. Safe to run again (adds nothing new). Never touches
-the old `task`/`subtask`/`run`/`score`/`history`/`dashboard`/`list_item` tables.
+The one-time migration script ran against the live `staff.db` on 2026-12-22. It created the
+tables additively and seeded `quota_groups` from the ladder. Its script is removed; the tables
+and seed rows it made stay in `staff.db`.

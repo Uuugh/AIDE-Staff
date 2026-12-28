@@ -23,10 +23,10 @@ Run `python3 -I .agents/skills/aide-core-skill-staffdb/scripts/staffdb.py COMMAN
 
 The agreed workflow and names are in `references/design.md`.
 
-The schema jobs/job_steps/job_validations lives in `staffdb_v2.py`; the commands above are the
+The schema jobs/job_steps/job_validations lives in `staffdb.py`; the commands above are the
 old-schema `staffdb.py`. See `references/rosetta.md` for a full index of
-its tables and commands, `references/schema-v2.sql` for the exact SQL, and
-`aide-core-skill-run-job/references/job-v2.md` for the cutover status.
+its tables and commands, `references/schema.sql` for the exact SQL, and
+`aide-core-skill-run-job/references/job.md` for the cutover status.
 
 ## A job: workflow and validation (the one place that says how)
 
@@ -36,8 +36,8 @@ A job is a workflow plus a validation (design.md rows 5.1 to 5.4, D164). Tables:
 |---|---|
 | Work steps | `job_steps` rows with `role = work`, written at dispatch. None is added later. |
 | Review step | One more `job_steps` row, `role = review`, written at dispatch after the last work step. It starts only when the last work step is done, and the job is then `judging`. |
-| Validation | `job_validations` rows, one per requirement id of `requirements.tsv`, with `requirement_id`. The ids come from `jobs.agent` and `jobs.skill_name` (what `--agent` and `--skill` gave), through one function: `staffdb_v2.requirement_rules`. Job 81 moves the source into staff.db and changes only that function. `kind` is `mechanical` when the id has a check, else `judged`. A line with an empty `requirement_id` is the catch-all: each step was done as asked. |
-| Files of the review | When the review step starts, `review.sh` runs on the files the job's branch changed (`staffdb_v2.changed_files`, the working folder against `main`). Ids it reports and the job lacks are added; open ids it does not report are `dropped`. |
+| Validation | `job_validations` rows, one per requirement id of `requirements.tsv`, with `requirement_id`. The ids come from `jobs.agent` and `jobs.skill_name` (what `--agent` and `--skill` gave), through one function: `staffdb.requirement_rules`. Job 81 moves the source into staff.db and changes only that function. `kind` is `mechanical` when the id has a check, else `judged`. A line with an empty `requirement_id` is the catch-all: each step was done as asked. |
+| Files of the review | When the review step starts, `review.sh` runs on the files the job's branch changed (`staffdb.changed_files`, the working folder against `main`). Ids it reports and the job lacks are added; open ids it does not report are `dropped`. |
 | Reviewer | `jobs.review_model`, picked by dispatch, never the worker's model. It is shown at dispatch. The reviewer prompt is printed when the last work step completes. |
 
 Who writes which verdict (`verdicts.judge_role`):

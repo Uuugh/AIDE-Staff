@@ -17,7 +17,7 @@ _c = _sqlite3.connect(ocdb)
 _c.execute("CREATE TABLE session_message (type TEXT, data TEXT, time_created INTEGER)")
 _c.commit(); _c.close()
 os.environ.pop('OPENCODE_SESSION_ID', None)
-import staffdb_v2 as staffdb  # noqa: E402
+import staffdb  # noqa: E402
 import usage  # noqa: E402
 
 failed, passed = [], 0

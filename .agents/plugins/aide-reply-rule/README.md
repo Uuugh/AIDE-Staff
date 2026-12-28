@@ -48,4 +48,4 @@ mkdir -p ~/.config/opencode/plugins
 ln -s "$PWD/.agents/plugins/aide-reply-rule" ~/.config/opencode/plugins/aide-reply-rule
 ```
 
-Use a symlink so the plugin finds the checker and `staffdb_v2.py` in this repo.
+Use a symlink so the plugin finds the checker and `staffdb.py` in this repo.

@@ -56,6 +56,6 @@ The reviewer's steps are in the reviewer prompt that the last `step_complete` pr
 - After 3 failed tries of one step, change it with `--amend` or ask the user. Reason: a retry loop wastes usage.
 - A job never gains a step after dispatch; the review step is made at dispatch. A failed review redoes a step, it adds none. New work found mid-job is a new job. Reason: the plan the assistant approved stays the plan.
 
-`references/job-v2.md` holds the design notes and known gaps.
+`references/job.md` holds the design notes and known gaps.
 `aide-core-skill-staffdb/references/rosetta.md` indexes every table and command.
 The old `task.py` is gone; its tests are in `scripts/test-run-job.sh` (body: `test-run-job.py`).

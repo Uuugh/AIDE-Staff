@@ -1,8 +1,8 @@
-# run_job.py (v2): jobs, job_steps, job_validations
+# run_job.py: jobs, job_steps, job_validations
 
 Built 2026-12-22. It is the only tool: the old `task.py` was removed in Job 89. The manager's
 `workflow.sh` still reads the older `staffdb.py` fork of `aide-assistant-skill-todo`. Read
-`aide-core-skill-staffdb/references/schema-v2.sql` for the full table shapes, or
+`aide-core-skill-staffdb/references/schema.sql` for the full table shapes, or
 `aide-core-skill-staffdb/references/rosetta.md` for a one-page index of every table, column and
 command (this doc included).
 
@@ -72,7 +72,7 @@ defects, verified and fixed the same day.
 - A job with zero requirements got stuck in `judging` forever.
 - A bad `validation_id` crashed instead of refusing.
 - A `done`/`failed` job had no path for a human to revise a verdict (now: the assistant with `--approved`).
-- `schema-v2.sql` and `migrate_v2.py` had already drifted from the live code.
+- `schema.sql` and the retired migration script had already drifted from the live code.
 
 See commits `74aa3d6`, `2f13bd7`, `cd7e829` and `test_schema_sync.py` (guards against the doc
 drifting again). Lesson taken: hand-seeded test fixtures hid real bugs. They only showed up

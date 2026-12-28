@@ -17,11 +17,12 @@ import zoneinfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'aide-core-skill-staffdb', 'scripts'))
-import staffdb_v2 as staffdb  # noqa: E402
+import staffdb  # noqa: E402
 
 MIN_LEFT = 15.0   # a provider with less than this in any window is not picked
 
 
+# Read a percent from text and refuse anything that is not a number from 0 to 100.
 def pct(text):
     try:
         v = float(text)
@@ -32,6 +33,7 @@ def pct(text):
     return v
 
 
+# Read a time from text as an aware UTC time; a time with no zone is taken as UTC.
 def moment(text):
     try:
         t = datetime.datetime.fromisoformat(text.replace('Z', '+00:00'))
@@ -206,11 +208,13 @@ def daily():
             for m, _, limit, _, _, _ in rows_of_ladder() if limit]
 
 
+# The model ladder: the rows whose start time has passed, in ladder order.
 def ladder():
     t = datetime.datetime.now(datetime.timezone.utc)
     return [(m, p, uses, free) for m, p, _, since, uses, free in rows_of_ladder() if not since or moment(since) <= t]
 
 
+# Tell whether a model is a free model on the ladder.
 def is_free(model):
     return any(m == model and free for m, _, _, _, _, free in rows_of_ladder())
 
@@ -356,6 +360,7 @@ def schedule(c, now_=None, margin_pct=MARGIN_PCT):
     return plan
 
 
+# Score a done job from 1 to 5. Refuses a job that is not done, and the worker of the job.
 def record(c, job_id, quality):
     job_id = staffdb.check_job_id(job_id)
     j = staffdb.job_row(c, job_id)
@@ -371,6 +376,7 @@ def record(c, job_id, quality):
     staffdb.log(c, job_id, 'usage', 'score', str(quality), 'info')
 
 
+# Send the usage command line to check, pick, record or schedule. Anything else prints the usage and exits 2.
 def main(a):
     if a[:1] == ['check'] and len(a) in (1, 4, 5):
         with staffdb.transaction() as c:

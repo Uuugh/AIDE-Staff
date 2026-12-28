@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Known results and attacks for run_job.py / staffdb_v2.py / usage.py. Run: sh test-run-job.sh"""
+"""Known results and attacks for run_job.py / staffdb.py / usage.py. Run: sh test-run-job.sh"""
 import os
 import sqlite3
 import subprocess
@@ -9,7 +9,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILLS = os.path.join(HERE, '..', '..')
 TOOLS = {n: os.path.join(SKILLS, 'aide-core-skill-%s' % d, 'scripts', f)
-         for n, d, f in (('job', 'run-job', 'run_job.py'), ('usage', 'usage', 'usage.py'), ('staffdb', 'staffdb', 'staffdb_v2.py'))}
+         for n, d, f in (('job', 'run-job', 'run_job.py'), ('usage', 'usage', 'usage.py'), ('staffdb', 'staffdb', 'staffdb.py'))}
 failed, passed = [], 0
 tmp = tempfile.mkdtemp()
 env = dict(os.environ, AIDE_STATE_DIR=os.path.join(tmp, 'state'), AIDE_OPENCODE_DB=os.path.join(tmp, 'oc.db'))
@@ -47,6 +47,7 @@ def review_says(text):
 review_says('PASS R901 f.txt\nPASS R902 f.txt\n')
 
 
+# Run run_job.py as a child process with the test environment, and return its exit code and output.
 def run(tool, *args, sid=None):
     e = dict(env)
     if sid is not None:
@@ -55,6 +56,7 @@ def run(tool, *args, sid=None):
     return p.returncode, p.stdout + p.stderr
 
 
+# Check one run: the exit code and a text in its output must both match, or the test fails.
 def expect(name, code, text, tool, *args, sid=None):
     global passed
     got, out = run(tool, *args, sid=sid)
@@ -65,6 +67,7 @@ def expect(name, code, text, tool, *args, sid=None):
     return out
 
 
+# Write a text file into the scratch folder of the test.
 def write(name, text):
     path = os.path.join(tmp, name)
     with open(path, 'w', encoding='utf-8') as f:
@@ -72,6 +75,7 @@ def write(name, text):
     return path
 
 
+# Run one SQL query on the test staff.db and return all rows.
 def sql(q):
     c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
     try:
@@ -84,6 +88,7 @@ steps = write('steps.txt', '# comment\nWrite a.txt\nWrite b.txt [gate]\nWrite c.
 evid = write('a.txt', 'x')
 
 
+# Build one row of the test model ladder table.
 def rung(model, after='none', note='', use='any', cost='cost'):
     return '| 1 | `%s` | %s | %s | %s | %s |\n' % (model, use, cost, note, after)
 
@@ -92,6 +97,7 @@ env['AIDE_MODELS_FILE'] = fixed = write('ladder.md', rung('claude-agent/haiku#lo
     + rung('google/gemini-3.5-flash-lite#low', note='500 RPD', cost='free tier') + rung('google/gemini-3.8-flash#low', note='20 RPD', cost='free tier'))
 
 
+# Build the arguments of a dispatch call with test defaults, replaced by the keyword arguments given.
 def dispatch(**o):
     d = dict(agent='coder', type='code', difficulty='2', title='Demo', steps=steps,
               model='claude-agent/sonnet')
@@ -175,11 +181,11 @@ expect('redo shows the failed ids', 0, 'it failed before: failed:', 'job', 'step
 expect('redo step 2 completes (a gate)', 0, 'wait:', 'job', 'step_complete', '1', '--note', 'b again', sid='ses_worker2')
 expect('assistant gates the redo', 0, 'is judging', 'job', 'step_gate', '1', 'pass')
 review_says('PASS R901 f.txt\nJUDGE R902: Looks clean\n')
-expect('reviewer begins again', 0, 'step 4 [review]', 'job', 'step_begin', '1', sid='ses_rev2')
+expect('reviewer begins again', 0, 'step 4 [review]', 'job', 'step_begin', '1', sid='ses_revb')
 expect('a fail with MAX_TRIES left works; all pass finishes the job', 0, 'job 1 is done', 'job', 'judge', '1', 'R902,%d' % dflt, 'pass',
-       '--reason', 'f.txt line 1; steps done', sid='ses_rev2')
+       '--reason', 'f.txt line 1; steps done', sid='ses_revb')
 failed += [] if sql("SELECT status FROM jobs WHERE job_id=1") == [('done',)] else ['job did not reach done']
-expect('reviewer cannot reopen a done job', 1, 'only the reviewer who started', 'job', 'judge', '1', 'R902', 'fail', '--reason', 'x', sid='ses_rev2')
+expect('reviewer cannot reopen a done job', 1, 'only the reviewer who started', 'job', 'judge', '1', 'R902', 'fail', '--reason', 'x', sid='ses_revb')
 expect('the user overrules through the assistant', 0, 'job 1 is failed', 'job', 'judge', '1', 'R902', 'fail', '--approved', '--reason', 'user said: no, it is not clean')
 failed += [] if sql("SELECT judge, judge_role FROM verdicts ORDER BY verdict_id DESC LIMIT 1") == [('assistant', 'assistant')] else ['user verdict not recorded as the assistant']
 expect('and back', 0, 'job 1 is done', 'job', 'judge', '1', 'R902', 'pass', '--approved', '--reason', 'user said: yes')
@@ -408,10 +414,12 @@ expect('the job does not go backwards to the inserted zombie row', 0, 'step 2/3:
 import concurrent.futures
 
 
+# Run a command as a given OpenCode session and expect its result.
 def as_session(sid, name, code, text, *args):
     return expect(name, code, text, *args, sid=sid)
 
 
+# Dispatch a test job and return its id.
 def new_job(title, **o):
     out = expect('dispatch ' + title, 0, 'job: ', 'job', *dispatch(title=title, **o))
     return out.split('job: ')[1].split('\n')[0].strip()
@@ -525,6 +533,7 @@ oc.execute('DROP TABLE IF EXISTS session_message')
 oc.execute('CREATE TABLE session_message (session_id TEXT, type TEXT, time_created INT, time_updated INT, data TEXT)')
 
 
+# Insert n model calls into the test OpenCode database, dated days_ago days back.
 def calls(model, n, days_ago=0):
     for _ in range(n):
         oc.execute("INSERT INTO session_message VALUES ('s', 'assistant', (CAST(strftime('%s','now') AS INT) - ?) * 1000, 0, ?)",
@@ -602,7 +611,7 @@ env['AIDE_MODELS_FILE'] = write('priv.md', rung('m/free', cost='free') + rung('m
 expect('normal takes the free one', 0, 'm/free', 'usage', 'pick', 'x', '1')
 expect('private skips it', 0, 'm/paid', 'usage', 'pick', 'x', '1', '--private')
 expect('private dispatch', 0, 'model: m/paid', 'job', *dispatch(type='x', title='Pv1', model='m/paid', private='yes'))
-expect('private with a free model named', 1, 'never goes to one', 'job', *dispatch(type='x', title='Pv2', model='m/free', private='yes'))
+expect('private with a free model named', 1, 'never goes to one', 'job', *dispatch(type='x', title='Pprivate', model='m/free', private='yes'))
 
 # --- ported from test_task.py (Job 89): history levels, refusal logging, worker bypass, staffdb edit/clear ---
 env['AIDE_MODELS_FILE'] = fixed
@@ -654,6 +663,7 @@ def sqlw(q):
     c.close()
 
 
+# Read the job id from the output of a dispatch call.
 def job_of(out):
     return out.split('job: ')[1].split()[0]
 
