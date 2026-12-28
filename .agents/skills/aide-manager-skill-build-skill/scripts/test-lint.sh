@@ -50,5 +50,25 @@ printf 'You MUST do this now.\n' >> "$t/.agents/skills/aide-ok/SKILL.md"
 expect "common: a capital word warns" 0 'capital word' lint-common.sh
 expect "all: a failing skill" 1 'fail=[1-9]' lint-all.sh
 
+# R256 in lint-all: a missing comment is a WARN; good samples give no WARN; no FAIL.
+r="$t/r256"
+mkdir -p "$r/.agents/skills/aide-r256/scripts"
+printf -- '---\nname: aide-r256\ndescription: "Use when a test needs it."\n---\n\n# R\n\nRun it. Reason: a test.\n' > "$r/.agents/skills/aide-r256/SKILL.md"
+printf '#!/usr/bin/env python3\n# Add two numbers.\ndef add(a, b):\n    return a + b\n' > "$r/.agents/skills/aide-r256/scripts/good.py"
+printf 'import sys\n\n\ndef add(a, b):\n    return a + b\n' > "$r/.agents/skills/aide-r256/scripts/bad.py"
+printf '#!/bin/sh\n# Say hi.\nhi() {\n  echo hi\n}\n' > "$r/.agents/skills/aide-r256/scripts/good.sh"
+printf '#!/bin/sh\nhi() {\n  echo hi\n}\n' > "$r/.agents/skills/aide-r256/scripts/bad.sh"
+rc=0
+out=$(sh "$HERE/lint-all.sh" --root "$r" 2>&1) || rc=$?
+if [ "$rc" = 0 ] \
+  && printf '%s\n' "$out" | grep -q 'WARN  R256 .*bad\.py' \
+  && printf '%s\n' "$out" | grep -q 'WARN  R256 .*bad\.sh' \
+  && ! printf '%s\n' "$out" | grep -q 'WARN  R256 .*good\.' \
+  && printf '%s\n' "$out" | grep -q 'fail=0'; then
+  echo "ok   all: R256 misses are WARN, good samples have none, fail=0"
+else
+  echo "FAIL all: R256 WARN (rc=$rc): $out"; bad=1
+fi
+
 [ "$bad" = 0 ] && echo "all lint tests pass"
 exit "$bad"

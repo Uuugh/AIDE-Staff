@@ -14,6 +14,8 @@ lint-agents.sh runs with --strict: a missing stub is a failure, not a warning.
 Prints the WARN and FAIL lines of the three linters, then one line:
 checked=N fail=N warn=N (the sums of the three linters).
 The rules are in the linters (see --help of each). lint-common.sh only warns.
+The comments of R256 (the tool-comments checks of lint.sh) print each miss as WARN, never FAIL,
+until the old scripts are fixed.
 --verbose is passed to the linters. --strict is accepted and has no extra effect.
 Default DIR: the office root.
 Exit: 0 no failures, 1 failures, 2 usage error.
@@ -60,6 +62,29 @@ run_lint() { # script name; extra args follow
   warn=$((warn + w))
 }
 
+# run_r256: run the tool-comments checks of lint.sh and print each miss as a WARN line.
+# It is a WARN so a worker sees the miss, and commit.sh (which stops on FAIL) still runs.
+run_r256() {
+  # A check of lint.sh (commit gate) runs commit.sh, which runs lint-all again: skip the nested pass.
+  [ -z "${AIDE_LINT_R256_RUNNING:-}" ] || return 0
+  AIDE_LINT_R256_RUNNING=1
+  export AIDE_LINT_R256_RUNNING
+  lint="$here/../../aide-core-skill-lint/scripts/lint.sh"
+  # A missing lint.sh is reported, never a silent pass.
+  if [ ! -f "$lint" ]; then
+    printf 'WARN  R256: lint.sh not found, comments not checked\n'
+    warn=$((warn + 1))
+    return 0
+  fi
+  sh "$lint" --root "$root" </dev/null > "$state_tmp" 2>&1 || true
+  # Show each R256 line of lint.sh as a WARN line and count it.
+  while IFS= read -r line; do
+    case $line in
+      "FAIL R256 "*) printf 'WARN  %s\n' "${line#FAIL }"; warn=$((warn + 1)) ;;
+    esac
+  done < "$state_tmp"
+}
+
 main() {
   root=$aide_root
   verbose=0
@@ -91,6 +116,8 @@ main() {
     [ -d "$root/.agents/agents" ] && run_lint lint-agents.sh --strict $vflag
     run_lint lint-common.sh $vflag
   } || true
+  # Print the R256 comment misses as WARN before the summary line.
+  run_r256
   printf 'checked=%s fail=%s warn=%s\n' "$checked" "$fail" "$warn"
   [ "$fail" -eq 0 ]
 }
