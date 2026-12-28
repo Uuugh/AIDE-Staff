@@ -29,6 +29,9 @@ assistant:
       (ID: a validation number or a requirement id such as R12. Only the reviewer holding the review step
       judges. The assistant judges only with --approved, after the user said yes, quoting the words in --reason.)
   run_job.py close JOB_ID
+  run_job.py void JOB_ID --reason TEXT [--replaced-by JOB_ID|none] [--dry-run]
+      (a job whose worker is gone, or whose work was done under another job: status void, logged,
+      reason and replaced_by saved in jobs.meta as JSON (D153). Never for a closed job.)
 subagent (worker, then reviewer):
   run_job.py step_begin JOB_ID [--quota PCT_LEFT]
   run_job.py step_complete JOB_ID --note TEXT [--evidence PATH] [--quota PCT_LEFT]
@@ -64,6 +67,7 @@ DEFAULT_REQUIREMENT = ('', 'Each step was done as asked, with evidence that a sc
 REVIEW_SH = os.environ.get('AIDE_REVIEW_SH') or os.path.join(HERE, '..', '..', 'aide-reviewer-skill', 'scripts', 'review.sh')
 
 
+# Read "--name value" pairs into a dict; refuse unknown, repeated or missing required options, so a typo cannot pass.
 def options(a, names, required=()):
     out, i = {}, 0
     while i < len(a):
@@ -78,6 +82,7 @@ def options(a, names, required=()):
     return out
 
 
+# Read a text file as lines, so steps and notes load the same way each time.
 def lines_from(path):
     with open(path, 'rb') as f:
         text = f.read(200000).decode('utf-8', 'replace')
@@ -90,6 +95,7 @@ def lines_from(path):
     return out
 
 
+# Read the steps file: one step per line, "[gate]" marks a gate, "#" starts a comment.
 def steps_from(path):
     out = []
     for s in lines_from(path):
@@ -111,6 +117,7 @@ def review_model_for(c, o, type_, difficulty, worker_model, private):
         raise Refuse('no other model than %s is left for the reviewer: %s' % (worker_model, e))
 
 
+# Build the launch prompt a worker gets: the job, its assignment and the step_begin/step_complete commands.
 def prompt(job_id, title, assignment=''):
     me = shlex.quote(os.path.join(HERE, 'run_job.py'))
     base = os.environ.get('AIDE_STATE_DIR')
@@ -161,6 +168,7 @@ def enter_judging(c, job_id, now):
     return 'done', ['job %s is done (no requirements to judge); record the score and close' % job_id]
 
 
+# Read the optional --quota value as percent left, or None when not given.
 def quota_of(o):
     return usage.pct(o['quota']) if 'quota' in o else None
 
@@ -174,6 +182,7 @@ def mark_private(c, job_id, is_private):
     c.execute('UPDATE jobs SET meta = ? WHERE job_id = ?', (json.dumps(meta), job_id))
 
 
+# Refuse a prompt with personal data or a secret unless the job is private, because a free model may log it.
 def refuse_pii(text):
     fd, path = tempfile.mkstemp(prefix='aide-pii-')
     try:
@@ -188,6 +197,7 @@ def refuse_pii(text):
         raise Refuse('pii check failed')
 
 
+# Create a job (or attach steps to a backlog job), pick its model and print the launch prompt.
 def dispatch(c, o):
     private = o.get('private', 'no')
     if private not in ('yes', 'no'):
@@ -252,6 +262,7 @@ def dispatch(c, o):
     return out
 
 
+# Hand the worker its next step and open a usage run for it.
 def begin(c, job_id, o):
     j = staffdb.job_row(c, job_id)
     if j['status'] not in ('waiting', 'running', 'judging'):
@@ -284,6 +295,7 @@ def begin(c, job_id, o):
     return out
 
 
+# Record the worker's note and evidence for the running step and close its run.
 def complete(c, job_id, o):
     j = staffdb.job_row(c, job_id)
     if j['status'] != 'running':
@@ -320,6 +332,7 @@ def complete(c, job_id, o):
     return ['continue']
 
 
+# The assistant passes or fails a step that waits for approval.
 def gate(c, job_id, verdict, o):
     j = staffdb.job_row(c, job_id)
     staffdb.not_the_worker(c, job_id)
@@ -362,6 +375,7 @@ def gate(c, job_id, verdict, o):
             'resume the subagent: step_begin %s' % job_id]
 
 
+# Put a running step whose worker is gone back to waiting, within the retry budget.
 def reset(c, job_id, o):
     j = staffdb.job_row(c, job_id)
     s = staffdb.current_step(c, job_id)
@@ -708,6 +722,7 @@ def judge(c, job_id, ref, verdict, o, approved):
     return out + ['%d requirement(s) still open' % remaining]
 
 
+# Close a done and scored job; only the assistant may, never the worker.
 def close(c, job_id):
     j = staffdb.job_row(c, job_id)
     staffdb.not_the_worker(c, job_id)
@@ -721,9 +736,53 @@ def close(c, job_id):
     return ['closed %s' % job_id, staffdb.tokens_line(c, job_id)] + ['evidence: %s' % p for p in dict.fromkeys(paths)]
 
 
+def void(c, job_id, o, dry_run=False):
+    """Mark a dead job void (D153): its worker is gone, or its work was done under another job.
+    The reason and the replacing job go in jobs.meta as JSON, and the change is logged.
+    A closed job is never voided, because its work and score are final."""
+    j = staffdb.job_row(c, job_id)
+    staffdb.not_the_worker(c, job_id)
+    # a closed or already void job must not change status
+    if j['status'] in ('closed', 'void'):
+        raise Refuse('job %s is %s: a closed or void job is never voided' % (job_id, j['status']))
+    reason = line(o.get('reason', ''), 500)
+    if not reason:
+        raise Refuse('--reason is needed')
+    # replaced_by is a job that exists, or the word none when no job replaced this one
+    ref = o.get('replaced-by', 'none').strip() or 'none'
+    if ref == 'none':
+        replaced_by = None
+    else:
+        replaced_by = int(staffdb.check_job_id(ref))
+        staffdb.job_row(c, replaced_by)
+        if replaced_by == int(job_id):
+            raise Refuse('a job cannot replace itself')
+    out = ['void %s (was %s): %s' % (job_id, j['status'], reason), 'replaced_by: %s' % (replaced_by if replaced_by else 'none')]
+    if dry_run:
+        return ['dry run, nothing changed'] + out
+    # keep any other meta keys, add ours
+    try:
+        meta = json.loads(j['meta']) if j['meta'] else {}
+    except ValueError:
+        meta = {}
+    if not isinstance(meta, dict):
+        meta = {}
+    meta['void_reason'] = reason
+    meta['replaced_by'] = replaced_by
+    now = staffdb.now()
+    # an open run of the dead worker ends here, so audit does not flag it
+    c.execute("UPDATE usage_runs SET ended = ?, outcome = 'void', error = ? WHERE job_id = ? AND ended IS NULL",
+              (now, reason, job_id))
+    c.execute("UPDATE jobs SET status = 'void', meta = ?, time_finished = COALESCE(time_finished, ?), updated = ? WHERE job_id = ?",
+              (json.dumps(meta, sort_keys=True), now, now, job_id))
+    log(c, job_id, 'assistant', 'void', 'replaced_by %s: %s' % (replaced_by, reason), 'warning')
+    return out
+
+
+# Read the command line and run one command in one database transaction; exit codes 0, 1 and 2.
 def main(a):
     cmd, rest = (a[0], a[1:]) if a else ('', [])
-    if cmd not in ('dispatch', 'step_begin', 'step_complete', 'step_gate', 'step_reset', 'failover', 'list', 'audit', 'judge', 'close') or (not rest and cmd not in ('list', 'audit')):
+    if cmd not in ('dispatch', 'step_begin', 'step_complete', 'step_gate', 'step_reset', 'failover', 'list', 'audit', 'judge', 'close', 'void') or (not rest and cmd not in ('list', 'audit')):
         sys.stderr.write(__doc__)
         return 2
     if cmd == 'dispatch':
@@ -767,6 +826,9 @@ def main(a):
             out = judge(c, job_id, rest[0], rest[1], options(flags, ('reason', 'step')), len(flags) != len(rest[2:]))
         elif cmd == 'close' and not rest:
             out = close(c, job_id)
+        elif cmd == 'void':
+            flags = [x for x in rest if x != '--dry-run']
+            out = void(c, job_id, options(flags, ('reason', 'replaced-by'), ('reason',)), len(flags) != len(rest))
         else:
             sys.stderr.write(__doc__)
             return 2

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Known results and attacks for run_job.py / staffdb_v2.py / usage.py. Run: sh test-run-job.sh"""
+import json
 import os
 import sqlite3
 import subprocess
@@ -47,6 +48,7 @@ def review_says(text):
 review_says('PASS R901 f.txt\nPASS R902 f.txt\n')
 
 
+# Run one tool with python3 -I in the scratch state and return its exit code and output.
 def run(tool, *args, sid=None):
     e = dict(env)
     if sid is not None:
@@ -55,6 +57,7 @@ def run(tool, *args, sid=None):
     return p.returncode, p.stdout + p.stderr
 
 
+# Run a tool and record a failure unless the exit code and the text match.
 def expect(name, code, text, tool, *args, sid=None):
     global passed
     got, out = run(tool, *args, sid=sid)
@@ -65,6 +68,7 @@ def expect(name, code, text, tool, *args, sid=None):
     return out
 
 
+# Write a file in the scratch folder and return its path.
 def write(name, text):
     path = os.path.join(tmp, name)
     with open(path, 'w', encoding='utf-8') as f:
@@ -72,6 +76,7 @@ def write(name, text):
     return path
 
 
+# Read rows from the scratch staff.db to check what a command stored.
 def sql(q):
     c = sqlite3.connect(os.path.join(env['AIDE_STATE_DIR'], 'staff.db'))
     try:
@@ -84,6 +89,7 @@ steps = write('steps.txt', '# comment\nWrite a.txt\nWrite b.txt [gate]\nWrite c.
 evid = write('a.txt', 'x')
 
 
+# Make one line of a model ladder table.
 def rung(model, after='none', note='', use='any', cost='cost'):
     return '| 1 | `%s` | %s | %s | %s | %s |\n' % (model, use, cost, note, after)
 
@@ -92,6 +98,7 @@ env['AIDE_MODELS_FILE'] = fixed = write('ladder.md', rung('claude-agent/haiku#lo
     + rung('google/gemini-3.5-flash-lite#low', note='500 RPD', cost='free tier') + rung('google/gemini-3.8-flash#low', note='20 RPD', cost='free tier'))
 
 
+# Build the argument list for a dispatch command, with defaults.
 def dispatch(**o):
     d = dict(agent='coder', type='code', difficulty='2', title='Demo', steps=steps,
               model='claude-agent/sonnet')
@@ -408,10 +415,12 @@ expect('the job does not go backwards to the inserted zombie row', 0, 'step 2/3:
 import concurrent.futures
 
 
+# Run a command as another session id, to test who may do what.
 def as_session(sid, name, code, text, *args):
     return expect(name, code, text, *args, sid=sid)
 
 
+# Dispatch a job and return its output.
 def new_job(title, **o):
     out = expect('dispatch ' + title, 0, 'job: ', 'job', *dispatch(title=title, **o))
     return out.split('job: ')[1].split('\n')[0].strip()
@@ -525,6 +534,7 @@ oc.execute('DROP TABLE IF EXISTS session_message')
 oc.execute('CREATE TABLE session_message (session_id TEXT, type TEXT, time_created INT, time_updated INT, data TEXT)')
 
 
+# Record N fake usage runs of a model, N days ago, to test the ladder.
 def calls(model, n, days_ago=0):
     for _ in range(n):
         oc.execute("INSERT INTO session_message VALUES ('s', 'assistant', (CAST(strftime('%s','now') AS INT) - ?) * 1000, 0, ?)",
@@ -654,6 +664,7 @@ def sqlw(q):
     c.close()
 
 
+# Take the job id out of dispatch output.
 def job_of(out):
     return out.split('job: ')[1].split()[0]
 
@@ -744,6 +755,30 @@ expect('audit: a done step with no run is NO-RUN', 1, 'NO-RUN job %s step 1' % a
 sqlw("INSERT INTO usage_runs (step_id, job_id, started, ended) SELECT step_id, job_id, '2020-01-01T00:00:00Z', '2020-01-01T00:01:00Z' FROM job_steps WHERE job_id=%s AND step_seq=1" % au)
 out = expect('audit: only the waiting next step is left', 1, 'NO-BEGIN job %s step 2' % au, 'job', 'audit')
 failed += [] if 'NO-RUN' not in out and 'OPEN-RUN' not in out else ['audit kept a fixed problem: ' + out]
+
+# void: a dead job gets status void, the reason and replaced_by in meta, and a log line (D153)
+vo = job_of(expect('void job dispatched', 0, 'model:', 'job', *dispatch(type='votype', title='Vo')))
+vr = job_of(expect('replacing job dispatched', 0, 'model:', 'job', *dispatch(type='votype', title='Vr')))
+expect('void needs a reason', 1, '--reason', 'job', 'void', vo)
+expect('void refuses an unknown job', 1, 'no such job', 'job', 'void', '99999', '--reason', 'x')
+expect('void refuses a bad replaced-by', 1, 'no such job', 'job', 'void', vo, '--reason', 'x', '--replaced-by', '99999')
+expect('void refuses itself as replacement', 1, 'cannot replace itself', 'job', 'void', vo, '--reason', 'x', '--replaced-by', vo)
+expect('void dry run changes nothing', 0, 'dry run', 'job', 'void', vo, '--reason', 'worker gone', '--dry-run')
+failed += [] if sql('SELECT status FROM jobs WHERE job_id=%s' % vo) == [('waiting',)] else ['dry run changed the status']
+expect('void a waiting job', 0, 'void %s' % vo, 'job', 'void', vo, '--reason', 'worker gone', '--replaced-by', vr)
+failed += [] if sql('SELECT status FROM jobs WHERE job_id=%s' % vo) == [('void',)] else ['status is not void']
+meta = json.loads(sql('SELECT meta FROM jobs WHERE job_id=%s' % vo)[0][0])
+failed += [] if (meta['void_reason'], meta['replaced_by'], 'private' in meta) == ('worker gone', int(vr), True) else ['bad meta: %r' % meta]
+failed += [] if sql("SELECT 1 FROM job_history WHERE job_id=%s AND event='void'" % vo) else ['void not logged']
+expect('void twice is refused', 1, 'never voided', 'job', 'void', vo, '--reason', 'again')
+vc = job_of(expect('closed-test job dispatched', 0, 'model:', 'job', *dispatch(type='votype', title='Vc')))
+sqlw("UPDATE jobs SET status='closed' WHERE job_id=%s" % vc)
+expect('a closed job is never voided', 1, 'never voided', 'job', 'void', vc, '--reason', 'x')
+failed += [] if sql('SELECT status FROM jobs WHERE job_id=%s' % vc) == [('closed',)] else ['closed job changed']
+vn = job_of(expect('no-replacement job dispatched', 0, 'model:', 'job', *dispatch(type='votype', title='Vn')))
+expect('void with replaced-by none', 0, 'replaced_by: none', 'job', 'void', vn, '--reason', 'started by mistake')
+failed += [] if json.loads(sql('SELECT meta FROM jobs WHERE job_id=%s' % vn)[0][0])['replaced_by'] is None else ['replaced_by is not null']
+
 env['AIDE_STATE_DIR'] = real_state
 
 if failed:

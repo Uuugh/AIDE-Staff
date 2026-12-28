@@ -51,6 +51,7 @@ The reviewer's steps are in the reviewer prompt that the last `step_complete` pr
 ## Rules
 
 - A worker never runs `step_gate`, `judge`, `close` or `usage.py record`; the reviewer runs only `step_begin` and `judge`. Reason: work checked by its author is not checked.
+- `void JOB_ID --reason TEXT [--replaced-by JOB_ID|none] [--dry-run]` marks a dead job void (D153): its worker is gone or its work was done under another job. The reason and the replacing job go in jobs.meta. A closed job is never voided. Reason: a dead job must leave the open list without a false close.
 - The tool refuses these from a session that worked on the job. Reason: a worker must not approve itself.
 - Token cost per step is recorded by itself. Nobody passes numbers. Reason: hand-passed numbers get forgotten.
 - After 3 failed tries of one step, change it with `--amend` or ask the user. Reason: a retry loop wastes usage.

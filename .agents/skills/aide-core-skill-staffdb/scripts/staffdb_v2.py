@@ -22,7 +22,7 @@ import sys
 import time
 
 HISTORY_LEVELS = ('debug', 'info', 'warning', 'error', 'critical')
-JOB_STATUSES = ('backlog', 'waiting', 'running', 'judging', 'waiting_approval', 'done', 'failed', 'closed')
+JOB_STATUSES = ('backlog', 'waiting', 'running', 'judging', 'waiting_approval', 'done', 'failed', 'closed', 'void')
 STEP_STATUSES = ('waiting', 'running', 'waiting_approval', 'done', 'rejected')
 VALIDATION_STATUSES = ('open', 'passed', 'failed', 'dropped')
 
@@ -97,14 +97,17 @@ SCHEMA = (
 )
 
 
+# A refused request: the message tells the user what to do; the CLI turns it into exit 1.
 class Refuse(Exception):
     pass
 
 
+# The current UTC time as text, the one time format of the store.
 def now():
     return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
+# Where staff.db lives: AIDE_STATE_DIR if set, else the user state folder.
 def db_path():
     base = os.environ.get('AIDE_STATE_DIR') or os.path.join(os.path.expanduser('~'), '.local', 'state', 'aide')
     return os.path.join(base, 'staff.db')
@@ -163,6 +166,7 @@ def session():
     return s if ID_RE.match(s) else ''
 
 
+# Where the OpenCode database is, to read when a session last did something.
 def opencode_db():
     return os.environ.get('AIDE_OPENCODE_DB') or os.path.join(
         os.environ.get('XDG_DATA_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'share'),
@@ -189,6 +193,7 @@ def token_count():
 STALL_MINUTES = 10
 
 
+# Time of the last message of a session, or None; used to find stalled steps.
 def last_activity(sid):
     path = opencode_db()
     if not sid or not os.path.isfile(path):
@@ -209,18 +214,21 @@ def line(text, limit=4000):
     return re.sub(r'[\x00-\x1f\x7f]+', ' ', text or '').strip()[:limit]
 
 
+# Accept only a difficulty of 0 to 5.
 def check_difficulty(text):
     if str(text) not in ('0', '1', '2', '3', '4', '5'):
         raise Refuse('difficulty must be 0 to 5, got %r' % text)
     return int(text)
 
 
+# Accept only a short plain word for a name field, so odd characters cannot get in.
 def check_word(text, name):
     if not re.match(r'^[A-Za-z0-9._/#:-]{1,80}$', text or ''):
         raise Refuse('bad %s: %r' % (name, text))
     return text
 
 
+# Accept only a whole-number job id.
 def check_job_id(job_id):
     try:
         job_id = int(job_id)
@@ -231,6 +239,7 @@ def check_job_id(job_id):
     return job_id
 
 
+# Write one line to the job history; a missing job is logged without it rather than blocking.
 def log(c, job_id, actor, event, text='', level='info', step_id=None, validation_id=None):
     if level not in HISTORY_LEVELS:
         raise Refuse('bad log level: %r' % level)
@@ -244,6 +253,7 @@ def log(c, job_id, actor, event, text='', level='info', step_id=None, validation
               (jid, step_id, validation_id, now(), actor, level, event, line(text, 500)))
 
 
+# Get a job row, or refuse when the job does not exist.
 def job_row(c, job_id):
     row = c.execute('SELECT * FROM jobs WHERE job_id = ?', (check_job_id(job_id),)).fetchone()
     if row is None:
@@ -251,10 +261,12 @@ def job_row(c, job_id):
     return row
 
 
+# All step rows of a job, in order.
 def steps_of(c, job_id):
     return c.execute('SELECT * FROM job_steps WHERE job_id = ? ORDER BY step_seq, step_id', (job_id,)).fetchall()
 
 
+# All requirement rows of a job, in order.
 def validations_of(c, job_id):
     return c.execute('SELECT * FROM job_validations WHERE job_id = ? ORDER BY validation_id', (job_id,)).fetchall()
 
@@ -424,6 +436,7 @@ def not_the_worker(c, job_id, except_step_id=None, work_only=False):
         raise Refuse('this session worked on job %s; only the assistant may gate, judge or close it' % job_id)
 
 
+# Add up the token counts of all runs of a job.
 def tokens_used(c, job_id):
     total, counted, runs = dict.fromkeys(TOKENS, 0), 0, 0
     for r in c.execute('SELECT tok_start, tok_end FROM usage_runs WHERE job_id = ?', (job_id,)):
@@ -436,6 +449,7 @@ def tokens_used(c, job_id):
     return total, counted, runs
 
 
+# One line that shows the token cost of a job.
 def tokens_line(c, job_id):
     total, counted, runs = tokens_used(c, job_id)
     return 'tokens (%d of %d runs): %s' % (counted, runs, ' '.join('%s=%d' % (k, total[k]) for k in TOKENS))
@@ -452,11 +466,12 @@ def stalled(c, job_id):
     return out
 
 
+# Print jobs (all open ones, or one) with their steps and requirements.
 def describe(c, job_id=None):
     if job_id:
         rows = [job_row(c, job_id)]
     else:
-        rows = c.execute("SELECT * FROM jobs WHERE status NOT IN ('closed') ORDER BY job_id").fetchall()
+        rows = c.execute("SELECT * FROM jobs WHERE status NOT IN ('closed', 'void') ORDER BY job_id").fetchall()
     out = []
     for j in rows:
         out.append('%s [%s] %s type=%s difficulty=%s model=%s %s' % (
@@ -477,6 +492,7 @@ def describe(c, job_id=None):
     return out
 
 
+# Change the title, type or difficulty of a job and log it; no other field may change.
 def edit(c, job_id, field, value):
     job_row(c, job_id)
     if field == 'difficulty':
@@ -491,6 +507,7 @@ def edit(c, job_id, field, value):
     log(c, job_id, 'assistant', 'edit', '%s=%s' % (field, value), 'warning')
 
 
+# Log a refusal in its own transaction; a logging failure must never hide the refusal.
 def warn_after_refusal(job_id, actor, event, text, level='warning'):
     try:
         os.makedirs(os.path.dirname(db_path()), exist_ok=True)
@@ -511,6 +528,7 @@ def warn_after_refusal(job_id, actor, event, text, level='warning'):
         pass   # logging must never hide the original refusal
 
 
+# Run main, turn a refusal or store error into one stderr line and exit 1, and log it.
 def run_cli(main):
     try:
         sys.exit(main(sys.argv[1:]) or 0)
@@ -537,6 +555,7 @@ def run_cli(main):
         sys.exit(1)
 
 
+# Read the command line of the staffdb tool and run one command.
 def main(a):
     if a[:1] == ['read'] and len(a) <= 2:
         with transaction() as c:
