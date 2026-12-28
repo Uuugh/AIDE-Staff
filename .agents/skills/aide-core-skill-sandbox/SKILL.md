@@ -27,7 +27,7 @@ You prepare the job and start it through the runner container. You have no docke
 ## Model
 
 - With no key in the `sandbox_api_key` secret file, the sandbox runs the free OpenCode models. Reason: `aide-sandbox-run.sh` sets a key only when that file is not empty, and the installer creates it empty.
-- `SANDBOX_MODEL` in the `.env` of the host picks the model with `--model`. Reason: `aide-sandbox-run.sh` passes it to the agent, with or without a key.
+- `SANDBOX_MODEL` in the `.env` of the host picks the model with `--model`. Reason: `aide-sandbox-run.sh` passes it to the agent, with or without a key. `sandbox.sh new` prints the model from `usage.py pick --sandbox` as a suggestion.
 - Ask the user to fill `sandbox_api_key` when a job needs a paid model. Reason: the script exports the content of that file as the key when it is not empty.
 - A run can fail with "Free usage limit reached". Try another free model with `SANDBOX_MODEL`, or ask the user for a key. Reason: the runner log shows this error, and its text says to switch models or connect a provider.
 
