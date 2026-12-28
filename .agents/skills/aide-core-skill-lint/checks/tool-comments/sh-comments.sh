@@ -17,7 +17,8 @@ miss=$(awk '
       n = $0; sub(/^[ \t]*(function[ \t]+)?/, "", n); sub(/[ \t]*\(\).*$/, "", n)
       if (!prev && $0 !~ /#/) out = out (out == "" ? "" : "; ") "line " NR ": " n "()"
     }
-    prev = ($0 ~ /^[ \t]*#/)
+    # The shebang on line 1 is not a comment for the function below it.
+    prev = ($0 ~ /^[ \t]*#/) && !(NR == 1 && $0 ~ /^#!/)
   }
   END { print out }
 ' "$f")

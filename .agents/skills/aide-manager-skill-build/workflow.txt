@@ -1,7 +1,7 @@
 1410. Dispatch a research job with run_job.py dispatch (aide-researcher, tier deep, the user's words copied exactly into its assignment) when the build needs a language, library or tool kind that has no requirement or skill here, or when the user asks for research. Otherwise write one line "no research needed: reason" in your return. The assistant compares research/plan.md and queries.tsv with the user's words before you read the report. [gate]
-1420. Scripts: load aide-coder-skill-bash and run preflight.sh
+1420. Scripts: load the coder skill for the language of each script you write (aide-coder-skill-bash for shell, aide-coder-skill-python for Python), and run preflight.sh with --require for that language
 2010. Build by the Build rules [gate]
-3010. Check each changed script and test bad input
+3010. Check each changed script and test bad input, and check its comments for every function, class and block (R256)
 3020. Run lint-all.sh and fix each FAIL
 3030. Write 2 or 3 test prompts
 3040. Do not run evals without the user's yes

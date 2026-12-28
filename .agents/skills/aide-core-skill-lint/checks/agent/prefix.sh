@@ -1,5 +1,5 @@
 #!/bin/sh
-# rules: R247
+# rules: R262
 # f, root and rel are set by setup in lib.sh.
 # shellcheck disable=SC2154
 set -eu

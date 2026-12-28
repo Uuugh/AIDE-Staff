@@ -13,7 +13,7 @@ usage() {
 Usage:
   scaffold.sh [--root DIR] skill NAME DESCRIPTION
   scaffold.sh [--root DIR] [--mode MODE] agent NAME DESCRIPTION
-NAME is "aide-" followed by lowercase letters, digits and single hyphens.
+NAME is "aide-" followed by words of letters, digits and single underscores (R262).
 DESCRIPTION is one line. For a skill it is the trigger text.
 skill  creates DIR/.agents/skills/NAME/SKILL.md and a stub workflow.txt beside it
        (template: aide-manager-skill-workflow/templates/workflow.txt)
@@ -29,8 +29,8 @@ EOF
 usage_error() { printf 'scaffold.sh: %s\n' "$*" >&2; usage >&2; exit 2; }
 die() { printf 'scaffold.sh: %s\n' "$*" >&2; exit 1; }
 
-# R247 name pattern, same as the name-levels checks.
-W='[a-z0-9][a-z0-9]*'
+# R262 name pattern, same as the name-levels checks.
+W='[A-Za-z0-9]+(_[A-Za-z0-9]+)*'
 name_pattern() {
   if [ "$kind" = agent ]; then printf '^aide-%s$' "$W"
   else printf '^aide-%s(-skill(-%s(-%s)?)?)?$' "$W" "$W" "$W"; fi

@@ -35,6 +35,7 @@ agent file keeps its own role.
 - Handoffs: `NAME-handoff.md`. `handoff.sh --agent NAME show` prints it.
 - Names, one word per level, so you can find a skill from its agent:
   `aide-<agent>` for an agent, `aide-<agent|core>-skill[-<addon>[-<tool>]]` for a skill.
+  A word has letters, digits and single underscores (`dart_flutter`, `checkJobs`); a hyphen only separates levels.
   Older skill names do not follow this yet.
 - The name prefix shows the origin. Example: `anthropic-` is from Anthropic. Local
   skills and agents use `aide-`.

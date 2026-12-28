@@ -1,5 +1,5 @@
 #!/bin/sh
-# rules: R247
+# rules: R262
 # f, root and rel are set by setup in lib.sh.
 # shellcheck disable=SC2154
 set -eu
@@ -8,7 +8,7 @@ set -eu
 setup "$@"
 need_skill
 n=$(fm_value "$f" name)
-bad="name '$n' breaks the pattern (1-64 chars, a-z 0-9 and single hyphens)"
+bad="name '$n' breaks the pattern (1-64 chars, a-z A-Z 0-9, single underscores inside a word, hyphens only between levels)"
 [ -n "$n" ] || fail "$bad"
 [ "$(chars "$n")" -le 64 ] || fail "$bad"
-case $n in -* | *- | *--* | *[!a-z0-9-]*) fail "$bad" ;; esac
+case $n in -* | *- | *--* | *[!a-zA-Z0-9_-]* | _* | *_ | *__* | *-_* | *_-*) fail "$bad" ;; esac
