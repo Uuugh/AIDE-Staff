@@ -6,6 +6,7 @@ set -eu
 # shellcheck source=/dev/null
 . "$(dirname -- "$0")/../../aide-core/scripts/paths.sh"
 
+# Print the help text: the usage, the checks and the exit codes.
 usage() {
   cat <<'EOF'
 Usage: lint-skills.sh [--root DIR] [--verbose] [NAME ...]
@@ -25,6 +26,7 @@ Exit: 0 no failures, 1 failures, 2 usage error.
 EOF
 }
 
+# Print a usage error to stderr, the help text, and exit 2.
 usage_error() { printf 'lint-skills.sh: %s\n' "$*" >&2; usage >&2; exit 2; }
 
 fail=0
@@ -32,8 +34,11 @@ warn=0
 verbose=0
 have_sc=0
 
+# Print a passing check, only in verbose mode.
 ok() { if [ "$verbose" -eq 1 ]; then printf 'ok    %s\n' "$*"; fi; }
+# Print a failing check and count it.
 bad() { printf 'FAIL  %s\n' "$*"; fail=$((fail + 1)); }
+# Print a warning and count it; a warning does not fail the run.
 note() { printf 'WARN  %s\n' "$*"; warn=$((warn + 1)); }
 
 fm_value() { # file key: value from the first frontmatter block
@@ -129,6 +134,7 @@ lint_skill() { # dir
   done
 }
 
+# Read the options, lint each skill, and print the summary line.
 main() {
   root=$aide_root
   while [ $# -gt 0 ]; do

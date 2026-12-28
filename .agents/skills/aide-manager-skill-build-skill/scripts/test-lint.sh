@@ -70,5 +70,32 @@ else
   echo "FAIL all: R256 WARN (rc=$rc): $out"; bad=1
 fi
 
+# R256 by change: a bad script that this branch changes is a FAIL; an old bad script is a WARN;
+# a good changed script gives no line. The scratch repo has main (old files) and job (changed files).
+g="$t/r256git"
+mkdir -p "$g/.agents/skills/aide-r256/scripts"
+cp "$r/.agents/skills/aide-r256/SKILL.md" "$g/.agents/skills/aide-r256/SKILL.md"
+cp "$r/.agents/skills/aide-r256/scripts/bad.py" "$g/.agents/skills/aide-r256/scripts/bad.py"
+git -C "$g" init -q -b main
+git -C "$g" add -A
+git -C "$g" -c user.email=test@test.invalid -c user.name=test commit -qm base
+git -C "$g" switch -q -c job
+cp "$r/.agents/skills/aide-r256/scripts/bad.sh" "$g/.agents/skills/aide-r256/scripts/bad.sh"
+cp "$r/.agents/skills/aide-r256/scripts/good.py" "$g/.agents/skills/aide-r256/scripts/good.py"
+cp "$r/.agents/skills/aide-r256/scripts/good.sh" "$g/.agents/skills/aide-r256/scripts/good.sh"
+git -C "$g" add -A
+git -C "$g" -c user.email=test@test.invalid -c user.name=test commit -qm change
+rc=0
+out=$(sh "$HERE/lint-all.sh" --root "$g" 2>&1 </dev/null) || rc=$?
+if [ "$rc" = 1 ] \
+  && printf '%s\n' "$out" | grep -q 'FAIL  R256 .*scripts/bad\.sh' \
+  && printf '%s\n' "$out" | grep -q 'WARN  R256 .*scripts/bad\.py' \
+  && ! printf '%s\n' "$out" | grep -q 'R256 .*good\.' \
+  && printf '%s\n' "$out" | grep -q 'fail=1'; then
+  echo "ok   all: a changed bad script is FAIL, an old one WARN, a changed good one silent"
+else
+  echo "FAIL all: R256 by change (rc=$rc): $out"; bad=1
+fi
+
 [ "$bad" = 0 ] && echo "all lint tests pass"
 exit "$bad"

@@ -75,6 +75,7 @@ expect_out() {
   rc=0; out=$(sh "$C/$2.sh" "$3" "$t" 2>&1) || rc=$?
   if [ "$rc" = 0 ] && [ -n "$out" ]; then echo "ok   $1"; else echo "FAIL $1 (rc=$rc, out=$out)"; bad=1; fi
 }
+# Run a check that must pass silently: the test passes only when the check exits 0 and prints nothing.
 expect_quiet() {
   rc=0; out=$(sh "$C/$2.sh" "$3" "$t" 2>&1) || rc=$?
   if [ "$rc" = 0 ] && [ -z "$out" ]; then echo "ok   $1"; else echo "FAIL $1 (rc=$rc, out=$out)"; bad=1; fi
